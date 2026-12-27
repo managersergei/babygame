@@ -55,7 +55,7 @@ if (!has("static")) {
 /* Таблица бюджетов: | `ключ` | что | замер | потолок | цель | */
 let doc = existsSync(DOC) ? readFileSync(DOC, "utf8") : "", over = 0; const seen = new Set();
 doc = doc.split("\n").map(l => {
-  const c = l.split("|"), k = (c[1] || "").match(/`(\w+)`/); if (!k || c.length < 7) return l;
+  const c = l.split("|"), k = (c[1] || "").match(/`([\w-]+)`/); if (!k || c.length < 7) return l;
   const key = k[1]; seen.add(key); if (!(key in M)) return l;
   const cap = parseFloat(c[4]), bad = !(M[key] <= cap); if (bad) over++;
   console.log(`${bad ? "ПРЕВЫШЕН" : "ок      "} ${key.padEnd(26)} ${String(M[key]).padStart(8)} / ${cap}   ${c[2].trim()}`);
