@@ -1,6 +1,7 @@
 # Происхождение ассетов
 
-Сторонних ассетов с лицензией (CC0, CC-BY) в игре пока нет. Если появятся — записывать сюда:
+В самой игре сторонних ассетов с лицензией (CC0, CC-BY) пока нет; в пробе стиля
+`варианты/3d-проба/` — модели Kenney (раздел в конце файла). Если появятся ещё — записывать сюда:
 файл · источник (ссылка) · автор · лицензия.
 
 Готовые открытые наборы (Kenney, OpenGameArt, OpenMoji, Twemoji) для слов КОТ, СОБАКА, ЗАЙКА,
@@ -20,3 +21,18 @@
 | world/nature/mushroom | ГРИБ | 4522846 |
 
 Озвучка новых реплик — edge-tts (голос ru-RU-SvetlanaNeural), нормализация к −16 LUFS.
+
+## 3D-модели Kenney — проба стиля, к игре не подключены (28.12.2026)
+
+Автор Kenney (www.kenney.nl), лицензия CC0 1.0 (проверена в `License.txt` каждого архива, копия лежит
+рядом с моделями). Архивы — с opengameart.org. Файлы не изменены: масштаб и цвет меняются в коде.
+Каталог: `assets/3d/kenney/<набор>/`, текстура набора — `Textures/colormap.png`.
+
+| Набор, версия | Источник | Файлы |
+|---|---|---|
+| Toy Car Kit 1.0 | opengameart.org/content/toy-car-kit | vehicle-monster-truck, item-coin-gold |
+| Car Kit 3.1 | opengameart.org/content/car-kit | firetruck, police, cone |
+| Cube Pets 1.0 | opengameart.org/content/cube-pets | animal-cow, animal-cat, animal-dog, animal-bunny |
+| City Kit Suburban 2.0 | opengameart.org/content/city-kit-suburban | building-type-a, building-type-d, Textures/variation-a.png |
+| Fantasy Town Kit 2.0 | opengameart.org/content/fantasy-town-kit | windmill (лопасти), wall-block, wall-door, roof-high-point, fence |
+| Nature Kit 2.1 | opengameart.org/content/nature-kit | tree_oak, tree_fat, tree_pineRoundC, flower_redA, flower_yellowA, grass_large, stone_largeA (без текстур) |
