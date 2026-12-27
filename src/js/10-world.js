@@ -23,6 +23,13 @@ function spawnAhead() {
       objs.push({ t:'arch', x: x + 260 * S, h: 340 * S, used: false, gate: true });   // радуга-ворота: за ней новая локация
       nextX = x + 900 * S; archPending = false; continue;
     }
+    if (!story && !metEl.jump0 && !objs.length && carX < 40 * S) {
+      /* До первого урока дорога была пустой: ребёнок 5 секунд смотрел, как ничего не происходит.
+         Теперь его встречают низкие звёзды — собираются сами, прыгать не надо. Самые первые стоят
+         уже в кадре, рядом с машинкой: первая награда приходит через секунду после старта. */
+      welcomeStars(carX + 300 * S);
+      nextX = carX + 300 * S + 520 * S; continue;
+    }
     // канистра обязательно появляется раз в ~1100 px пути
     if (x - lastFuelX > TUNE.fuelEvery * S || (!story && wantEl === 'fuel')) {
       spawnFuel(x);
@@ -302,8 +309,11 @@ var PATTERNS = [
       {t:'mon',dx:0}, {t:'star',dx:60,y:210}, {t:'star',dx:180,y:130} ] }
 ];
 
+function welcomeStars(x) {
+  for (var i = 0; i < 3; i++) objs.push({ t:'star', x: x + i * 96 * S, y: 86 * S, ph: rnd(0, TAU) });
+}
 function spawnEndless(x) {
-  if (!metEl.jump0) return x + 900 * S;            // сперва просто едем по пустой дороге
+  if (!metEl.jump0) { welcomeStars(x); return x + 520 * S; }   // до урока прыжка — только звёзды, которые берутся сами
   x = obsFrom(x);                                  // правило дистанции (после переезда и прошлой связки)
   if (wantEl === 'bucket' || RNG() < 0.06) {   // ведро с краской: по заказу слова или изредка
     var ob = { t:'bucket', x:x, ph:0, col: pick(BUCKETS) };
