@@ -20,7 +20,7 @@ async function run(args, want3d, label) {
   console.log(label);
   const browser = await launch(args);
   const errs = [];
-  const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const p = await browser.newPage({ viewport: { width: 1280, height: 720 } }); p.setDefaultNavigationTimeout(90000);
   p.on("pageerror", e => errs.push(e.message));
   if (SHOTS && want3d) {                     // для снимков все слова выучены: уроки не прячут предметы и не приближают камеру
     const w = ["ПРЫЖОК","ГАЗ","ЗВЕЗДА","ШАРИК","КОНУС","ЛУЖА","ТРАМПЛИН","ПЛАТФОРМА","ЯМА","БЕНЗИН","МОНСТР","РОБОТ","КРАСКА","ПТИЦА",
@@ -86,6 +86,54 @@ async function shots(p) {
   await p.evaluate(() => { window.__look({ night: 1, lights: 1 }); window.__th().set(7); });
   await calm(); await p.waitForTimeout(4000); await snap("7-night");
 }
+
+/* Без флага: видеокарта (или крючок __r3dTest вместо неё) → 3D, медленные кадры → 2D с записью, ?3d=0 → 2D. */
+async function auto(args, hook, q, want, label) {
+  const browser = await launch(args);
+  const p = await browser.newPage({ viewport: { width: 640, height: 360 } }); p.setDefaultNavigationTimeout(90000);
+  const errs = []; p.on("pageerror", e => errs.push(e.message));
+  await p.addInitScript(h => { window.__r3dTest = h; }, hook);
+  await p.goto(B + "?s=play&rec=1&auto=1&test=1&seed=5&admin=1" + q);
+  await p.waitForFunction(() => window.__bg && window.__bg().state === "play", null, { timeout: 30000 });
+  const soft = await p.evaluate(() => { const x = document.createElement("canvas").getContext("webgl2"); const e = x && x.getExtension("WEBGL_debug_renderer_info"); return !x || /swiftshader|llvmpipe/i.test(x.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : x.RENDERER)); });
+  if (!hook && soft) { console.log(`  пропуск ${label}: видеокарты нет`); await browser.close(); return; }
+  const cond = { up: () => window.__bg().p3d.calls > 0, down: () => !!localStorage.getItem("babygame.r3d"), flat: () => window.__bg().T > 4 }[want];
+  const hit = await p.waitForFunction(cond, null, { timeout: 60000 }).then(() => true, () => false);
+  await p.waitForTimeout(1200);
+  const s = await p.evaluate(() => ({ st: window.__bg().p3d.st, why: document.getElementById("adminR3d").textContent, rec: localStorage.getItem("babygame.r3d") }));
+  ck(label, hit && (s.st === 2) === (want === "up") && (want !== "down" || JSON.parse(s.rec).mode === "2d") && !errs.length, JSON.stringify(s) + errs.slice(0, 1).join(""));
+  await browser.close();
+}
+/* Гараж → заезд → гараж → заезд: сцена не строится в гараже, а отданный контекст не считается потерей. */
+async function garage(args) {
+  const browser = await launch(args);
+  const p = await browser.newPage({ viewport: { width: 640, height: 360 } }); p.setDefaultNavigationTimeout(90000);
+  await p.addInitScript(() => {
+    window.__r3dTest = { gpu: 1, ms: 10 }; window.__ctx = 0; localStorage.setItem("babygame.parent", "1");
+    const f = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (t) { if (/webgl/.test(t) && this.style.position === "fixed") window.__ctx++; return f.apply(this, arguments); };
+  });
+  await p.goto(B + "?s=play&rec=1&test=1&seed=5&admin=1");
+  const up = () => window.__bg && window.__bg().p3d.calls > 0;
+  await p.waitForFunction(up, null, { timeout: 40000 }).catch(() => {});
+  await p.evaluate(() => document.getElementById("bHome").click()); await p.waitForTimeout(2500);
+  const g = await p.evaluate(() => ({ state: window.__bg().state, ctx: window.__ctx, st: window.__bg().p3d.st }));
+  await p.keyboard.press("Escape");                        // закрыть админку: при ней клавиши до игры не доходят
+  let again = false;                                     // пробел ведёт из гаража через меню обратно в заезд
+  for (let i = 0; i < 60 && !again; i++) { await p.keyboard.press("Space"); await p.waitForTimeout(700); again = await p.evaluate(up); }
+  const e = await p.evaluate(() => ({ ctx: window.__ctx, rec: localStorage.getItem("babygame.r3d") }));
+  ck("гараж не строит 3D-сцену, контекст отдан", g.state === "garage" && g.st === 0 && g.ctx === 1, JSON.stringify(g));
+  ck("после гаража 3D возвращается", again && e.ctx === 2 && !e.rec, JSON.stringify(e));
+  await browser.close();
+}
+
+const SOFT = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+console.log("Выбор рендерера без флага");
+await auto(["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"], null, "", "up", "настоящая видеокарта, без флага → 3D");
+await auto(SOFT, { gpu: 1, ms: 10 }, "", "up", "без флага → 3D");
+await auto(SOFT, { gpu: 1, ms: 10 }, "&3d=0", "flat", "?3d=0 → 2D");
+await auto(SOFT, { gpu: 1, ms: 41 }, "", "down", "медленные кадры → 2D с записью");
+await garage(SOFT);
 
 if (process.env.GPU === "1") await run(["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"], true, "3D (видеокарта)");
 else await run(["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"], true, "3D (swiftshader)");

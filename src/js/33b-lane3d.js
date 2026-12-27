@@ -3,8 +3,8 @@
    и не трогаются: здесь мы лишь читаем ln.x / ln.y / ln.wz / ln.objs и строим из них
    низкополигональную сцену по тем же hillAt() и curveAt().
 
-   Как включается: только флагом — ?3d=1 в адресе или галка L3.on в админке. По умолчанию
-   прежний 2D. three.js лежит в vendor/three и подгружается лениво при первом входе в «руль».
+   Как включается: сам, если видеокарта тянет (R3D.want в 32b-r3d.js); ?3d=1 / ?3d=0 или
+   L3.on в админке — вручную. Не тянет — прежний 2D. three.js лежит в vendor/three и подгружается лениво при первом входе в «руль».
    Пока грузится, если WebGL нет, импорт упал или контекст потерян — молча рисуется 2D.
 
    Система координат: машинка в начале координат, дорога уходит в −Z. Глубина игры z
@@ -22,7 +22,7 @@
    software ... The above copyright notice and this permission notice shall be included in all
    copies or substantial portions of the Software.» Полный текст — в LICENSE этих репозиториев. */
 var L3 = {
-  on: 0,                                    // 1 — рисовать 3D (по умолчанию выключено, включает ?3d=1 или админка)
+  on: 0,                                    // 0 — авто (3D, если устройство тянет), 1 — всегда 3D, −1 — никогда
   depth: 60,                                // метров на единицу игровой глубины
   road: 5.6,                                // полуширина асфальта, м (ряды — LN.laneK от неё)
   hillK: 0.07, curveK: 0.11,                // перевод пикселей рельефа и изгиба в метры
@@ -52,7 +52,7 @@ var L3 = {
   sunHalo: 0.45, aces: 1, expo: 1.1
 };
 CFG.reg('L3', L3, {
-  on:       [0,    1,    1,     '3D-руль: 1 — включён'],
+  on:       [-1,   1,    1,     '3D-руль: 0 авто, 1 всегда, −1 никогда'],
   depth:    [20,   140,  1,     'метров на единицу глубины'],
   road:     [3,    10,   0.1,   'полуширина дороги, м'],
   hillK:    [0,    0.2,  0.005, 'высота подъёмов в 3D'],
@@ -92,7 +92,7 @@ CFG.reg('L3', L3, {
   aces:     [0,    1,    1,     'тон-маппинг ACES: 1 — включён'],
   expo:     [0.5,  2,    0.05,  'экспозиция ACES']
 });
-try { if (/[?&]3d=1/.test(location.search)) L3.on = 1; } catch (e) {}
+L3.on = R3D.flag(L3.on);                     // ?3d=1 — всегда 3D, ?3d=0 — никогда, без флага — как в настройках
 
 var Lane3D = (function () {
   var st = 0;                     // 0 — не начинали, 1 — грузим, 2 — готово, −1 — отказ (навсегда 2D)
@@ -104,12 +104,12 @@ var Lane3D = (function () {
   /* ── проверка WebGL без three.js: ничего не грузим туда, где он всё равно не заведётся ── */
   /* three.js, холст и рендерер — общие (32b-r3d.js): один WebGL-контекст на всю игру. */
   function init() {
-    if (!L3.on || st === -1) return;
+    if (st === -1 || !R3D.want(L3.on)) return;
     R3D.load();
   }
   /* Сцена собирается в первом кадре, когда three.js уже в памяти. */
   function ensure() {
-    if (st === 2 || st === -1 || !L3.on) return st === 2;
+    if (st === 2 || st === -1 || !R3D.want(L3.on)) return st === 2;
     if (R3D.dead()) { st = -1; return false; }
     if (!R3D.ready()) { R3D.load(); return false; }
     T3 = R3D.T(); R = R3D.renderer();
@@ -1079,7 +1079,7 @@ var Lane3D = (function () {
   function render() {
     if (!ensure()) return;
     var t0 = performance.now();
-    var dpr = R3D.frame(L3.dpr);
+    var dpr = R3D.frame(L3.dpr, L3.on);
     try {
       R.setClearColor(fog.color);                          // рендерер общий: платформер мог поставить свой
       _sm = _sm || new T3.Matrix4();
@@ -1112,7 +1112,11 @@ var Lane3D = (function () {
   }
   return {
     init: init,
-    on: function () { return !!L3.on && st !== -1 && ensure(); },
+    /* on() спрашивает и админка с любого экрана: сцену строим только там, где «руль» рисуется. */
+    on: function () {
+      if (st === -1 || !R3D.want(L3.on)) return false;
+      return st === 2 || ((state === 'lane' || (state === 'lesson' && les.from === 'lane')) && ensure());
+    },
     render: render,
     project: project, projObj: projObj,
     lost: fail, release: dispose,
