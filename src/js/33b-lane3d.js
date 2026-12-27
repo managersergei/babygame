@@ -49,7 +49,8 @@ var L3 = {
   /* Сечение дороги (порт track.extrude): рельефный бордюр и обочина; полосы — только на изгибах */
   curbH: 0.12, shoulder: 1.4, curbK: 0.0015,
   /* Небо и тон (порт environment.js / main.js) */
-  sunHalo: 0.45, aces: 1, expo: 1.1
+  sunHalo: 0.45, aces: 1, expo: 1.1,
+  heroK: 1.0                                // рост модели героя относительно прежней машинки из коробок
 };
 CFG.reg('L3', L3, {
   on:       [-1,   1,    1,     '3D-руль: 0 авто, 1 всегда, −1 никогда'],
@@ -90,7 +91,8 @@ CFG.reg('L3', L3, {
   curbK:    [0,    0.006, 0.0001,'полосатый бордюр от кривизны, 1/м'],
   sunHalo:  [0,    1.5,  0.05,  'небо: ореол солнца'],
   aces:     [0,    1,    1,     'тон-маппинг ACES: 1 — включён'],
-  expo:     [0.5,  2,    0.05,  'экспозиция ACES']
+  expo:     [0.5,  2,    0.05,  'экспозиция ACES'],
+  heroK:    [0.6,  1.6,  0.05,  'рост модели героя']
 });
 L3.on = R3D.flag(L3.on);                     // ?3d=1 — всегда 3D, ?3d=0 — никогда, без флага — как в настройках
 
@@ -900,9 +902,14 @@ var Lane3D = (function () {
 
   /* ── машинка игрока: кузов + четыре колеса (+ мигалка), пересобирается при смене машины или покраски ── */
   function updPlayer() {
-    var id = car && car.id || 'race', key = id + '/' + (carPaint || '');
+    Hero3D.load();                                         // модель героя догружается сама; пока её нет — коробка
+    var id = car && car.id || 'race', hero = Hero3D.has(id), key = id + '/' + (carPaint || '') + (hero ? '/h' : '');
     if (carKey !== key) {
-      if (player) { scene.remove(player.g); player.body.geometry.dispose(); player.wg.dispose(); if (player.bg) { player.bg.dispose(); player.ba.material.dispose(); player.bb.material.dispose(); } }
+      if (player) {
+        scene.remove(player.g);
+        if (player.hero) player.hero.dispose();
+        else { player.body.geometry.dispose(); player.wg.dispose(); if (player.bg) { player.bg.dispose(); player.ba.material.dispose(); player.bb.material.dispose(); } }
+      }
       var c = PAINT[carPaint] || CAR_BACK[id] || CAR_BACK.race, ws = wheelSpots(id), g = new T3.Group();
       var body = new T3.Mesh(merge(carParts(c[0], c[1], id)), mats.car); body.castShadow = true;
       g.add(body);
@@ -918,8 +925,16 @@ var Lane3D = (function () {
         ba = mk(bs.a, bs.ca); bb = mk(bs.b, bs.cb);
       }
       if (id === 'monster') g.scale.setScalar(0.86);          // огромный, но не закрывает дорогу впереди
-      scene.add(g);
       player = { g: g, body: body, wg: wg, wl: wl, r: ws.r, bg: bg, ba: ba, bb: bb };
+      if (hero) {
+        /* Та же машинка, что в гараже: модель героя ростом с прежнюю коробку, нос — от камеры. */
+        g.updateMatrixWorld(true);
+        var hb = new T3.Box3().setFromObject(g), hm = Hero3D.make(id, (hb.max.y - hb.min.y) * L3.heroK, carPaint);
+        body.geometry.dispose(); wg.dispose(); if (bg) { bg.dispose(); ba.material.dispose(); bb.material.dispose(); }
+        hm.g.rotation.y = Math.PI;
+        player = { g: hm.holder, body: hm.body, wl: hm.wheels, r: hm.r, hero: hm, ws: -1 };
+      }
+      scene.add(player.g);
       carKey = key;
     }
     var laneW = L3.road * LN.laneK, steer = clamp(Lane.steer(), -1, 1) - ln.x;
@@ -950,7 +965,7 @@ var Lane3D = (function () {
     player.g.rotation.set(bodyP + (ln.pitch || 0) - ln.kick * 0.08, RA.yaw - steer * 0.22, -(ln.roll || 0), 'YXZ');
     var dw = ln.wz - lastWz; lastWz = ln.wz;
     if (dw > 0 && dw < 0.2) wheelA -= dw * L3.depth / player.r;
-    for (var j = 0; j < 4; j++) player.wl[j].rotation.x = wheelA;
+    for (var j = 0; j < 4; j++) player.wl[j].rotation.x = wheelA * (player.ws || 1);   // у модели героя оси развёрнуты
     if (player.ba) { var ph = Math.floor(T * 3) % 2; player.ba.visible = ph === 0; player.bb.visible = ph === 1; }
     /* удар: кузов подсвечивается 2,5 раза в секунду — как в 2D, в пределах правила о трёх */
     mats.car.emissiveIntensity = (ln.hitT > 0 && Math.floor(ln.t * 5) % 2 === 0) ? 0.35 : 0;

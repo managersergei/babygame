@@ -20,3 +20,17 @@
 | world/nature/mushroom | ГРИБ | 4522846 |
 
 Озвучка новых реплик — edge-tts (голос ru-RU-SvetlanaNeural), нормализация к −16 LUFS.
+
+## 3D-модели героев — Kenney, Car Kit (в игре с 27.12.2026)
+
+Автор Kenney (www.kenney.nl), лицензия CC0 1.0 — копия в `assets/3d/kenney/car-kit/License.txt`.
+Архив Car Kit 3.1 взят с opengameart.org/content/car-kit. Файлы не изменены: пропорции, цвет, глаза и рот
+делаются кодом (`src/js/32c-hero3d.js`).
+
+| Файл | Где в игре |
+|---|---|
+| `truck.glb` | кузов монстр-трака |
+| `wheel-tractor-back.glb` | его колёса |
+| `firetruck.glb` | пожарная машина |
+| `police.glb` | полиция |
+| `Textures/colormap.png` | общая палитра набора |

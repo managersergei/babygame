@@ -1,0 +1,183 @@
+/* ═══════════════ 16в. ГЕРОЙ В 3D ═══════════════
+   Одна и та же машинка во всех 3D-режимах: кузов из Car Kit (Kenney, CC0) в пропорциях «чиби» —
+   короче, выше, на больших колёсах; цвета и лицо — по картинкам гаража (assets/cars/players).
+   Раньше «руль» собирал машинку из коробок: ребёнок выбирал трак с глазами, а ехала безликая коробка.
+
+   Грузится лениво и только когда three.js уже в памяти: загрузчик GLB (vendor/three/loaders) и
+   четыре модели, около 0,8 МБ. Пока не загрузилось или не загрузилось вовсе — режим рисует по-старому.
+   Путь импорта three в GLTFLoader обязан совпадать с 32b-r3d.js, иначе в памяти окажется второй three.
+   Синтаксис нарочно старый: файл вклеивается в общий скрипт, и одна новая конструкция уронила бы
+   игру целиком на старом планшете. */
+var Hero3D = (function () {
+  var st = 0, T3 = null, mergeG = null, M = {}, TEX = {};
+  var DIR = 'assets/3d/kenney/car-kit/';
+  var FILES = { truck: 'truck.glb', firetruck: 'firetruck.glb', police: 'police.glb', bigwheel: 'wheel-tractor-back.glb' };
+  var KIND = { monster: 'truck', fire: 'firetruck', police: 'police' };
+
+  function load() {
+    if (st !== 0 || !R3D.ready()) return;
+    st = 1; T3 = R3D.T();
+    Promise.all([import('./vendor/three/loaders/GLTFLoader.js'), import('./vendor/three/utils/BufferGeometryUtils.js')]).then(function (m) {
+      var L = new m[0].GLTFLoader(), names = Object.keys(FILES), left = names.length;
+      mergeG = m[1].mergeGeometries;
+      names.forEach(function (n) {
+        L.load(DIR + FILES[n], function (g) { M[n] = g.scene; if (!--left && st === 1) st = 2; }, undefined, function () { st = -1; });
+      });
+    }, function () { st = -1; });
+  }
+  function has(id) { return st === 2 && !!KIND[id]; }
+
+  /* ── перекраска палитры набора. Правило: (оттенок°, насыщенность, яркость) → новое или null ── */
+  var BODY = { truck: [32, 0.9, 0.97], police: [208, 0.78, 0.78], firetruck: [357, 0.8, 0.95] };
+  var REPAINT = { black: [230, 0.18, 0.24], red: [357, 0.82, 0.9], yellow: [48, 0.9, 0.97] };   // покраска из уроков
+  var GLASS = [225, 0.5, 0.3];
+  function isGrey(s, v) { return s < 0.27 && v > 0.36 && v < 0.68; }
+  function isGlass(h, s, v) { return h > 195 && h < 218 && s > 0.03 && s < 0.2 && v > 0.97; }
+  function rule(name, B) {
+    if (name === 'truck') return function (h, s, v) {
+      return isGlass(h, s, v) ? GLASS : h > 125 && h < 175 && s > 0.3 ? [B[0], B[1], B[2] + (v - 0.7) * 0.6] : isGrey(s, v) ? [228, 0.22, v * 0.62] : null; };
+    if (name === 'police') return function (h, s, v) {
+      return isGlass(h, s, v) ? GLASS : isGrey(s, v) ? [B[0], B[1], B[2] + (v - 0.45) * 0.9] : null; };
+    return function (h, s, v) {
+      return isGlass(h, s, v) ? GLASS : (h < 22 || h > 350) && s > 0.5 ? [B[0], B[1], v * B[2]] : null; };
+  }
+  function recolor(tex, fn) {
+    var im = tex.image, c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+    var x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
+    var d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (var i = 0; i < p.length; i += 4) {
+      var r = p[i] / 255, g = p[i + 1] / 255, b = p[i + 2] / 255, v = Math.max(r, g, b), k = v - Math.min(r, g, b);
+      var h = k ? (v === r ? ((g - b) / k) % 6 : v === g ? (b - r) / k + 2 : (r - g) / k + 4) * 60 : 0; if (h < 0) h += 360;
+      var n = fn(h, v ? k / v : 0, v); if (!n) continue;
+      var V = Math.min(1, Math.max(0, n[2]));
+      for (var q = 0; q < 3; q++) {
+        var t = ([5, 3, 1][q] + n[0] / 60) % 6;
+        p[i + q] = (V - V * n[1] * Math.max(0, Math.min(t, 4 - t, 1))) * 255;
+      }
+    }
+    x.putImageData(d, 0, 0);
+    var o = tex.clone(); o.source = new T3.Source(c); o.needsUpdate = true; return o;
+  }
+  function hex(hsv) {                                     // цвет кузова для век и бампера
+    var V = hsv[2], out = '#';
+    for (var q = 0; q < 3; q++) {
+      var t = ([5, 3, 1][q] + hsv[0] / 60) % 6, c = Math.round((V - V * hsv[1] * Math.max(0, Math.min(t, 4 - t, 1))) * 255);
+      out += (c < 16 ? '0' : '') + c.toString(16);
+    }
+    return out;
+  }
+
+  /* body: растяжение кузова; lift: подъём; wheel: радиус, ширина, вынос вбок, места осей;
+     eye и mouth — в координатах готовой машинки */
+  var SPEC = {
+    truck: { body: [1.12, 1.22, 0.84], lift: 0.52, wheel: { r: 0.54, w: 0.5, x: 0.74, zf: 0.74, zb: -0.74 },
+      eye: { x: 0.255, y: 1.77, z: 0.56, r: 0.27, tilt: -0.42 }, mouth: { y: 1.13, z: 1.27, w: 0.74, h: 0.27 } },
+    firetruck: { body: [1.06, 1.06, 0.74], lift: 0.06, wheel: { r: 0.4, w: 0.34, x: 0.6, zf: 0.72, zb: -0.62 },
+      eye: { x: 0.28, y: 1.4, z: 1.03, r: 0.29, tilt: -0.05 }, mouth: { y: 0.7, z: 1.32, w: 0.78, h: 0.29 } },
+    police: { body: [1.06, 1.2, 0.8], lift: 0.06, wheel: { r: 0.38, w: 0.32, x: 0.57, zf: 0.66, zb: -0.66 },
+      eye: { x: 0.25, y: 1.22, z: 0.47, r: 0.26, tilt: -0.5 }, mouth: { y: 0.56, z: 1.29, w: 0.68, h: 0.25 } }
+  };
+
+  function make(id, height, paint) {
+    var name = KIND[id], S0 = SPEC[name], src = M[name], own = [], mats = [];
+    function geo(g) { own.push(g); return g; }
+    function mat(c, o) { o = o || {}; o.color = c; var m = new T3.MeshLambertMaterial(o); mats.push(m); return m; }
+    function basic(c) { var m = new T3.MeshBasicMaterial({ color: c }); mats.push(m); return m; }
+    function add(p, g, m, x, y, z, cast) {
+      var a = new T3.Mesh(g, m); a.position.set(x || 0, y || 0, z || 0);
+      a.castShadow = cast !== false; p.add(a); return a;
+    }
+    var B = REPAINT[paint] || BODY[name], skin = hex([B[0], B[1], Math.min(1, B[2] * 1.02)]);
+    var g = new T3.Group(), body = new T3.Group(), wheels = []; g.add(body);
+
+    /* кузов набора, перекрашенный под картинку гаража (текстура на имя и покраску — одна на всю игру) */
+    var b = null; src.traverse(function (o) { if (o.name === 'body') b = o; });
+    var key = name + '/' + (paint || ''), map = TEX[key] || (TEX[key] = recolor(b.material.map, rule(name, B)));
+    var pm = b.material.clone(); pm.map = map; mats.push(pm);
+    var inner = b.clone(true);
+    inner.traverse(function (o) { if (o.isMesh) { o.material = pm; o.castShadow = true; } });
+    inner.scale.set(S0.body[0], S0.body[1], S0.body[2]);
+    inner.position.set(b.position.x * S0.body[0], b.position.y * S0.body[1], b.position.z * S0.body[2]);
+    body.add(inner); body.position.y = S0.lift;
+    var f = new T3.Group(); f.position.y = -S0.lift; body.add(f);      // лицо качается вместе с кузовом
+
+    /* лицо: белок, голубая радужка, зрачок, блик, веко цвета кузова */
+    var E = S0.eye, ball = geo(new T3.SphereGeometry(1, 24, 16)), cap = geo(new T3.SphereGeometry(1.05, 24, 10, 0, TAU, 0, Math.PI / 2));
+    var white = mat('#ffffff', { emissive: '#a9b2c8', emissiveIntensity: 0.3 }), lidM = mat(skin, { side: T3.DoubleSide });
+    var discs = [[basic('#38b2d8'), 0.52, 0, 0, 1.02], [basic('#15161f'), 0.33, 0, 0, 1.05], [basic('#ffffff'), 0.13, 0.15, 0.2, 1.08]];
+    var dg = discs.map(function (d) { var q = geo(new T3.SphereGeometry(d[4], 18, 8, 0, TAU, 0, Math.asin(d[1] / d[4]))); q.rotateX(Math.PI / 2); return q; });
+    var lids = [];
+    [-1, 1].forEach(function (s) {
+      var e = new T3.Group(); e.position.set(s * E.x, E.y, E.z); e.rotation.x = E.tilt; e.scale.set(E.r, E.r * 1.14, E.r * 0.42); f.add(e);
+      add(e, ball, white, 0, 0, 0, false);
+      var look = new T3.Group(); look.rotation.y = -s * 0.12; e.add(look);
+      for (var i = 0; i < 3; i++) { var q = add(look, dg[i], discs[i][0], 0, 0, 0, false); q.rotation.set(-discs[i][3], discs[i][2], 0); }
+      var lid = add(e, cap, lidM, 0, 0, 0, false); lid.rotation.x = -0.72; lids.push(lid);   // прикрыта верхняя четверть глаза
+    });
+
+    /* рот: открытая улыбка с зубами и языком на бампере цвета кузова */
+    var Mo = S0.mouth, w = Mo.w / 2, h = Mo.h, cw = w * 1.42, ch = h * 0.86, r = h * 0.6, chin = new T3.Shape();
+    chin.moveTo(-cw + r, -ch); chin.lineTo(cw - r, -ch); chin.quadraticCurveTo(cw, -ch, cw, -ch + r); chin.lineTo(cw, ch - r); chin.quadraticCurveTo(cw, ch, cw - r, ch);
+    chin.lineTo(-cw + r, ch); chin.quadraticCurveTo(-cw, ch, -cw, ch - r); chin.lineTo(-cw, -ch + r); chin.quadraticCurveTo(-cw, -ch, -cw + r, -ch);
+    add(f, geo(new T3.ExtrudeGeometry(chin, { depth: 0.08, bevelEnabled: true, bevelSize: 0.035, bevelThickness: 0.035, bevelSegments: 3, curveSegments: 8 })), mat(skin), 0, Mo.y, Mo.z - 0.1);
+    function top(x) { return h * (0.42 + 0.3 * (x / w) * (x / w)); }
+    function bot(x) { return h * (-0.72 + 1.44 * (x / w) * (x / w)); }
+    function band(fa, fb, lim) {
+      var sh = new T3.Shape(), n = 20, i, x;
+      for (i = 0; i <= n; i++) { x = -lim + 2 * lim * i / n; if (i) sh.lineTo(x, fa(x)); else sh.moveTo(x, fa(x)); }
+      for (i = n; i >= 0; i--) { x = -lim + 2 * lim * i / n; sh.lineTo(x, Math.min(fa(x), fb(x))); }
+      return geo(new T3.ShapeGeometry(sh));
+    }
+    var mz = Mo.z + 0.02;
+    add(f, band(top, bot, w), basic('#6b1626'), 0, Mo.y, mz, false);
+    add(f, band(top, function (x) { return Math.max(bot(x), top(x) - h * 0.3); }, w * 0.86), basic('#ffffff'), 0, Mo.y, mz + 0.008, false);
+    add(f, band(function (x) { return Math.max(bot(x), h * (-0.3 - 0.9 * (x / w) * (x / w))); }, bot, w * 0.5), basic('#ff7f8e'), 0, Mo.y, mz + 0.008, false);
+
+    /* колёса: у трака — большие тракторные с протектором, у остальных — родные */
+    var W0 = S0.wheel, wsrc = name === 'truck' ? M.bigwheel : src.getObjectByName('wheel-front-left'), wm = null;
+    wsrc.traverse(function (o) { if (o.isMesh && !wm) wm = o; });
+    wm.geometry.computeBoundingBox();
+    var wb = wm.geometry.boundingBox, wr = (wb.max.y - wb.min.y) / 2, ww = wb.max.x - wb.min.x, tr = null, trM = null;
+    if (name === 'truck') {                               // протектор: косые бруски по ободу, одной сеткой
+      var a = [], n = 14, m4 = new T3.Matrix4(), q4 = new T3.Quaternion(), up = new T3.Vector3(0, 1, 0);
+      for (var i = 0; i < n; i++) [-1, 1].forEach(function (s) {
+        var bg = new T3.BoxGeometry(W0.w * 0.56, W0.r * 0.13, W0.r * 0.2); bg.applyQuaternion(q4.setFromAxisAngle(up, s * 0.45));
+        bg.translate(s * W0.w * 0.24, W0.r * 0.97, 0); bg.applyMatrix4(m4.makeRotationX((i + (s > 0 ? 0.5 : 0)) / n * TAU)); a.push(bg);
+      });
+      tr = geo(mergeG(a)); trM = mat('#33333d');
+      a.forEach(function (x) { x.dispose(); });
+    }
+    [-1, 1].forEach(function (s) { [W0.zf, W0.zb].forEach(function (z) {
+      var wg = new T3.Group(); wg.position.set(s * W0.x, W0.r, z); g.add(wg); wheels.push(wg);
+      var t = new T3.Group(); t.rotation.y = s < 0 ? Math.PI : 0; wg.add(t);
+      var me = add(t, wm.geometry, wm.material); me.scale.set(W0.w / ww, W0.r / wr, W0.r / wr);
+      if (tr) add(wg, tr, trM);
+    }); });
+
+    if (name === 'truck') {                               // рама, мосты, фонари на крыше, пламя на бортах
+      var dark = mat('#4a4b5e'), ax = geo(new T3.CylinderGeometry(0.09, 0.09, W0.x * 2, 10)), stg = geo(new T3.CylinderGeometry(0.13, 0.16, 0.42, 10));
+      [W0.zf, W0.zb].forEach(function (z) { add(g, ax, dark, 0, W0.r, z).rotation.z = Math.PI / 2; add(g, stg, dark, 0, W0.r + 0.16, z); });
+      add(g, geo(new T3.BoxGeometry(0.5, 0.14, 1.7)), dark, 0, W0.r + 0.2, 0);
+      var lamp = geo(new T3.SphereGeometry(0.085, 12, 8)), lampM = mat('#ffc83d', { emissive: '#ff9a22', emissiveIntensity: 0.35 });
+      [-0.3, 0, 0.3].forEach(function (x) { add(f, lamp, lampM, x, S0.lift + 1.3 * S0.body[1], 0.2); });
+      if (!paint) {
+        var fs = new T3.Shape(); fs.moveTo(0.42, 0); fs.quadraticCurveTo(0.4, 0.2, 0.2, 0.2); fs.quadraticCurveTo(0, 0.18, -0.42, 0.3); fs.quadraticCurveTo(-0.2, 0.14, -0.08, 0.1);
+        fs.quadraticCurveTo(-0.3, 0.1, -0.52, 0.08); fs.quadraticCurveTo(-0.25, 0, -0.08, -0.02); fs.quadraticCurveTo(-0.25, -0.08, -0.38, -0.14); fs.quadraticCurveTo(0, -0.2, 0.25, -0.16); fs.quadraticCurveTo(0.4, -0.12, 0.42, 0);
+        var fg = geo(new T3.ShapeGeometry(fs, 8));
+        [-1, 1].forEach(function (s) { [[1.12, '#e8412e', 0.012], [0.78, '#ffd83d', 0.02]].forEach(function (k) {
+          var fl = add(f, fg, mat(k[1], { side: T3.DoubleSide }), s * (0.55 * S0.body[0] + k[2]), S0.lift + 0.8 * S0.body[1], 0.06, false);
+          fl.rotation.y = -Math.PI / 2; fl.scale.setScalar(k[0] * 0.9);
+        }); });
+      }
+    }
+
+    g.updateMatrixWorld(true);
+    var box = new T3.Box3().setFromObject(g), k = height / (box.max.y - box.min.y);
+    g.scale.setScalar(k);
+    var holder = new T3.Group(); holder.add(g);
+    return { holder: holder, g: g, body: body, wheels: wheels, lids: lids, r: W0.r * k, k: k,
+             dispose: function () { own.forEach(function (x) { x.dispose(); }); mats.forEach(function (x) { x.dispose(); }); } };
+  }
+
+  return { load: load, has: has, make: make, state: function () { return st; } };
+})();

@@ -244,6 +244,8 @@ function ready() {
   var q = (location.search.match(/[?&]s=(\w+)/) || [])[1];
   var thq = (location.search.match(/[?&]th=(\d+)/) || [])[1];   // dev: посмотреть локацию
   if (thq) thForce = +thq;
+  var cq = (location.search.match(/[?&]car=(\w+)/) || [])[1];    // dev: сразу нужная машинка (?car=fire)
+  if (cq) CARS.forEach(function (c, i) { if (c.id === cq) sel = i; });
   var sk = (location.search.match(/[?&]skin=(\w+)/) || [])[1];
   if (sk) { carPaint = sk === 'none' ? null : sk; }
   var dm = (location.search.match(/[?&]dmg=(\d)/) || [])[1];
@@ -349,7 +351,7 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
     };
     window.__bg = function () {
       var n = 0; for (var k in IMG) if (ok(IMG[k])) n++;
-      return { state: state, stage: stage, stars: stars, objs: objs.length, imgs: n, lane: Lane.dbg(), talking: A.talking(), voice: Voice.on,
+      return { state: state, stage: stage, stars: stars, objs: objs.length, imgs: n, lane: Lane.dbg(), car: car && car.id, hero3d: Hero3D.state(), talking: A.talking(), voice: Voice.on,
                gm: gmSel, gmId: (GAMEMODES[gmSel] || {}).id, ctl: (MODES[modeSel] || {}).id, voiceCtl: voiceCtl, story: story,
                pult: +Pult.steer.toFixed(2), pultFresh: Pult.fresh(), pultOn: Pult.on,
                micSrc: Mic.src(), micReady: Mic.ready(),
