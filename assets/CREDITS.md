@@ -30,9 +30,22 @@
 
 | Набор, версия | Источник | Файлы |
 |---|---|---|
-| Toy Car Kit 1.0 | opengameart.org/content/toy-car-kit | vehicle-monster-truck, item-coin-gold |
-| Car Kit 3.1 | opengameart.org/content/car-kit | firetruck, police, cone |
+| Toy Car Kit 1.0 | opengameart.org/content/toy-car-kit | item-coin-gold |
+| Car Kit 3.1 | opengameart.org/content/car-kit | truck (кузов героя), wheel-tractor-back (его колёса), firetruck, police, cone |
 | Cube Pets 1.0 | opengameart.org/content/cube-pets | animal-cow, animal-cat, animal-dog, animal-bunny |
 | City Kit Suburban 2.0 | opengameart.org/content/city-kit-suburban | building-type-a, building-type-d, Textures/variation-a.png |
 | Fantasy Town Kit 2.0 | opengameart.org/content/fantasy-town-kit | windmill (лопасти), wall-block, wall-door, roof-high-point, fence |
 | Nature Kit 2.1 | opengameart.org/content/nature-kit | tree_oak, tree_fat, tree_pineRoundC, flower_redA, flower_yellowA, grass_large, stone_largeA (без текстур) |
+
+## 3D-звери Quaternius — та же проба, к игре не подключены (28.12.2026)
+
+Автор Quaternius (quaternius.com), лицензия CC0 1.0 — указана на странице каждой модели Poly Pizza
+(проверено 28.12.2026). Файлы в `assets/3d/quaternius/` не изменены; размер головы и глаза добавляет код.
+
+| Файл | Страница |
+|---|---|
+| cow.glb | poly.pizza/m/5XSc2Fka3F |
+| horse.glb | poly.pizza/m/F8HAAcLeBL |
+| sheep.glb | poly.pizza/m/C39AUXUUes |
+| dog.glb (Shiba Inu) | poly.pizza/m/y4wdQpg767 |
+| cat.glb | poly.pizza/m/qKICY6xla2 |
