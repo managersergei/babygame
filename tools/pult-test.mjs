@@ -18,6 +18,7 @@ await game.click("#parentGo"); await game.keyboard.press("Space"); await game.wa
 for (let i = 0; i < 4 && (await game.evaluate(() => window.__bg().gmId)) !== "lane"; i++) { await game.keyboard.press("ArrowRight"); await game.waitForTimeout(150); }
 await game.waitForFunction(() => !window.__bg().talking, null, { timeout: 15000 }); await game.keyboard.press("Space");
 await game.waitForFunction(() => window.__bg().state === "lane");
+await game.click("#bPult");                       // окно пульта открывает только 📱: само поверх игры оно больше не встаёт
 await game.waitForFunction(() => /Ждём/.test(document.getElementById("pultState").textContent), null, { timeout: 20000 }).catch(() => {});
 const code = await game.evaluate(() => document.getElementById("pultCode").textContent.trim());
 const status = await game.evaluate(() => document.getElementById("pultState").textContent);

@@ -46,6 +46,34 @@ def eye_center(im):
     return cx
 
 
+# Спрайты, на которых глаза врут или не видны: направление проверено человеком 28.12.2026, а здесь
+# лежит яркость восьми вертикальных полос ПРАВИЛЬНО развёрнутого файла. Развернётся — совпадёт
+# с перевёрнутым рядом. Так были пропущены поезд, экскаватор, овечка, красная машина и два монстрика.
+# Перегенерировал такой спрайт — посмотреть глазами и обновить ряд (profile()).
+HAND = {
+    "car_red": [127, 115, 124, 153, 154, 121, 114, 128], "excavator": [127, 131, 140, 133, 158, 131, 121, 130],
+    "train": [137, 140, 142, 140, 125, 124, 120, 135], "sheep": [139, 173, 202, 209, 214, 208, 178, 154],
+    "monster_a_run": [139, 141, 149, 144, 166, 140, 132, 137], "monster_d": [137, 152, 150, 154, 155, 145, 132, 136],
+    "plane": [138, 137, 150, 148, 140, 146, 132, 118], "horse": [134, 129, 134, 142, 142, 145, 119, 131],
+    "chicken": [136, 148, 157, 175, 163, 163, 165, 145], "robot": [129, 113, 91, 118, 127, 118, 120, 128],
+    "butterfly": [136, 138, 149, 154, 130, 146, 144, 137],
+}
+
+
+def profile(im):
+    im = im.convert("RGBA")
+    flat = Image.alpha_composite(Image.new("RGBA", im.size, "#888"), im).convert("L").resize((8, 1), Image.BOX)
+    return [flat.getpixel((x, 0)) for x in range(8)]
+
+
+def hand_ok(name, im):
+    """True — развёрнут как надо, False — зеркально; None — спрайт не из таблицы HAND."""
+    if name not in HAND:
+        return None
+    p, ref = profile(im), HAND[name]
+    return sum(abs(a - b) for a, b in zip(p, ref)) < sum(abs(a - b) for a, b in zip(p, ref[::-1]))
+
+
 def _alpha(im):
     return im.convert("RGBA").split()[3].point(lambda v: 255 if v >= 200 else 0)
 
@@ -90,6 +118,8 @@ def check_variants(fix=False, tone_tol=0.12):
     не «уехал» ли общий тон — повреждение не должно перекрашивать машинку."""
     bad, off = [], []
     for name, path in all_sprites("cars"):
+        if name.endswith("_tire"):                   # колесо симметрично: сверять не с чем
+            continue
         f = name + ".png"
         b = base_of(f)
         if not b:
@@ -123,6 +153,9 @@ def check(fix=False):
         path = sprite_path(f[:-4])
         im = Image.open(path)
         c = eye_center(im)
+        h = hand_ok(f[:-4], im)
+        if h is not None:
+            c = 0.99 if h else 0.01                 # глазам не верим — сверено с образцом
         if c is None:
             unknown.append(f)
             print("  ?  %-22s глаз не видно — проверить глазами" % f)
@@ -145,8 +178,6 @@ def check(fix=False):
     return bad
 
 
-WORLD_DIR = "/Users/sergei/Documents/babygame/assets/world"
-
 # Куда должен смотреть каждый движущийся персонаж фона.
 # Все они идут навстречу машинке (влево), кроме тех, кто едет за ней.
 WORLD_FACE = {
@@ -155,7 +186,9 @@ WORLD_FACE = {
     "monster_a": "left", "monster_b": "left", "monster_c": "left", "monster_d": "left",
     "monster_a_run": "left", "monster_b_run": "left", "monster_c_run": "left", "monster_d_run": "left",
     "cat": "left", "dog": "left", "bunny": "left",   # стоят у дороги, смотрят к дороге
-    "sheep": "right",     # стоит на месте, убегает вправо
+    "sheep": "left",      # стоит лицом к машинке; убегает вправо — разворот в коде, faceTo()
+    "plane": "right",     # летит влево — разворот в коде, faceTo()
+    "car_red": "right",   # попутная машина
     "robot": "right",     # догоняет машинку сзади
 }
 
@@ -169,6 +202,9 @@ def check_world(fix=False):
             continue
         im = Image.open(path)
         c = eye_center(im)
+        h = hand_ok(name, im)
+        if h is not None:
+            c = 0.01 if (want == "left") == h else 0.99   # глазам не верим — сверено с образцом
         if c is None:
             print("  ?  %-16s глаз не видно" % name)
             continue
@@ -179,6 +215,7 @@ def check_world(fix=False):
             bad.append(name)
             if fix:
                 im.convert("RGBA").transpose(Image.FLIP_LEFT_RIGHT).save(path)
+                to_webp(path)
                 print("      → развернул")
     return bad
 

@@ -8,6 +8,13 @@ function outText(txt, x, y, size, fill, stroke, align) {
   g.fillStyle = fill; g.fillText(txt, x, y);
 }
 
+/* Кегль, при котором надпись влезает в maxW (не крупнее size). Шрифт в g остаётся выставлен на size. */
+function fitSize(txt, size, maxW) {
+  g.font = '900 ' + size + 'px "Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
+  var w = g.measureText(txt).width;
+  return w > maxW ? size * maxW / w : size;
+}
+
 /* Гаснущая надпись: обводка и заливка рисуются непрозрачно в отдельный слой, а прозрачность
    ложится на слой целиком. Иначе при globalAlpha < 1 тёмная обводка просвечивает сквозь
    белую заливку и надпись сереет. */

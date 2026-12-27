@@ -194,6 +194,22 @@ function laneProj(z) { return laneProjTo(z, {}); }
 var lpA = {}, lpB = {}, lpC = {}, lp3 = {};      // рабочие проекции для горячих циклов
 function laneH(o, k) { return o.h * S * k * 1.6; }        // экранная высота объекта
 
+/* Кто куда смотрит в «руле». Живое и летящее — по ходу своего движения ПО ЭКРАНУ (предмет
+   расходится от точки схода: правый едет вправо, левый влево), с порогом, чтобы не мигало
+   на изгибах. Кто стоит на обочине — лицом к дороге. */
+var LANE_MOVER = { bird:1, plane:1, butterfly:1, hedgehog:1 };
+function laneFace(o, x) {
+  if (!FACE[o.t]) return 1;
+  if (!LANE_MOVER[o.t]) return faceTo(o.t, o.lane < 0 ? 1 : -1);
+  if (!o.fdir) o.fdir = o.lane < 0 ? -1 : 1;
+  if (o.fT != null && T > o.fT) {
+    o.fv = (o.fv || 0) + ((x - o.fX) / (T - o.fT) - (o.fv || 0)) * 0.2;
+    if (Math.abs(o.fv) > 14 * S) o.fdir = o.fv < 0 ? -1 : 1;
+  }
+  o.fX = x; o.fT = T;
+  return faceTo(o.t, o.fdir);
+}
+
 var Lane = {
   start: function () {
     A.init(); car = CARS[sel]; tune();
@@ -207,7 +223,6 @@ var Lane = {
     ln.best = 0; try { ln.best = +(localStorage.getItem('babygame.best') || 0) || 0; } catch (e) {}
     state = 'lane'; setPad();
     Lane3D.init();                                           // three.js — лениво и только под флагом L3.on
-    if (!Pult.everOn) Pult.ensure();                          // окно пульта — только пока телефон ни разу не подключался
     track('start', { game: 'lane' });
     A.rev(); A.fanfare(1);
     setTimeout(function () { A.say(['Поехали!', 'Объезжай препятствия!']); }, 300);   // сначала зажигание
@@ -268,8 +283,10 @@ var Lane = {
     var b = ln.brake * ln.brake * (3 - 2 * ln.brake);       // плавное торможение вместо ступеньки ×0,45
     var v = ln.spd * (1 - 0.55 * b);
     ln.dash = (ln.dash + dt * v * 16) % 16;
-    ln.run += dt * v * 900 * S;
     ln.wz += dt * v;
+    /* Горизонт поворачивается вместе с дорогой. Раньше он ехал вбок с путём: машинка
+       катится от нас прямо, а холмы и облака неслись влево, как в виде сбоку. */
+    ln.run = (curveAt(ln.wz + 0.01) - curveAt(ln.wz - 0.01)) / 0.02 * 3;
     var slopeWas = ln.slope;
     ln.slope = (hillAt(ln.wz + 0.06) - hillAt(ln.wz)) / (0.06 * LN.hillAmp * S);   // + в гору, − под гору
     /* Клевок: разгон задирает нос, торможение (и удар) — опускает. Ускорение сглажено. */
@@ -464,7 +481,7 @@ var Lane = {
     /* Раньше конус после удара оставался стоять — будто въехали в стену. Разлёт
        живёт в экранных пикселях объекта и на расчёты глубины не влияет. */
     o.fly = 1; o.fvx = (o.lane - ln.x >= 0 ? 1 : -1) * rnd(160, 300) * S;
-    o.fvy = rnd(180, 320) * S; o.frot = rnd(-9, 9);
+    o.fvy = rnd(180, 320) * S; o.frot = (o.fvx > 0 ? 1 : -1) * rnd(3, 9);   // крутится туда, куда летит
     burst(px, GY - (py - 20 * S), 12, ['#c9c9c9', '#8a94a6'], 220 * S, 'dot'); EV('lane', 'hit ' + o.t); ln.hits++;
     track('lane_hit', { t: o.t });
   },
@@ -597,7 +614,11 @@ var Lane = {
         g.fill(); g.restore();
       }
       if (o.slow) drawRearCar(x, y, hpx * 1.9, hpx, 0, false, o.col);
-      else spr(frameOf(o.t, o.ph), x, y, hpx, withMove(o.t, o.ph, hpx, o.fly ? { rot: o.frotA || 0 } : {}));
+      else {
+        var fo = { sx: laneFace(o, x) };
+        if (o.fly) fo.rot = o.frotA || 0;
+        spr(frameOf(o.t, o.ph), x, y, hpx, withMove(o.t, o.ph, hpx, fo));
+      }
       g.restore();
     }
     /* Скоростные штрихи от точки схода — единственная безопасная для дошкольника подсказка

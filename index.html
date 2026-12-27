@@ -50,15 +50,18 @@
   @media (max-width: 1000px) {
     #tools { top:max(8px,env(safe-area-inset-top)); bottom:auto; right:8px; gap:5px; }
     .tool { width:32px; height:32px; line-height:32px; font-size:15px; }
-    #micAsk { top:auto; bottom:max(96px,env(safe-area-inset-bottom)); }
   }
+  /* Восемь значков взрослого закрывали заголовки и кнопку «ВПРАВО». Видны три: дом, звук и ☰;
+     остальные раскрываются по ☰ сеткой 3×3 и сами сворачиваются. 📱 в «руле» виден всегда. */
+  #tools:not(.open) .tool:not(.pin) { display:none; }
+  #tools.open { width:136px; flex-wrap:wrap; justify-content:flex-end; }
   .tool { pointer-events:auto; cursor:pointer; border:none; width:40px; height:40px; border-radius:50%;
     background:rgba(255,255,255,.72); box-shadow:0 3px 10px rgba(0,0,0,.22), 0 0 0 2px rgba(43,33,64,.14);
     font-size:19px; line-height:40px; text-align:center; padding:0; opacity:.92; }
 
   /* Кнопка для взрослого — держим вверху, чтобы не лезла в игровые карточки. */
-  #micAsk { position:fixed; z-index:10; left:50%; transform:translateX(-50%); top:12px;
-    border:none; border-radius:16px; padding:10px 18px; font:inherit; font-weight:900; font-size:15px;
+  #micAsk { position:fixed; z-index:10; left:12px; top:23vh;   /* слева под шкалой бензина: героя, заголовок и кнопки не закрывает */
+    border:none; border-radius:16px; padding:9px 13px; font:inherit; font-weight:900; font-size:13px;
     background:#ffcf3d; color:#2b2140; box-shadow:0 6px 18px rgba(0,0,0,.28); cursor:pointer; opacity:.92; }
 
   #stats { position:fixed; z-index:9; right:14px; bottom:66px; width:330px; max-height:70vh; overflow:auto;
@@ -179,14 +182,15 @@
 
 <div id="lockNote">🔒 ЭКРАННЫЕ КНОПКИ ВЫКЛЮЧЕНЫ · TAB — ВКЛЮЧИТЬ</div>
 <div id="tools">
-  <button class="tool" id="bHome" title="Гараж">🏠</button>
+  <button class="tool pin" id="bHome" title="Гараж">🏠</button>
   <button class="tool" id="bStats" title="Выученные слова">📊</button>
   <button class="tool" id="bSet" title="Громкость">⚙</button>
   <button class="tool" id="bMic" title="Голос">🎤</button>
-  <button class="tool" id="bSound" title="Звук">🔊</button>
+  <button class="tool pin" id="bSound" title="Звук">🔊</button>
   <button class="tool" id="bFull" title="Во весь экран">⛶</button>
   <button class="tool" id="bPult" title="Телефон-руль">📱</button>
-  <button class="tool" id="bInfo" title="Для родителей">ⓘ</button>
+  <button class="tool" id="bInfo" title="О игре">ⓘ</button>
+  <button class="tool pin" id="bMore" title="Для родителей">☰</button>
 </div>
 
 <div id="pad">
@@ -254,6 +258,7 @@
 </div>
 
 <div id="settings" style="display:none">
+  <div class="row"><span>👶 Имя ребёнка</span><input type="text" id="kidName" maxlength="14" autocomplete="off" placeholder="не указано" style="min-width:0"></div>
   <div class="row"><span>🗣 Диктор</span><input type="range" id="vVoice" min="0" max="100"></div>
   <div class="row"><span>🔔 Звуки</span><input type="range" id="vSfx" min="0" max="100"></div>
   <div class="row"><span>🎵 Музыка</span><input type="range" id="vMus" min="0" max="100"></div>
@@ -270,7 +275,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-63baf1be29';                    // tools/build.mjs: хеш исходников
+var BUILD_ID = 'src-8458cd89f5';                    // tools/build.mjs: хеш исходников
 /* dev: сообщаем родителю о падениях, чтобы ловить их автопроверкой */
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -614,10 +619,22 @@ function imgOf(name) {
   return IMG[name];
 }
 
+/* Куда смотрит спрайт В ФАЙЛЕ: 1 — вправо, -1 — влево. Та же таблица, что WORLD_FACE в
+   tools/check_dirs.py; tools/facing-test.mjs сверяет обе и ловит движение «спиной вперёд».
+   Машинки здесь не перечислены: они все смотрят вправо. */
+var FACE = { bird:-1, butterfly:-1, hedgehog:-1, train:-1, sheep:-1, cow:-1, horse:-1, chicken:-1, cat:-1, dog:-1, bunny:-1,
+             monster_a:-1, monster_b:-1, monster_c:-1, monster_d:-1,
+             monster_a_run:-1, monster_b_run:-1, monster_c_run:-1, monster_d_run:-1,
+             plane:1, robot:1, car_red:1, bus:1, ambulance:1, tractor:1, garbage:1, tow:1, excavator:1, fire:1 };
+/* Множитель sx для spr(), чтобы спрайт смотрел туда, куда движется (dir > 0 — вправо по экрану). */
+function faceTo(name, dir) { return (FACE[name] || 1) * (dir < 0 ? -1 : 1); }
+var PROBE = null;                 // журнал отрисовки для tools/facing-test.mjs; заполняется только при ?test=1
+
 /** Спрайт. Якорь — низ-центр (или центр, если o.mid). */
 function spr(name, x, y, h, o) {
   var im = imgOf(name); if (!ok(im)) return 0;
   o = o || {};
+  if (PROBE && PROBE.length < 4000) PROBE.push({ n: name, x: x, y: y, sx: o.sx || 1, rot: o.rot || 0, carX: carX, st: state });
   var k = h / ih(im), w = iw(im) * k;
   /* Быстрый путь: когда ни поворота, ни масштаба, ни прозрачности, ни подскока,
      save/translate/restore — чистая трата. Таких вызовов в кадре большинство. */
@@ -1379,6 +1396,11 @@ var CARS = [
   { id:'police',  name:'ПОЛИЦИЯ',         say:'Полицейская машина', h:120, fx:'lights', siren:true }
 ];
 
+/* Риг выключен (28.12.2026): в гараже стоял трак с лицом, а в поездке ехал monster_body — плоский
+   джип без лица, с чёрными арками. Ребёнок выбирал одну машинку, а получал другую. Включается
+   адресом ?rig=1; вернуть насовсем — когда кузов рига будет той же машинкой, что в гараже. */
+if (!/[?&]rig=1/.test(location.search)) CARS.forEach(function (c) { delete c.rig; });
+
 /* Ширина машинки — по спрайту текущего скина: у повреждённого и у покрашенного
    она может отличаться от базового. */
 function vehW(id, h) {
@@ -1805,6 +1827,7 @@ function burst(x, y, n, col, spdv, kind) {
 /* ═══════════════ 7. МИР ═══════════════ */
 function resetWorld() {
   objs.length = 0; parts.length = 0; texts.length = 0;
+  rowEpoch++;                                      // деревья у обочины расставляем заново
   carX = 0; carY = 0; vy = 0; spd = easy ? EASYSPD : CRUISE;
   grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = -1e9; breakN = 0; railT = 0;
   stars = 0; row = 0; combo = 0; nextX = W * 0.9; lastFuelX = 0; fuelPicks = 0; tankMul = 1; bestShown = 0; tune();
@@ -2017,7 +2040,7 @@ function startChase(lesson) {
   robot.on = true; robot.flee = false; robot.x = carX - TUNE.robotStart * S; robot.life = 0; robot.told = 0;
   if (chaseN <= TUNE.monFreeChases)                // первые погони — без монстриков: убираем тех, кто ещё не в кадре
     for (var i = objs.length - 1; i >= 0; i--)
-      if (objs[i].t === 'mon' && scr(objs[i]) > W) objs.splice(i, 1);
+      if (objs[i].t === 'mon' && scr(objs[i]) > W + 80 * S) objs.splice(i, 1);
   A.siren();
   if (lesson) {
     /* Робот стартует в 760*S ПОЗАДИ машинки — на уроке «робот» камера смотрела в пустую
@@ -2634,7 +2657,8 @@ function updatePlay(dt) {
 
   for (var q = objs.length - 1; q >= 0; q--) {
     var o = objs[q];
-    if (o.x < carX - W * 0.7) { objs.splice(q, 1); continue; }
+    if (o.x < carX - Math.max(W * 0.7, CARX + 420 * S)) {   // на узком экране платформа исчезала ещё в кадре
+      objs.splice(q, 1); continue; }
     o.ph = (o.ph || 0) + dt;
     if (o.lesson) {
       var lsx = (o.x - carX) + CARX;                              // где предмет на экране
@@ -2785,7 +2809,7 @@ function updatePlay(dt) {
     } else if (o.t === 'cone' && !o.hit) {
       if (bx1 > o.x - 11*S && bx0 < o.x + 11*S && by0 < 34*S) {   // был неперепрыгиваем: зона шире прыжка
         o.jumped = false;
-        o.hit = true; o.vx = rnd(240, 520) * S + spd * 0.4; o.vy = rnd(280, 520) * S; o.rot = 0; o.vr = rnd(-14, 14);
+        o.hit = true; o.vx = rnd(240, 520) * S + spd * 0.4; o.vy = rnd(280, 520) * S; o.rot = 0; o.vr = rnd(5, 14);   // летит вправо — и крутится по ходу
         A.clatter();
         hurt('cone');
         burst(o.x, 40 * S, 8, ['#fff','#ffb703'], 180 * S, 'dot');
@@ -3017,7 +3041,7 @@ function airLayer(t) {
     g.save(); g.fillStyle = '#ffffff';
     for (i = 0; i < 26; i++) {
       k = (i * 0.618) % 1;
-      x = (((k * W * 1.3 + T * (14 + k * 26) * S - scroll * 0.08) % (W + 60 * S)) + W + 60 * S) % (W + 60 * S) - 30 * S;
+      x = (((k * W * 1.3 - T * (14 + k * 26) * S - scroll * 0.08) % (W + 60 * S)) + W + 60 * S) % (W + 60 * S) - 30 * S;
       y = ((T * (26 + k * 34) * S + k * H) % (roadTop() + 40 * S));
       g.globalAlpha = 0.45 + k * 0.4;
       g.beginPath(); g.arc(x + Math.sin(T * 1.4 + i) * 9 * S, y, (1.6 + k * 2.2) * S, 0, TAU); g.fill();
@@ -3028,7 +3052,7 @@ function airLayer(t) {
     for (i = 0; i < 12; i++) {
       k = (i * 0.618) % 1;
       x = (((k * W * 1.3 - T * (48 + k * 40) * S - scroll * 0.12) % (W + 60 * S)) + W + 60 * S) % (W + 60 * S) - 30 * S;
-      y = 60 * S + ((T * (18 + k * 22) * S + k * H * 0.5) % (roadTop() - 40 * S));
+      y = -30 * S + ((T * (18 + k * 22) * S + k * H * 0.5) % (roadTop() + 50 * S));   // влетают из-за верхней кромки, а не возникают в небе
       g.globalAlpha = 0.55;
       g.fillStyle = k > 0.6 ? '#e07a3f' : k > 0.3 ? '#c9552e' : '#e6a94f';
       g.save(); g.translate(x, y + Math.sin(T * 2 + i) * 12 * S); g.rotate(T * 2 + i);
@@ -3068,9 +3092,11 @@ function airLayer(t) {
   }
 }
 var bgX = null;                       // если задан — параллакс считается от него, а не от carX
-function layer(rate, period, fn) {
+/* pad — сколько лишних плиток держать за правым краем: нужно слоям, чей рисунок шире отступа
+   (палисадник у дома выступает влево от начала плитки и раньше возникал уже в кадре). */
+function layer(rate, period, fn, pad) {
   var scroll = (bgX == null ? carX : bgX) * rate, base = Math.floor(scroll / period);
-  var off = scroll - base * period, n = Math.ceil(W / period) + 2;
+  var off = scroll - base * period, n = Math.ceil(W / period) + 2 + (pad || 0);
   for (var i = -1; i < n; i++) fn(i * period - off, base + i);   // индекс мировой, не экранный
 }
 /* Дальний план. Без него над горизонтом висит пустое небо, а «город» выглядит
@@ -3315,15 +3341,15 @@ function drawTrain(near) {          // near=false — дальняя полов�
       var nm = (j > 0 && ok(IMG.wagon)) ? 'wagon' : 'train';   // отдельный спрайт вагона — когда появится
       spr(nm, pt[0], pt[1] + 26 * S * k, 150 * S * k, { rot: Math.sin(T * 22 + j) * 0.012 });
       if (j === 0 && p < 0.5) {
-        /* Дым: три клуба, каждый поднимается, расплывается и тает. Был один
-           неподвижный кружок — паровоз выглядел выключенным. */
+        /* Дым: три клуба, каждый поднимается, расплывается и тает. Состав едет вниз-влево,
+           поэтому дым отстаёт вправо-вверх; раньше он обгонял паровоз. Выходит из трубы. */
         g.save();
         for (var pf = 0; pf < 3; pf++) {
           var t2 = ((T * 0.55 + pf / 3) % 1);
           g.globalAlpha = 0.5 * (1 - t2);
           g.fillStyle = '#e8ecf2';
           g.beginPath();
-          g.arc(pt[0] - 30 * S * k - t2 * 34 * S * k, pt[1] - 78 * S * k - t2 * 70 * S * k,
+          g.arc(pt[0] - 15 * S * k + t2 * 44 * S * k, pt[1] - 118 * S * k - t2 * 60 * S * k,
                 (9 + t2 * 16) * S * k, 0, TAU);
           g.fill();
         }
@@ -3345,39 +3371,71 @@ function propBusy(cx) {
   return false;
 }
 
-var farSpots = [];                          // экранныеx дальнего ряда: ближний ряд не должен на них лезть
+/* ── Ряды у обочины ──
+   Что стоит в плитке ряда, решается ОДИН раз — пока она за правым краем, — и держится, пока
+   плитка не уедет за левый. Раньше решение принималось заново каждый кадр: слои идут с разной
+   скоростью, и дерево возникало посреди кадра, как только от него отъезжал предмет со спавна,
+   дальний сосед или машинка, а при смене локации подменялся сразу весь ряд. */
+var ROW = { far: {}, near: {} }, rowKey = '', rowEpoch = 0;
+var STILL = { garage:1, gamemode:1, mode:1, name:1, intro:1 };   // машинка стоит: предмет не должен её заслонять
+function rowDecide(row, i, cx, still) {
+  if (still && (Math.abs(cx - CARX) < 150 * S || Math.abs(cx - W / 2) < 210 * S)) return { nm: '' };
+  if (propBusy(cx)) return { nm: '' };                    // здесь уже стоит предмет со спавна
+  if (row === 'near') {
+    for (var q in ROW.far) if (ROW.far[q].nm && Math.abs(cx - ROW.far[q].cx) < 120 * S) return { nm: '' };
+    return { nm: 'bush' };
+  }
+  var pr = TH().props || ['house', 'tree'], nm = pr[(i % pr.length + pr.length) % pr.length];
+  return { nm: nm === 'fence' ? '' : nm };                // забор ставим только у дома
+}
+/* Плитка ряда или null, если рисовать нечего. */
+function rowSlot(row, i, cx, still) {
+  var s = ROW[row][i];
+  if (!s) { s = ROW[row][i] = rowDecide(row, i, cx, still); s.a = 1; }
+  s.cx = cx; s.seen = T;
+  if (!s.nm) return null;
+  if (!ok(imgOf(s.nm))) {                                 // картинка ещё грузится: в пути место останется пустым
+    s.a = 0;
+    if (!still && cx < W + 200 * S) s.nm = '';
+    return null;
+  }
+  if (s.a < 1) s.a = cx > W + 200 * S ? 1 : Math.min(1, s.a + 0.04);   // догрузилась на стоячем экране — проявляем
+  return s;
+}
+function rowPrune(row) { for (var k in ROW[row]) if (ROW[row][k].seen !== T) delete ROW[row][k]; }
+
 function drawProps() {
-  var pr = TH().props || ['house', 'tree'], pb = grassTop() + 46 * S;   // дальний ряд — по верхней трети травы
-  var still = (state !== 'play');            // на экранах без движения дом не заслоняет машинку
-  farSpots.length = 0;
-  layer(0.55, 430 * S, function (x, i) {
-    var nm = pr[(i % pr.length + pr.length) % pr.length];
-    var cx = x + 90 * S;
-    /* На неподвижных экранах машинка стоит то на CARX, то по центру — оберегаем оба места. */
-    if (still && (Math.abs(cx - CARX) < 150 * S || Math.abs(cx - W / 2) < 210 * S)) return;
-    if (propBusy(cx)) return;                 // здесь уже стоит предмет со спавна
-    var hh = (PROP_H[nm] || 150) * 0.86 * S, ww = sprW(nm, hh) * 0.5;
-    if (nm === 'fence') return;                                   // забор ставим только у дома, ниже
-    farSpots.push(cx);
+  var pb = grassTop() + 46 * S;              // дальний ряд — по верхней трети травы
+  var still = !!STILL[state], key = W + 'x' + H + '|' + S + '|' + still + '|' + rowEpoch + '|' + thForce;
+  if (key !== rowKey) { rowKey = key; ROW.far = {}; ROW.near = {}; }   // новая сцена — ряды с чистого листа
+  /* Скорость ряда — по тому, где он стоит на траве: у горизонта 0,44 (опушка), у асфальта 1.
+     При 0,55 дерево на середине травы ехало почти вместе с машинкой, скользя по земле. */
+  layer(0.74, 430 * S, function (x, i) {
+    var cx = x + 90 * S, s = rowSlot('far', i, cx, still);
+    if (!s) return;
+    var nm = s.nm, hh = (PROP_H[nm] || 150) * 0.86 * S, ww = sprW(nm, hh) * 0.5;
+    s.ww = nm === 'house' ? Math.max(ww, sprW('fence', 52 * S) * 0.94 * 3) : ww;
+    g.save(); g.globalAlpha *= s.a;
     ground(cx, pb - 1 * S, ww * 0.9);
-    spr(frameOf(nm, i), cx, pb, hh, withMove(nm, i, hh, { alpha: 0.94 }));
+    spr(frameOf(nm, i), cx, pb, hh, withMove(nm, i, hh, { alpha: 0.94 * s.a }));
     if (nm === 'house') fenceRun(cx, pb + 14 * S, 52 * S, 6);      // у дома — палисадник перед ним
     tufts(cx, pb, ww * 0.8, i);
-  });
+    g.restore();
+  }, 1);
   // ближний ряд кустов: на траве, а не на асфальте (раньше стоял на roadTop + 14*S, то есть внутри дороги)
   var bb = roadTop() - 14 * S;
-  layer(0.8, 260 * S, function (x, i) {
+  layer(0.92, 260 * S, function (x, i) {
     if (i % 2) return;
-    var cx = x + 40 * S;
-    if (propBusy(cx)) return;                 // не ставим куст туда, где уже стоит предмет
-    /* Ряды идут с разной скоростью и наезжают друг на друга: корова вставала на куст.
-       И машинка всегда на CARX — куст не должен расти у неё из крыши. */
-    if (Math.abs(cx - CARX) < 130 * S) return;
-    for (var q = 0; q < farSpots.length; q++) if (Math.abs(cx - farSpots[q]) < 120 * S) return;
+    var cx = x + 40 * S, s = rowSlot('near', i, cx, still);
+    if (!s) return;
+    s.ww = sprW('bush', 66 * S) * 0.5;
+    g.save(); g.globalAlpha *= s.a;
     ground(cx, bb - 1 * S, 22 * S);
     spr('bush', cx, bb, 66 * S, withMove('bush', i, 66 * S, {}));
     tufts(cx, bb, 20 * S, i * 1.7);
-  });
+    g.restore();
+  }, 1);
+  rowPrune('far'); rowPrune('near');
 }
 function drawClouds() {
   /* Собственный ветер: слой облаков раньше двигался только вместе с машинкой,
@@ -3411,7 +3469,7 @@ function drawRoad() {
      читаются как блоки, стало хуже; овалы с низким контрастом дают только глубину. */
   g.save();
   g.globalAlpha = 0.25; g.fillStyle = mix(t.grass, '#ffffff', 0.16);
-  layer(0.42, 300 * S, function (x, i) {
+  layer(0.70, 300 * S, function (x, i) {
     var r = h1r(i * 4.3);
     g.beginPath();
     g.ellipse(x + 90 * S, gt + (top - gt) * (0.35 + r * 0.4), (70 + r * 90) * S, (10 + r * 12) * S, 0, 0, TAU);
@@ -3639,7 +3697,7 @@ function drawObjs() {
       var fl = Math.sin((o.ph || 0) * 7) * 8 * S;
       spr(frameOf('bird', o.ph), sx, o.y + fl, 78 * S, withMove('bird', o.ph, 78 * S, { mid: true }));
     } else if (o.t === 'plane') {
-      spr('plane', sx, o.y + Math.sin((o.ph || 0) * 1.6) * 7 * S, 96 * S, { mid: true, sx: -1 });
+      spr('plane', sx, o.y + Math.sin((o.ph || 0) * 1.6) * 7 * S, 96 * S, { mid: true, sx: faceTo('plane', -1) });
     } else if (o.t === 'flower') {
       ground(sx, roadTop() - 8 * S, 16 * S);
       spr(frameOf('flower', o.ph), sx, roadTop() - 8 * S, 60 * S, withMove('flower', o.ph, 60 * S, {}));
@@ -3656,7 +3714,7 @@ function drawObjs() {
          когда мяч вверху, и наоборот. Без неё мяч висел в воздухе без опоры. */
       var bhh = ballH(o), bk = clamp(1 - bhh / (70 * S), 0.35, 1);
       shadow(sx, GY + 8 * S, 24 * S * bk, 0.10 + 0.18 * bk);
-      spr('ball', sx, GY + 4 * S - bhh, 62 * S, { rot: T * 3 });
+      spr('ball', sx, GY + 4 * S - bhh, 62 * S, { rot: -T * 3 });   // по экрану мяч уходит влево — и катится влево
     } else if (o.t === 'hedgehog') {
       ground(sx, roadTop() - 6 * S, 18 * S);
       spr(frameOf('hedgehog', o.ph), sx, roadTop() - 6 * S, 58 * S, withMove('hedgehog', o.ph, 58 * S, {}));
@@ -3749,8 +3807,9 @@ function drawObjs() {
     } else if (o.t === 'sheep') {
       var hop = Math.abs(Math.sin((o.ph || 0) * (o.run ? 9 : 2.2))) * (o.run ? 30 : 5) * S;
       ground(sx, GY + 4 * S, 26 * S);
+      /* Нарисована влево — лицом к машинке; убегает вправо — разворачиваем. */
       spr(frameOf('sheep', o.ph), sx, GY + 4 * S - hop, 82 * S,   // была 100*S — выше коровы (84); в общей шкале овца 78
-          o.run ? { rot: Math.sin(o.ph * 9) * 0.12 } : withMove('sheep', o.ph, 82 * S, {}));
+          o.run ? { rot: Math.sin(o.ph * 9) * 0.12, sx: faceTo('sheep', 1) } : withMove('sheep', o.ph, 82 * S, {}));
     } else if (o.t === 'arch') {
       spr('arch', sx, GY + 4 * S, o.h);
     }
@@ -3762,13 +3821,14 @@ function drawCar() {
   var h = car.h * S, w = vehW(car.id, h), x = CARX, y = GY - carY;
 
   g.save();
-  g.globalAlpha = clamp(1 - carY / (320 * S), 0.15, 0.5);
+  var shG = groundProbe(carX, carY), lift = Math.max(0, carY - shG);   // тень — на том, что под колёсами: на платформе и трамплине тоже
+  g.globalAlpha = clamp(1 - lift / (320 * S), 0.15, 0.5);
   g.fillStyle = shColor();
   g.beginPath();
   /* Тень сжимается по ОБЕИМ осям: высота была константой, и в прыжке пятно
      выглядело плоской полосой вместо уходящего вниз овала. */
-  var shk = clamp(1 - carY / (900 * S), 0.5, 1);
-  g.ellipse(x, GY + 8 * S, w * 0.42 * shk, 13 * S * shk, 0, 0, TAU);
+  var shk = clamp(1 - lift / (900 * S), 0.5, 1);
+  g.ellipse(x, GY + 8 * S - shG, w * 0.42 * shk, 13 * S * shk, 0, 0, TAU);
   g.fill();
   g.restore();
 
@@ -5000,6 +5060,13 @@ function outText(txt, x, y, size, fill, stroke, align) {
   g.fillStyle = fill; g.fillText(txt, x, y);
 }
 
+/* Кегль, при котором надпись влезает в maxW (не крупнее size). Шрифт в g остаётся выставлен на size. */
+function fitSize(txt, size, maxW) {
+  g.font = '900 ' + size + 'px "Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
+  var w = g.measureText(txt).width;
+  return w > maxW ? size * maxW / w : size;
+}
+
 /* Гаснущая надпись: обводка и заливка рисуются непрозрачно в отдельный слой, а прозрачность
    ложится на слой целиком. Иначе при globalAlpha < 1 тёмная обводка просвечивает сквозь
    белую заливку и надпись сереет. */
@@ -5131,7 +5198,7 @@ function drawGarage(dt) {
   if (bt < 0.55) {
     var bx0 = -120 * S + bt / 0.55 * (W + 240 * S);
     spr(frameOf('bird', garageT * 2), bx0, 120 * S + Math.sin(garageT * 1.3) * 18 * S, 54 * S,
-        withMove('bird', garageT * 2, 54 * S, { mid: true }));
+        withMove('bird', garageT * 2, 54 * S, { mid: true, sx: faceTo('bird', 1) }));   // нарисована влево, летит вправо
   }
   drawRoad();
   /* Раньше этот ряд рисовался ДО дороги и на 36*S ниже кромки травы — полотно и
@@ -5200,10 +5267,11 @@ function drawGarage(dt) {
   g.lineWidth = 5 * S; g.strokeStyle = '#ffb703'; roundRect(W / 2 - nw / 2, ny - nh / 2, nw, nh, 20 * S); g.stroke();
   g.restore();
   outText(CARS[sel].name, W / 2, ny + 12 * S, 38 * S, '#e0691f', '#fff');
-  g.save(); g.globalAlpha = 0.5 + Math.sin(garageT * 4) * 0.5;
+  g.save(); g.globalAlpha = 0.8 + Math.sin(garageT * 4) * 0.2;
   outText(KEYW('ДАЛЬШЕ ▶'), W / 2, 84 * S, 28 * S, '#fff', '#e0691f');
   g.restore();
 
+  drawHello();
   garageVoice(dt);
   if (Voice.on && Mic.ready() && gv.phase !== 'idle' && gv.phase !== 'quiet')
     drawMicBubble(W / 2, Math.min(252 * S, H * 0.34),   // абсолютный y на телефоне уводил пузырь в пустое небо
@@ -5282,7 +5350,7 @@ function drawMode(dt) {
   });
 
   g.save(); g.globalAlpha = 0.55 + Math.sin(modeT * 4.5) * 0.45;
-  outText(KEYW('ПОЕХАЛИ!'), W / 2, H * 0.80, 40 * S, '#fff', '#e0691f');
+  outText(KEYW('ПОЕХАЛИ!'), W / 2, Math.min(H * 0.80, H - 110), 40 * S, '#fff', '#e0691f');
   g.restore();
 
   var pulse = 1 + Math.sin(modeT * 5) * 0.08;
@@ -5377,6 +5445,34 @@ function drawMicBubble(cx, cy, title, word, listening) {
    а игра снимает базовый уровень его голоса и шума в комнате.        */
 var nm = { got: 0, phase: '', t: 0 };
 
+/* Знакомый ли ребёнок. Раньше «Как тебя зовут?» спрашивали на КАЖДОМ старте: факт знакомства
+   нигде не сохранялся. Есть имя, пройденное знакомство или любой прогресс — уже знакомы. */
+var Kid = {
+  name: (function () { try { return localStorage.getItem('babygame.name') || ''; } catch (e) { return ''; } })(),
+  setName: function (v) {
+    this.name = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 14);
+    try { if (this.name) localStorage.setItem('babygame.name', this.name); else localStorage.removeItem('babygame.name'); } catch (e) {}
+  },
+  met: function () {
+    try { if (localStorage.getItem('babygame.met') === '1') return true; } catch (e) {}
+    return !!this.name || Stats.list().length > 0 || best > 0 || total > 0;
+  },
+  setMet: function () { try { localStorage.setItem('babygame.met', '1'); } catch (e) {} }
+};
+/* Приветствие в гараже. Имя вписывает взрослый в ⚙: сама игра слышит голос, но не знает букв. */
+function drawHello() {
+  if (!Kid.name) return;
+  var t = 'Привет, ' + Kid.name.toUpperCase() + '!', fs = 30 * S, maxW = W * 0.27;
+  g.save();
+  g.font = '900 ' + fs + 'px "Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
+  var tw = g.measureText(t).width;
+  if (tw > maxW) { fs *= maxW / tw; tw = maxW; }
+  g.fillStyle = 'rgba(43,33,64,.26)';
+  roundRect(16 * S, 18 * S, tw + 44 * S, 56 * S, 28 * S); g.fill();
+  outText(t, 38 * S, 47 * S, fs, '#ffd93d', '#7a4b00', 'left');
+  g.restore();
+}
+
 function toName() {
   state = 'name'; nm.got = 0; nm.phase = 'ask'; nm.t = 0;
   parts.length = 0;
@@ -5406,7 +5502,7 @@ function nameStep(good) {
 
 function updateName(dt) {
   nm.t += dt;
-  if (!story && !voiceCtl) { startStage(); return; }
+  if (!story && !voiceCtl) { Kid.setMet(); startStage(); return; }
   if (nm.phase === 'ask') {
     if (nm.t > 0.15 && !A.talking()) {
       nm.phase = 'listen'; nm.t = 0;
@@ -5416,7 +5512,7 @@ function updateName(dt) {
     if ((!Mic.ready() || !Voice.on) && nm.t > 1.2) nameStep(false);   // без микрофона (или его выключили) просто идём дальше
   } else if (nm.phase === 'good') {
     if (nm.t > (nm.got >= 3 ? 1.4 : 0.35) && !A.talking()) {
-      if (nm.got >= 3) startStage();
+      if (nm.got >= 3) { Kid.setMet(); startStage(); }
       else { nm.phase = 'ask'; nm.t = 1.4; }
     }
   }
@@ -5425,6 +5521,7 @@ function updateName(dt) {
 function drawName() {
   drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();   // обочина не должна пустовать и на этом экране
   var bob = Math.sin(T * 2) * 8 * S;
+  shadow(W * 0.5, GY + 10 * S, vehW(car.id, car.h * S * 1.15) * 0.42, 0.3);
   drawVehicle(car.id, W * 0.5, GY + bob, car.h * S * 1.15, {});
 
   outText('ДАВАЙ ЗНАКОМИТЬСЯ!', W / 2, 62 * S, 46 * S, '#fff', '#2b6cb0');
@@ -5436,7 +5533,7 @@ function drawName() {
   /* Прогресс — звёздочками игры, а не безымянными белыми кружками: звезда для
      ребёнка уже что-то значит, кружок не значит ничего. */
   for (var i = 0; i < 3; i++) {
-    var x = W / 2 + (i - 1) * 62 * S, y = Math.min(250 * S, H * 0.42);
+    var x = W / 2 + (i - 1) * 62 * S, y = Math.min(168 * S, H * 0.24) + 122 * S;   // ниже строки «нет сигнала с микрофона»
     g.save(); g.globalAlpha = i < nm.got ? 1 : 0.3;
     if (!spr('star', x, y + 22 * S, 46 * S)) {
       g.fillStyle = i < nm.got ? '#4ade80' : 'rgba(255,255,255,.5)';
@@ -5895,7 +5992,7 @@ function updateCrash(dt) {
   crash.t += dt;
   crash.tilt = Math.sin(crash.t * 22) * 0.05 * Math.max(0, 1 - crash.t * 0.8);
   crash.vy -= GRAV * 0.55 * dt;
-  crash.wx += crash.vx * dt; crash.wy += crash.vy * dt; crash.rot += dt * 9;
+  crash.wx += crash.vx * dt; crash.wy += crash.vy * dt; crash.rot += crash.vx * dt / (33 * S);   // путь / радиус: остановилось — не крутится
   if (crash.wy < 0) { crash.wy = 0; crash.vy *= -0.42; crash.vx *= 0.72; }
   if (RNG() < dt * 26)
     P({ x: carX + rnd(-30, 20) * S, y: carY + car.h * S * 0.9, vx: rnd(-60, 40) * S, vy: rnd(90, 200) * S,
@@ -5917,7 +6014,8 @@ function drawCrash() {
   drawVehicle(car.id, CARX, GY + (noWheels ? 10 * S : 0), h, { rot: crash.tilt });
   noWheels = false;
   var wx = (crash.wx - carX) + CARX;
-  spr('wheel', wx, GY + 4 * S - crash.wy, 66 * S, { rot: crash.rot, mid: true });
+  shadow(wx, GY + 12 * S, 26 * S * clamp(1 - crash.wy / (400 * S), 0.4, 1));
+  spr('wheel', wx, GY - 21 * S - crash.wy, 66 * S, { rot: crash.rot, mid: true });
   outText('ОЙ! КОЛЕСО ОТВАЛИЛОСЬ!', W / 2, 80 * S, 44 * S, '#fff', '#c0392b');
 }
 
@@ -6082,7 +6180,8 @@ function drawWashScene() {
      а если игрок и есть пожарная — моет мастер из шланга. */
   var wx = W * 0.74, wsz = 150 * S, who = car.id === 'fire' ? 'master' : 'fire';
   ground(wx, GY + 4 * S, (who === 'fire' ? 60 : 34) * S);
-  spr(who, wx, GY + 6 * S, who === 'fire' ? wsz : 170 * S, { rot: Math.sin(T * 1.6) * 0.02 });
+  spr(who, wx, GY + 6 * S, who === 'fire' ? wsz : 170 * S,
+      { rot: Math.sin(T * 1.6) * 0.02, sx: who === 'fire' ? faceTo('fire', -1) : 1 });   // лицом к машинке, которую моет
 
   /* Шланг: вода должна выходить из сопла, а не из воздуха. */
   var nz = wx - (who === 'fire' ? wsz * 0.55 : 46 * S), ny = GY - (who === 'fire' ? 66 * S : 96 * S);
@@ -6111,7 +6210,7 @@ function drawRobot() {
   g.beginPath(); g.ellipse(sx, GY + 8 * S, 84 * S, 15 * S, 0, 0, TAU); g.fill();
   g.restore();
   spr('robot', sx, GY + 6 * S + Math.abs(Math.sin(T * 8)) * 6 * S, 205 * S,
-      { rot: Math.sin(T * 6) * 0.035 });
+      { rot: Math.sin(T * 6) * 0.035, sx: faceTo('robot', robot.flee ? -1 : 1) });   // убегает — разворачивается
 }
 var night = 0, nightTo = 0, lights = false;   // nightTo — куда ведём: 1 темнеет, 0 светает
 
@@ -6159,23 +6258,34 @@ function updateIntro(dt) {
 function drawIntro() {
   drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();   // обочина не должна пустовать и на этом экране
   var k = clamp(intro.t / 4.5, 0, 1);
-  drawVehicle(car.id, W * 0.12 + k * W * 0.76, GY + Math.sin(intro.t * 9) * 3 * S, car.h * S * 0.95, {});
+  var ih2 = car.h * S * 0.95, ix = W * 0.12 + k * W * 0.76, rz = car.rig && rigSize(car, ih2);
+  if (rz) wheelA = ix / (rz.d / 2);                // едет — значит, колёса крутятся
+  shadow(ix, GY + 8 * S, vehW(car.id, ih2) * 0.42, 0.3);
+  drawVehicle(car.id, ix, GY + Math.sin(intro.t * 9) * 3 * S, ih2, {});
 
   var e = 1 - Math.pow(1 - clamp(intro.t * 2.4, 0, 1), 3);          // выезд карточки
   var pw = Math.min(W * 0.74, 700 * S), ph = 230 * S;
-  var px = W / 2 - pw / 2 + (1 - e) * W * 0.7, py = H * 0.2;
+  var px = W / 2 - pw / 2, py = H * 0.2, ck = 0.88 + 0.12 * e;      // растёт на месте: выезд справа резался краем экрана
   g.save();
   g.globalAlpha = e;
+  g.translate(W / 2, py + ph / 2); g.scale(ck, ck); g.translate(-W / 2, -py - ph / 2);
   g.fillStyle = 'rgba(0,0,0,.25)'; roundRect(px + 7 * S, py + 11 * S, pw, ph, 32 * S); g.fill();
   g.fillStyle = 'rgba(255,255,255,.97)'; roundRect(px, py, pw, ph, 32 * S); g.fill();
   g.lineWidth = 8 * S; g.strokeStyle = '#ffb703'; roundRect(px, py, pw, ph, 32 * S); g.stroke();
   outText(intro.icon, px + 92 * S, py + ph / 2, 84 * S, '#e0691f', '#fff');
-  outText(intro.title, px + 175 * S, py + 84 * S, 44 * S, '#2b6cb0', '#fff', 'left');
-  outText(intro.sub, px + 175 * S, py + 146 * S, 26 * S, '#5a6472', '#fff', 'left');
+  var tw0 = pw - 175 * S - 30 * S;                                  // длинное название ужимаем под карточку
+  outText(intro.title, px + 175 * S, py + 84 * S, fitSize(intro.title, 44 * S, tw0), '#2b6cb0', '#fff', 'left');
+  outText(intro.sub, px + 175 * S, py + 146 * S, fitSize(intro.sub, 26 * S, tw0), '#5a6472', '#fff', 'left');
   g.restore();
 
-  g.save(); g.globalAlpha = 0.4 + Math.sin(T * 5) * 0.4;
-  outText(KEYW('ПОЕХАЛИ!'), W / 2, py + ph + 70 * S, 32 * S, '#fff', '#e0691f');
+  /* Плашка: бледная мигающая надпись терялась на заборе и домах. */
+  var kt = KEYW('ПОЕХАЛИ!'), ky = py + ph + 62 * S, ks = 32 * S * (1 + Math.sin(T * 5) * 0.03);
+  fitSize(kt, 32 * S, 1e9);
+  var kw = g.measureText(kt).width + 60 * S;
+  g.save();
+  g.fillStyle = '#e0691f'; roundRect(W / 2 - kw / 2, ky - 32 * S, kw, 60 * S, 30 * S); g.fill();
+  g.lineWidth = 4 * S; g.strokeStyle = '#fff'; g.stroke();
+  outText(kt, W / 2, ky, ks, '#fff', '#a8440c');
   g.restore();
 }
 
@@ -6257,9 +6367,10 @@ function updateStage(dt) {
   if (stageFired || st.t !== 'drive') return;
   if (carX - stageStart < st.dist * S) return;
   stageFired = true;
-  if (st.lesson === 'jump')       objs.push({ t:'pit',    x: carX + 620 * S, w: 185 * S, lesson:true, lessonKey:'jump' });
-  else if (st.lesson === 'stop')  objs.push({ t:'tlight', x: carX + 700 * S, lesson:true, lessonKey:'stop', green:false, ph:0 });
-  else if (st.lesson === 'beep')  objs.push({ t:'sheep',  x: carX + 700 * S, lesson:true, lessonKey:'beep', run:0, ph:0 });
+  var ax = carX + Math.max(700 * S, W - CARX + 160 * S);   // въезжает из-за правого края, а не возникает в кадре
+  if (st.lesson === 'jump')       objs.push({ t:'pit',    x: ax, w: 185 * S, lesson:true, lessonKey:'jump' });
+  else if (st.lesson === 'stop')  objs.push({ t:'tlight', x: ax, lesson:true, lessonKey:'stop', green:false, ph:0 });
+  else if (st.lesson === 'beep')  objs.push({ t:'sheep',  x: ax, lesson:true, lessonKey:'beep', run:0, ph:0 });
   else if (st.lesson === 'light') { nightTo = 1; night = Math.max(night, 0.001); }
 }
 
@@ -6673,7 +6784,7 @@ function drawRepair() {
       var k = clamp(w.fly, 0, 1);
       wx = lerp(wx, cx + vehW(car.id, hh) * 0.1, k);
       wy = lerp(wy, GY - hh * 0.3, k);
-      sz = lerp(sz, 70 * S, k); rot = w.fly * 9;
+      sz = lerp(sz, 70 * S, k); rot = -w.fly * 9;   // летит влево, к машинке — туда же и крутится
     } else {
       g.save(); g.globalAlpha = 0.25; g.fillStyle = shColor();
       g.beginPath(); g.ellipse(wx, GY + 12 * S, sz * 0.4, 9 * S, 0, 0, TAU); g.fill(); g.restore();
@@ -6769,7 +6880,7 @@ function drawGameMode(dt) {
   });
 
   g.save(); g.globalAlpha = 0.55 + Math.sin(gmT * 4.5) * 0.45;
-  outText(KEYW('ДАЛЬШЕ'), W / 2, H * 0.80, 36 * S, '#fff', '#e0691f');
+  outText(KEYW('ДАЛЬШЕ'), W / 2, Math.min(H * 0.80, H - 110), 36 * S, '#fff', '#e0691f');
   g.restore();
   var pulse = 1 + Math.sin(gmT * 5) * 0.08;
   g.save(); g.globalAlpha = 0.85;
@@ -6981,6 +7092,22 @@ function laneProj(z) { return laneProjTo(z, {}); }
 var lpA = {}, lpB = {}, lpC = {}, lp3 = {};      // рабочие проекции для горячих циклов
 function laneH(o, k) { return o.h * S * k * 1.6; }        // экранная высота объекта
 
+/* Кто куда смотрит в «руле». Живое и летящее — по ходу своего движения ПО ЭКРАНУ (предмет
+   расходится от точки схода: правый едет вправо, левый влево), с порогом, чтобы не мигало
+   на изгибах. Кто стоит на обочине — лицом к дороге. */
+var LANE_MOVER = { bird:1, plane:1, butterfly:1, hedgehog:1 };
+function laneFace(o, x) {
+  if (!FACE[o.t]) return 1;
+  if (!LANE_MOVER[o.t]) return faceTo(o.t, o.lane < 0 ? 1 : -1);
+  if (!o.fdir) o.fdir = o.lane < 0 ? -1 : 1;
+  if (o.fT != null && T > o.fT) {
+    o.fv = (o.fv || 0) + ((x - o.fX) / (T - o.fT) - (o.fv || 0)) * 0.2;
+    if (Math.abs(o.fv) > 14 * S) o.fdir = o.fv < 0 ? -1 : 1;
+  }
+  o.fX = x; o.fT = T;
+  return faceTo(o.t, o.fdir);
+}
+
 var Lane = {
   start: function () {
     A.init(); car = CARS[sel]; tune();
@@ -6994,7 +7121,6 @@ var Lane = {
     ln.best = 0; try { ln.best = +(localStorage.getItem('babygame.best') || 0) || 0; } catch (e) {}
     state = 'lane'; setPad();
     Lane3D.init();                                           // three.js — лениво и только под флагом L3.on
-    if (!Pult.everOn) Pult.ensure();                          // окно пульта — только пока телефон ни разу не подключался
     track('start', { game: 'lane' });
     A.rev(); A.fanfare(1);
     setTimeout(function () { A.say(['Поехали!', 'Объезжай препятствия!']); }, 300);   // сначала зажигание
@@ -7055,8 +7181,10 @@ var Lane = {
     var b = ln.brake * ln.brake * (3 - 2 * ln.brake);       // плавное торможение вместо ступеньки ×0,45
     var v = ln.spd * (1 - 0.55 * b);
     ln.dash = (ln.dash + dt * v * 16) % 16;
-    ln.run += dt * v * 900 * S;
     ln.wz += dt * v;
+    /* Горизонт поворачивается вместе с дорогой. Раньше он ехал вбок с путём: машинка
+       катится от нас прямо, а холмы и облака неслись влево, как в виде сбоку. */
+    ln.run = (curveAt(ln.wz + 0.01) - curveAt(ln.wz - 0.01)) / 0.02 * 3;
     var slopeWas = ln.slope;
     ln.slope = (hillAt(ln.wz + 0.06) - hillAt(ln.wz)) / (0.06 * LN.hillAmp * S);   // + в гору, − под гору
     /* Клевок: разгон задирает нос, торможение (и удар) — опускает. Ускорение сглажено. */
@@ -7251,7 +7379,7 @@ var Lane = {
     /* Раньше конус после удара оставался стоять — будто въехали в стену. Разлёт
        живёт в экранных пикселях объекта и на расчёты глубины не влияет. */
     o.fly = 1; o.fvx = (o.lane - ln.x >= 0 ? 1 : -1) * rnd(160, 300) * S;
-    o.fvy = rnd(180, 320) * S; o.frot = rnd(-9, 9);
+    o.fvy = rnd(180, 320) * S; o.frot = (o.fvx > 0 ? 1 : -1) * rnd(3, 9);   // крутится туда, куда летит
     burst(px, GY - (py - 20 * S), 12, ['#c9c9c9', '#8a94a6'], 220 * S, 'dot'); EV('lane', 'hit ' + o.t); ln.hits++;
     track('lane_hit', { t: o.t });
   },
@@ -7384,7 +7512,11 @@ var Lane = {
         g.fill(); g.restore();
       }
       if (o.slow) drawRearCar(x, y, hpx * 1.9, hpx, 0, false, o.col);
-      else spr(frameOf(o.t, o.ph), x, y, hpx, withMove(o.t, o.ph, hpx, o.fly ? { rot: o.frotA || 0 } : {}));
+      else {
+        var fo = { sx: laneFace(o, x) };
+        if (o.fly) fo.rot = o.frotA || 0;
+        spr(frameOf(o.t, o.ph), x, y, hpx, withMove(o.t, o.ph, hpx, fo));
+      }
       g.restore();
     }
     /* Скоростные штрихи от точки схода — единственная безопасная для дошкольника подсказка
@@ -8935,11 +9067,13 @@ function setPad() {
      и ребёнок случайно попадает по ним пальцем. */
   var playing = state === 'play' || state === 'lane' || state === 'lesson' || state === 'repair'
              || state === 'crash' || state === 'wash' || state === 'paint' || state === 'over';
-  ['bStats', 'bSet', 'bMic', 'bFull', 'bInfo'].forEach(function (id) {   // 🏠 и 🔊 остаются: без них с планшета не выйти и не выключить звук
+  ['bStats', 'bSet', 'bMic', 'bFull', 'bInfo', 'bMore'].forEach(function (id) {   // 🏠 и 🔊 остаются: без них с планшета не выйти и не выключить звук
     var el = document.getElementById(id);
     if (el) el.style.display = (playing && !DBG) ? 'none' : '';
   });
   var pult = document.getElementById('bPult');
+  if (pult) pult.classList.toggle('pin', state === 'lane');
+  if (playing) document.getElementById('tools').classList.remove('open');
   if (pult) pult.style.display = (playing && state !== 'lane' && !DBG) ? 'none' : '';
   big.textContent = state === 'garage' ? '✓ ДАЛЬШЕ'
                   : state === 'gamemode' ? (MODES.length < 2 ? '✓ ПОЕХАЛИ' : '✓ ДАЛЬШЕ')
@@ -8990,8 +9124,12 @@ function startGame() {
   stage = 0; night = 0; nightTo = 0; lights = false; stageFired = false; damage = 0;
   carPaint = null; damage = 0; carDirty = false; robot.on = false; stopHold = 0; finishing = false;
   themeIx = 0; themeFrom = 0; themeK = 1;
-  if (story || voiceCtl) { if (Voice.on) Mic.request(false); toName(); return; }
-  state = 'play';
+  if (story || voiceCtl) {
+    if (Voice.on) Mic.request(false);
+    if (!Kid.met()) { toName(); return; }          // знакомимся один раз, а не на каждом старте
+    if (story) { startStage(); return; }
+  }
+  beginStage();                                    // бесконечный: сразу едем
   A.rev(); A.fanfare(stars);
   setTimeout(function () { A.say('Поехали!'); }, 300);   // сначала зажигание, потом диктор
   setPad();
@@ -9032,7 +9170,10 @@ function keyDown(k) {
   A.init(); A.music();
   if (Voice.on) { Mic.request(true); Mic.resume(); }
   if (k === 'space') {
-    if (state !== 'play' && state !== 'garage' && state !== 'lane' && A.talking()) return;   // не перебиваем диктора
+    /* В меню пробел перебивает диктора: он называет машинку, и первое нажатие пропадало без отклика.
+       Первые 0,25 с экрана не слушаем — иначе двойное нажатие в гараже проскочит выбор режима. */
+    if (state === 'gamemode' || state === 'mode') { if ((state === 'mode' ? modeT : gmT) < 0.25) return; A.hush(); }
+    else if (state !== 'play' && state !== 'garage' && state !== 'lane' && A.talking()) return;   // не перебиваем диктора
     if (state === 'garage') {
       /* Мгновенный срез кадра ощущался как «ничего не произошло». Даём машинке
          0,35 с завестись: рёв, дым из-под колёс, рывок — и только потом уходим. */
@@ -9143,6 +9284,13 @@ function togglePadLock() {
 
 function setSoundIcon(m) { document.getElementById('bSound').textContent = m ? '🔇' : '🔊'; }
 document.getElementById('bSound').addEventListener('click', function () { A.init(); setSoundIcon(A.toggle()); });
+(function () {                                   // ☰ — значки взрослого: раскрыли, выбрали, через 8 с свернулись
+  var box = document.getElementById('tools'), tm = 0;
+  document.getElementById('bMore').addEventListener('click', function () {
+    clearTimeout(tm);
+    if (box.classList.toggle('open')) tm = setTimeout(function () { box.classList.remove('open'); }, 8000);
+  });
+})();
 document.getElementById('bHome').addEventListener('click', function () { toGarage(); });
 ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
   window.addEventListener(ev, function () {
@@ -9297,6 +9445,13 @@ setMicIcon();
       if (kk === 'sfx') A.coin(4);
       else if (kk === 'voice' && !A.talking()) A.say('Поехали!');
     });
+  });
+  var kn = document.getElementById('kidName');
+  kn.value = Kid.name;
+  kn.addEventListener('input', function () { Kid.setName(this.value); });
+  kn.addEventListener('keydown', function (e) {       // буквы и пробел — в поле, а не в игру
+    e.stopPropagation();
+    if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); this.blur(); box.style.display = 'none'; }
   });
   document.getElementById('bSet').addEventListener('click', function () {
     box.style.display = box.style.display === 'none' ? 'block' : 'none';
@@ -9748,6 +9903,22 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
     window.__roll = function () { toRepair(); return rep.n; };   // тест: серия случайных поломок
     window.__stats = Stats;                                      // тест: прогресс и повторение слов
     window.__move = moveFx;                                      // тест: параметры процедурной анимации
+    /* Тест направлений (tools/facing-test.mjs): журнал spr() и содержимое рядов у обочины. */
+    window.__probe = function () { var r = PROBE || []; PROBE = []; return r; };
+    window.__face = function () { return FACE; };
+    window.__rows = function () {
+      var out = [];
+      ['far', 'near'].forEach(function (r) { for (var i in ROW[r]) { var s = ROW[r][i]; if (s.nm && s.a > 0 && s.ww) out.push({ id: r + i, nm: s.nm, cx: s.cx, ww: s.ww }); } });
+      return { rows: out, objs: objs.map(function (o) { return { o: o, t: o.t, sx: scr(o) }; }), W: W, S: S, state: state };
+    };
+    window.__act = function (k) {                                 // тест: редкие движения по заказу
+      if (k === 'clear') { objs.length = 0; damage = 0; fuel = 1; lastFuelX = carX; }
+      else if (k === 'flee') { robot.on = true; robot.flee = true; robot.x = carX - 60 * S; }
+      else if (k === 'chase') { robot.on = true; robot.flee = false; robot.life = 0; robot.told = 1; robot.x = carX - 500 * S; }
+      else if (k === 'crash') toBreakdown('test');
+      else if (k === 'fly') { rep.phase = 'fix'; rep.wheels.forEach(function (w) { w.y = 0; w.vy = 0; w.fly = 0.01; }); }
+      else if (k === 'wash') toWashStage();
+    };
     window.__put = function (o) { objs.push(o); return objs.length; };   // тест: положить объект прямо перед машинкой
     window.__car = function () { return { x: carX, y: carY, w: vehW(car.id, car.h * S), S: S }; };
     /* Тест: подвеска, запас на прыжок после края и запомненное нажатие. set() ставит машинку

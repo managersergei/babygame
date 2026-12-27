@@ -179,10 +179,22 @@ function imgOf(name) {
   return IMG[name];
 }
 
+/* Куда смотрит спрайт В ФАЙЛЕ: 1 — вправо, -1 — влево. Та же таблица, что WORLD_FACE в
+   tools/check_dirs.py; tools/facing-test.mjs сверяет обе и ловит движение «спиной вперёд».
+   Машинки здесь не перечислены: они все смотрят вправо. */
+var FACE = { bird:-1, butterfly:-1, hedgehog:-1, train:-1, sheep:-1, cow:-1, horse:-1, chicken:-1, cat:-1, dog:-1, bunny:-1,
+             monster_a:-1, monster_b:-1, monster_c:-1, monster_d:-1,
+             monster_a_run:-1, monster_b_run:-1, monster_c_run:-1, monster_d_run:-1,
+             plane:1, robot:1, car_red:1, bus:1, ambulance:1, tractor:1, garbage:1, tow:1, excavator:1, fire:1 };
+/* Множитель sx для spr(), чтобы спрайт смотрел туда, куда движется (dir > 0 — вправо по экрану). */
+function faceTo(name, dir) { return (FACE[name] || 1) * (dir < 0 ? -1 : 1); }
+var PROBE = null;                 // журнал отрисовки для tools/facing-test.mjs; заполняется только при ?test=1
+
 /** Спрайт. Якорь — низ-центр (или центр, если o.mid). */
 function spr(name, x, y, h, o) {
   var im = imgOf(name); if (!ok(im)) return 0;
   o = o || {};
+  if (PROBE && PROBE.length < 4000) PROBE.push({ n: name, x: x, y: y, sx: o.sx || 1, rot: o.rot || 0, carX: carX, st: state });
   var k = h / ih(im), w = iw(im) * k;
   /* Быстрый путь: когда ни поворота, ни масштаба, ни прозрачности, ни подскока,
      save/translate/restore — чистая трата. Таких вызовов в кадре большинство. */

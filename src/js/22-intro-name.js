@@ -3,6 +3,34 @@
    а игра снимает базовый уровень его голоса и шума в комнате.        */
 var nm = { got: 0, phase: '', t: 0 };
 
+/* Знакомый ли ребёнок. Раньше «Как тебя зовут?» спрашивали на КАЖДОМ старте: факт знакомства
+   нигде не сохранялся. Есть имя, пройденное знакомство или любой прогресс — уже знакомы. */
+var Kid = {
+  name: (function () { try { return localStorage.getItem('babygame.name') || ''; } catch (e) { return ''; } })(),
+  setName: function (v) {
+    this.name = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 14);
+    try { if (this.name) localStorage.setItem('babygame.name', this.name); else localStorage.removeItem('babygame.name'); } catch (e) {}
+  },
+  met: function () {
+    try { if (localStorage.getItem('babygame.met') === '1') return true; } catch (e) {}
+    return !!this.name || Stats.list().length > 0 || best > 0 || total > 0;
+  },
+  setMet: function () { try { localStorage.setItem('babygame.met', '1'); } catch (e) {} }
+};
+/* Приветствие в гараже. Имя вписывает взрослый в ⚙: сама игра слышит голос, но не знает букв. */
+function drawHello() {
+  if (!Kid.name) return;
+  var t = 'Привет, ' + Kid.name.toUpperCase() + '!', fs = 30 * S, maxW = W * 0.27;
+  g.save();
+  g.font = '900 ' + fs + 'px "Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
+  var tw = g.measureText(t).width;
+  if (tw > maxW) { fs *= maxW / tw; tw = maxW; }
+  g.fillStyle = 'rgba(43,33,64,.26)';
+  roundRect(16 * S, 18 * S, tw + 44 * S, 56 * S, 28 * S); g.fill();
+  outText(t, 38 * S, 47 * S, fs, '#ffd93d', '#7a4b00', 'left');
+  g.restore();
+}
+
 function toName() {
   state = 'name'; nm.got = 0; nm.phase = 'ask'; nm.t = 0;
   parts.length = 0;
@@ -32,7 +60,7 @@ function nameStep(good) {
 
 function updateName(dt) {
   nm.t += dt;
-  if (!story && !voiceCtl) { startStage(); return; }
+  if (!story && !voiceCtl) { Kid.setMet(); startStage(); return; }
   if (nm.phase === 'ask') {
     if (nm.t > 0.15 && !A.talking()) {
       nm.phase = 'listen'; nm.t = 0;
@@ -42,7 +70,7 @@ function updateName(dt) {
     if ((!Mic.ready() || !Voice.on) && nm.t > 1.2) nameStep(false);   // без микрофона (или его выключили) просто идём дальше
   } else if (nm.phase === 'good') {
     if (nm.t > (nm.got >= 3 ? 1.4 : 0.35) && !A.talking()) {
-      if (nm.got >= 3) startStage();
+      if (nm.got >= 3) { Kid.setMet(); startStage(); }
       else { nm.phase = 'ask'; nm.t = 1.4; }
     }
   }
@@ -51,6 +79,7 @@ function updateName(dt) {
 function drawName() {
   drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();   // обочина не должна пустовать и на этом экране
   var bob = Math.sin(T * 2) * 8 * S;
+  shadow(W * 0.5, GY + 10 * S, vehW(car.id, car.h * S * 1.15) * 0.42, 0.3);
   drawVehicle(car.id, W * 0.5, GY + bob, car.h * S * 1.15, {});
 
   outText('ДАВАЙ ЗНАКОМИТЬСЯ!', W / 2, 62 * S, 46 * S, '#fff', '#2b6cb0');
@@ -62,7 +91,7 @@ function drawName() {
   /* Прогресс — звёздочками игры, а не безымянными белыми кружками: звезда для
      ребёнка уже что-то значит, кружок не значит ничего. */
   for (var i = 0; i < 3; i++) {
-    var x = W / 2 + (i - 1) * 62 * S, y = Math.min(250 * S, H * 0.42);
+    var x = W / 2 + (i - 1) * 62 * S, y = Math.min(168 * S, H * 0.24) + 122 * S;   // ниже строки «нет сигнала с микрофона»
     g.save(); g.globalAlpha = i < nm.got ? 1 : 0.3;
     if (!spr('star', x, y + 22 * S, 46 * S)) {
       g.fillStyle = i < nm.got ? '#4ade80' : 'rgba(255,255,255,.5)';

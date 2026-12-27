@@ -3,13 +3,14 @@ function drawCar() {
   var h = car.h * S, w = vehW(car.id, h), x = CARX, y = GY - carY;
 
   g.save();
-  g.globalAlpha = clamp(1 - carY / (320 * S), 0.15, 0.5);
+  var shG = groundProbe(carX, carY), lift = Math.max(0, carY - shG);   // тень — на том, что под колёсами: на платформе и трамплине тоже
+  g.globalAlpha = clamp(1 - lift / (320 * S), 0.15, 0.5);
   g.fillStyle = shColor();
   g.beginPath();
   /* Тень сжимается по ОБЕИМ осям: высота была константой, и в прыжке пятно
      выглядело плоской полосой вместо уходящего вниз овала. */
-  var shk = clamp(1 - carY / (900 * S), 0.5, 1);
-  g.ellipse(x, GY + 8 * S, w * 0.42 * shk, 13 * S * shk, 0, 0, TAU);
+  var shk = clamp(1 - lift / (900 * S), 0.5, 1);
+  g.ellipse(x, GY + 8 * S - shG, w * 0.42 * shk, 13 * S * shk, 0, 0, TAU);
   g.fill();
   g.restore();
 
