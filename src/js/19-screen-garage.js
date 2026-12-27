@@ -12,7 +12,7 @@ function drawGarage(dt) {
   if (bt < 0.55) {
     var bx0 = -120 * S + bt / 0.55 * (W + 240 * S);
     spr(frameOf('bird', garageT * 2), bx0, 120 * S + Math.sin(garageT * 1.3) * 18 * S, 54 * S,
-        withMove('bird', garageT * 2, 54 * S, { mid: true }));
+        withMove('bird', garageT * 2, 54 * S, { mid: true, sx: faceTo('bird', 1) }));   // нарисована влево, летит вправо
   }
   drawRoad();
   /* Раньше этот ряд рисовался ДО дороги и на 36*S ниже кромки травы — полотно и
@@ -81,10 +81,11 @@ function drawGarage(dt) {
   g.lineWidth = 5 * S; g.strokeStyle = '#ffb703'; roundRect(W / 2 - nw / 2, ny - nh / 2, nw, nh, 20 * S); g.stroke();
   g.restore();
   outText(CARS[sel].name, W / 2, ny + 12 * S, 38 * S, '#e0691f', '#fff');
-  g.save(); g.globalAlpha = 0.5 + Math.sin(garageT * 4) * 0.5;
+  g.save(); g.globalAlpha = 0.8 + Math.sin(garageT * 4) * 0.2;
   outText(KEYW('ДАЛЬШЕ ▶'), W / 2, 84 * S, 28 * S, '#fff', '#e0691f');
   g.restore();
 
+  drawHello();
   garageVoice(dt);
   if (Voice.on && Mic.ready() && gv.phase !== 'idle' && gv.phase !== 'quiet')
     drawMicBubble(W / 2, Math.min(252 * S, H * 0.34),   // абсолютный y на телефоне уводил пузырь в пустое небо

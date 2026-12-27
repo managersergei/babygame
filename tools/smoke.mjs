@@ -37,7 +37,8 @@ await run("desktop: гараж → родители → режим РУЛЬ → 
   for (let i = 0; i < 6 && gm !== "lane"; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(150); gm = (await bg(page)).gmId; }
   if (gm !== "lane") throw new Error("gmId=" + gm + " (ожидали lane = РУЛЬ)");
   await quiet(page); await page.keyboard.press("Space"); await page.waitForFunction(() => window.__bg().state === "lane");
-  if (!(await shown(page, "pult"))) throw new Error("окно пульта не показано");
+  if (await shown(page, "pult")) throw new Error("окно пульта само открылось поверх игры");
+  await page.click("#bPult"); if (!(await shown(page, "pult"))) throw new Error("📱 не открывает окно пульта");
   await page.click("#pultClose");
   await page.keyboard.down("ArrowLeft"); await page.waitForTimeout(2500); await page.keyboard.up("ArrowLeft");
   let b = await bg(page); if (b.lane.x > -0.6) throw new Error("руль влево не сработал x=" + b.lane.x); if (b.lane.objs < 1) throw new Error("нет объектов");

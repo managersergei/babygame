@@ -76,7 +76,8 @@ function drawWashScene() {
      а если игрок и есть пожарная — моет мастер из шланга. */
   var wx = W * 0.74, wsz = 150 * S, who = car.id === 'fire' ? 'master' : 'fire';
   ground(wx, GY + 4 * S, (who === 'fire' ? 60 : 34) * S);
-  spr(who, wx, GY + 6 * S, who === 'fire' ? wsz : 170 * S, { rot: Math.sin(T * 1.6) * 0.02 });
+  spr(who, wx, GY + 6 * S, who === 'fire' ? wsz : 170 * S,
+      { rot: Math.sin(T * 1.6) * 0.02, sx: who === 'fire' ? faceTo('fire', -1) : 1 });   // лицом к машинке, которую моет
 
   /* Шланг: вода должна выходить из сопла, а не из воздуха. */
   var nz = wx - (who === 'fire' ? wsz * 0.55 : 46 * S), ny = GY - (who === 'fire' ? 66 * S : 96 * S);
@@ -105,7 +106,7 @@ function drawRobot() {
   g.beginPath(); g.ellipse(sx, GY + 8 * S, 84 * S, 15 * S, 0, 0, TAU); g.fill();
   g.restore();
   spr('robot', sx, GY + 6 * S + Math.abs(Math.sin(T * 8)) * 6 * S, 205 * S,
-      { rot: Math.sin(T * 6) * 0.035 });
+      { rot: Math.sin(T * 6) * 0.035, sx: faceTo('robot', robot.flee ? -1 : 1) });   // убегает — разворачивается
 }
 var night = 0, nightTo = 0, lights = false;   // nightTo — куда ведём: 1 темнеет, 0 светает
 
@@ -153,23 +154,34 @@ function updateIntro(dt) {
 function drawIntro() {
   drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();   // обочина не должна пустовать и на этом экране
   var k = clamp(intro.t / 4.5, 0, 1);
-  drawVehicle(car.id, W * 0.12 + k * W * 0.76, GY + Math.sin(intro.t * 9) * 3 * S, car.h * S * 0.95, {});
+  var ih2 = car.h * S * 0.95, ix = W * 0.12 + k * W * 0.76, rz = car.rig && rigSize(car, ih2);
+  if (rz) wheelA = ix / (rz.d / 2);                // едет — значит, колёса крутятся
+  shadow(ix, GY + 8 * S, vehW(car.id, ih2) * 0.42, 0.3);
+  drawVehicle(car.id, ix, GY + Math.sin(intro.t * 9) * 3 * S, ih2, {});
 
   var e = 1 - Math.pow(1 - clamp(intro.t * 2.4, 0, 1), 3);          // выезд карточки
   var pw = Math.min(W * 0.74, 700 * S), ph = 230 * S;
-  var px = W / 2 - pw / 2 + (1 - e) * W * 0.7, py = H * 0.2;
+  var px = W / 2 - pw / 2, py = H * 0.2, ck = 0.88 + 0.12 * e;      // растёт на месте: выезд справа резался краем экрана
   g.save();
   g.globalAlpha = e;
+  g.translate(W / 2, py + ph / 2); g.scale(ck, ck); g.translate(-W / 2, -py - ph / 2);
   g.fillStyle = 'rgba(0,0,0,.25)'; roundRect(px + 7 * S, py + 11 * S, pw, ph, 32 * S); g.fill();
   g.fillStyle = 'rgba(255,255,255,.97)'; roundRect(px, py, pw, ph, 32 * S); g.fill();
   g.lineWidth = 8 * S; g.strokeStyle = '#ffb703'; roundRect(px, py, pw, ph, 32 * S); g.stroke();
   outText(intro.icon, px + 92 * S, py + ph / 2, 84 * S, '#e0691f', '#fff');
-  outText(intro.title, px + 175 * S, py + 84 * S, 44 * S, '#2b6cb0', '#fff', 'left');
-  outText(intro.sub, px + 175 * S, py + 146 * S, 26 * S, '#5a6472', '#fff', 'left');
+  var tw0 = pw - 175 * S - 30 * S;                                  // длинное название ужимаем под карточку
+  outText(intro.title, px + 175 * S, py + 84 * S, fitSize(intro.title, 44 * S, tw0), '#2b6cb0', '#fff', 'left');
+  outText(intro.sub, px + 175 * S, py + 146 * S, fitSize(intro.sub, 26 * S, tw0), '#5a6472', '#fff', 'left');
   g.restore();
 
-  g.save(); g.globalAlpha = 0.4 + Math.sin(T * 5) * 0.4;
-  outText(KEYW('ПОЕХАЛИ!'), W / 2, py + ph + 70 * S, 32 * S, '#fff', '#e0691f');
+  /* Плашка: бледная мигающая надпись терялась на заборе и домах. */
+  var kt = KEYW('ПОЕХАЛИ!'), ky = py + ph + 62 * S, ks = 32 * S * (1 + Math.sin(T * 5) * 0.03);
+  fitSize(kt, 32 * S, 1e9);
+  var kw = g.measureText(kt).width + 60 * S;
+  g.save();
+  g.fillStyle = '#e0691f'; roundRect(W / 2 - kw / 2, ky - 32 * S, kw, 60 * S, 30 * S); g.fill();
+  g.lineWidth = 4 * S; g.strokeStyle = '#fff'; g.stroke();
+  outText(kt, W / 2, ky, ks, '#fff', '#a8440c');
   g.restore();
 }
 
@@ -251,9 +263,10 @@ function updateStage(dt) {
   if (stageFired || st.t !== 'drive') return;
   if (carX - stageStart < st.dist * S) return;
   stageFired = true;
-  if (st.lesson === 'jump')       objs.push({ t:'pit',    x: carX + 620 * S, w: 185 * S, lesson:true, lessonKey:'jump' });
-  else if (st.lesson === 'stop')  objs.push({ t:'tlight', x: carX + 700 * S, lesson:true, lessonKey:'stop', green:false, ph:0 });
-  else if (st.lesson === 'beep')  objs.push({ t:'sheep',  x: carX + 700 * S, lesson:true, lessonKey:'beep', run:0, ph:0 });
+  var ax = carX + Math.max(700 * S, W - CARX + 160 * S);   // въезжает из-за правого края, а не возникает в кадре
+  if (st.lesson === 'jump')       objs.push({ t:'pit',    x: ax, w: 185 * S, lesson:true, lessonKey:'jump' });
+  else if (st.lesson === 'stop')  objs.push({ t:'tlight', x: ax, lesson:true, lessonKey:'stop', green:false, ph:0 });
+  else if (st.lesson === 'beep')  objs.push({ t:'sheep',  x: ax, lesson:true, lessonKey:'beep', run:0, ph:0 });
   else if (st.lesson === 'light') { nightTo = 1; night = Math.max(night, 0.001); }
 }
 

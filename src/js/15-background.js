@@ -102,7 +102,7 @@ function airLayer(t) {
     g.save(); g.fillStyle = '#ffffff';
     for (i = 0; i < 26; i++) {
       k = (i * 0.618) % 1;
-      x = (((k * W * 1.3 + T * (14 + k * 26) * S - scroll * 0.08) % (W + 60 * S)) + W + 60 * S) % (W + 60 * S) - 30 * S;
+      x = (((k * W * 1.3 - T * (14 + k * 26) * S - scroll * 0.08) % (W + 60 * S)) + W + 60 * S) % (W + 60 * S) - 30 * S;
       y = ((T * (26 + k * 34) * S + k * H) % (roadTop() + 40 * S));
       g.globalAlpha = 0.45 + k * 0.4;
       g.beginPath(); g.arc(x + Math.sin(T * 1.4 + i) * 9 * S, y, (1.6 + k * 2.2) * S, 0, TAU); g.fill();
@@ -113,7 +113,7 @@ function airLayer(t) {
     for (i = 0; i < 12; i++) {
       k = (i * 0.618) % 1;
       x = (((k * W * 1.3 - T * (48 + k * 40) * S - scroll * 0.12) % (W + 60 * S)) + W + 60 * S) % (W + 60 * S) - 30 * S;
-      y = 60 * S + ((T * (18 + k * 22) * S + k * H * 0.5) % (roadTop() - 40 * S));
+      y = -30 * S + ((T * (18 + k * 22) * S + k * H * 0.5) % (roadTop() + 50 * S));   // влетают из-за верхней кромки, а не возникают в небе
       g.globalAlpha = 0.55;
       g.fillStyle = k > 0.6 ? '#e07a3f' : k > 0.3 ? '#c9552e' : '#e6a94f';
       g.save(); g.translate(x, y + Math.sin(T * 2 + i) * 12 * S); g.rotate(T * 2 + i);
@@ -153,9 +153,11 @@ function airLayer(t) {
   }
 }
 var bgX = null;                       // если задан — параллакс считается от него, а не от carX
-function layer(rate, period, fn) {
+/* pad — сколько лишних плиток держать за правым краем: нужно слоям, чей рисунок шире отступа
+   (палисадник у дома выступает влево от начала плитки и раньше возникал уже в кадре). */
+function layer(rate, period, fn, pad) {
   var scroll = (bgX == null ? carX : bgX) * rate, base = Math.floor(scroll / period);
-  var off = scroll - base * period, n = Math.ceil(W / period) + 2;
+  var off = scroll - base * period, n = Math.ceil(W / period) + 2 + (pad || 0);
   for (var i = -1; i < n; i++) fn(i * period - off, base + i);   // индекс мировой, не экранный
 }
 /* Дальний план. Без него над горизонтом висит пустое небо, а «город» выглядит
@@ -400,15 +402,15 @@ function drawTrain(near) {          // near=false — дальняя полов�
       var nm = (j > 0 && ok(IMG.wagon)) ? 'wagon' : 'train';   // отдельный спрайт вагона — когда появится
       spr(nm, pt[0], pt[1] + 26 * S * k, 150 * S * k, { rot: Math.sin(T * 22 + j) * 0.012 });
       if (j === 0 && p < 0.5) {
-        /* Дым: три клуба, каждый поднимается, расплывается и тает. Был один
-           неподвижный кружок — паровоз выглядел выключенным. */
+        /* Дым: три клуба, каждый поднимается, расплывается и тает. Состав едет вниз-влево,
+           поэтому дым отстаёт вправо-вверх; раньше он обгонял паровоз. Выходит из трубы. */
         g.save();
         for (var pf = 0; pf < 3; pf++) {
           var t2 = ((T * 0.55 + pf / 3) % 1);
           g.globalAlpha = 0.5 * (1 - t2);
           g.fillStyle = '#e8ecf2';
           g.beginPath();
-          g.arc(pt[0] - 30 * S * k - t2 * 34 * S * k, pt[1] - 78 * S * k - t2 * 70 * S * k,
+          g.arc(pt[0] - 15 * S * k + t2 * 44 * S * k, pt[1] - 118 * S * k - t2 * 60 * S * k,
                 (9 + t2 * 16) * S * k, 0, TAU);
           g.fill();
         }
@@ -430,39 +432,71 @@ function propBusy(cx) {
   return false;
 }
 
-var farSpots = [];                          // экранныеx дальнего ряда: ближний ряд не должен на них лезть
+/* ── Ряды у обочины ──
+   Что стоит в плитке ряда, решается ОДИН раз — пока она за правым краем, — и держится, пока
+   плитка не уедет за левый. Раньше решение принималось заново каждый кадр: слои идут с разной
+   скоростью, и дерево возникало посреди кадра, как только от него отъезжал предмет со спавна,
+   дальний сосед или машинка, а при смене локации подменялся сразу весь ряд. */
+var ROW = { far: {}, near: {} }, rowKey = '', rowEpoch = 0;
+var STILL = { garage:1, gamemode:1, mode:1, name:1, intro:1 };   // машинка стоит: предмет не должен её заслонять
+function rowDecide(row, i, cx, still) {
+  if (still && (Math.abs(cx - CARX) < 150 * S || Math.abs(cx - W / 2) < 210 * S)) return { nm: '' };
+  if (propBusy(cx)) return { nm: '' };                    // здесь уже стоит предмет со спавна
+  if (row === 'near') {
+    for (var q in ROW.far) if (ROW.far[q].nm && Math.abs(cx - ROW.far[q].cx) < 120 * S) return { nm: '' };
+    return { nm: 'bush' };
+  }
+  var pr = TH().props || ['house', 'tree'], nm = pr[(i % pr.length + pr.length) % pr.length];
+  return { nm: nm === 'fence' ? '' : nm };                // забор ставим только у дома
+}
+/* Плитка ряда или null, если рисовать нечего. */
+function rowSlot(row, i, cx, still) {
+  var s = ROW[row][i];
+  if (!s) { s = ROW[row][i] = rowDecide(row, i, cx, still); s.a = 1; }
+  s.cx = cx; s.seen = T;
+  if (!s.nm) return null;
+  if (!ok(imgOf(s.nm))) {                                 // картинка ещё грузится: в пути место останется пустым
+    s.a = 0;
+    if (!still && cx < W + 200 * S) s.nm = '';
+    return null;
+  }
+  if (s.a < 1) s.a = cx > W + 200 * S ? 1 : Math.min(1, s.a + 0.04);   // догрузилась на стоячем экране — проявляем
+  return s;
+}
+function rowPrune(row) { for (var k in ROW[row]) if (ROW[row][k].seen !== T) delete ROW[row][k]; }
+
 function drawProps() {
-  var pr = TH().props || ['house', 'tree'], pb = grassTop() + 46 * S;   // дальний ряд — по верхней трети травы
-  var still = (state !== 'play');            // на экранах без движения дом не заслоняет машинку
-  farSpots.length = 0;
-  layer(0.55, 430 * S, function (x, i) {
-    var nm = pr[(i % pr.length + pr.length) % pr.length];
-    var cx = x + 90 * S;
-    /* На неподвижных экранах машинка стоит то на CARX, то по центру — оберегаем оба места. */
-    if (still && (Math.abs(cx - CARX) < 150 * S || Math.abs(cx - W / 2) < 210 * S)) return;
-    if (propBusy(cx)) return;                 // здесь уже стоит предмет со спавна
-    var hh = (PROP_H[nm] || 150) * 0.86 * S, ww = sprW(nm, hh) * 0.5;
-    if (nm === 'fence') return;                                   // забор ставим только у дома, ниже
-    farSpots.push(cx);
+  var pb = grassTop() + 46 * S;              // дальний ряд — по верхней трети травы
+  var still = !!STILL[state], key = W + 'x' + H + '|' + S + '|' + still + '|' + rowEpoch + '|' + thForce;
+  if (key !== rowKey) { rowKey = key; ROW.far = {}; ROW.near = {}; }   // новая сцена — ряды с чистого листа
+  /* Скорость ряда — по тому, где он стоит на траве: у горизонта 0,44 (опушка), у асфальта 1.
+     При 0,55 дерево на середине травы ехало почти вместе с машинкой, скользя по земле. */
+  layer(0.74, 430 * S, function (x, i) {
+    var cx = x + 90 * S, s = rowSlot('far', i, cx, still);
+    if (!s) return;
+    var nm = s.nm, hh = (PROP_H[nm] || 150) * 0.86 * S, ww = sprW(nm, hh) * 0.5;
+    s.ww = nm === 'house' ? Math.max(ww, sprW('fence', 52 * S) * 0.94 * 3) : ww;
+    g.save(); g.globalAlpha *= s.a;
     ground(cx, pb - 1 * S, ww * 0.9);
-    spr(frameOf(nm, i), cx, pb, hh, withMove(nm, i, hh, { alpha: 0.94 }));
+    spr(frameOf(nm, i), cx, pb, hh, withMove(nm, i, hh, { alpha: 0.94 * s.a }));
     if (nm === 'house') fenceRun(cx, pb + 14 * S, 52 * S, 6);      // у дома — палисадник перед ним
     tufts(cx, pb, ww * 0.8, i);
-  });
+    g.restore();
+  }, 1);
   // ближний ряд кустов: на траве, а не на асфальте (раньше стоял на roadTop + 14*S, то есть внутри дороги)
   var bb = roadTop() - 14 * S;
-  layer(0.8, 260 * S, function (x, i) {
+  layer(0.92, 260 * S, function (x, i) {
     if (i % 2) return;
-    var cx = x + 40 * S;
-    if (propBusy(cx)) return;                 // не ставим куст туда, где уже стоит предмет
-    /* Ряды идут с разной скоростью и наезжают друг на друга: корова вставала на куст.
-       И машинка всегда на CARX — куст не должен расти у неё из крыши. */
-    if (Math.abs(cx - CARX) < 130 * S) return;
-    for (var q = 0; q < farSpots.length; q++) if (Math.abs(cx - farSpots[q]) < 120 * S) return;
+    var cx = x + 40 * S, s = rowSlot('near', i, cx, still);
+    if (!s) return;
+    s.ww = sprW('bush', 66 * S) * 0.5;
+    g.save(); g.globalAlpha *= s.a;
     ground(cx, bb - 1 * S, 22 * S);
     spr('bush', cx, bb, 66 * S, withMove('bush', i, 66 * S, {}));
     tufts(cx, bb, 20 * S, i * 1.7);
-  });
+    g.restore();
+  }, 1);
+  rowPrune('far'); rowPrune('near');
 }
 function drawClouds() {
   /* Собственный ветер: слой облаков раньше двигался только вместе с машинкой,
@@ -496,7 +530,7 @@ function drawRoad() {
      читаются как блоки, стало хуже; овалы с низким контрастом дают только глубину. */
   g.save();
   g.globalAlpha = 0.25; g.fillStyle = mix(t.grass, '#ffffff', 0.16);
-  layer(0.42, 300 * S, function (x, i) {
+  layer(0.70, 300 * S, function (x, i) {
     var r = h1r(i * 4.3);
     g.beginPath();
     g.ellipse(x + 90 * S, gt + (top - gt) * (0.35 + r * 0.4), (70 + r * 90) * S, (10 + r * 12) * S, 0, 0, TAU);

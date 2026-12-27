@@ -14,11 +14,13 @@ function setPad() {
      и ребёнок случайно попадает по ним пальцем. */
   var playing = state === 'play' || state === 'lane' || state === 'lesson' || state === 'repair'
              || state === 'crash' || state === 'wash' || state === 'paint' || state === 'over';
-  ['bStats', 'bSet', 'bMic', 'bFull', 'bInfo'].forEach(function (id) {   // 🏠 и 🔊 остаются: без них с планшета не выйти и не выключить звук
+  ['bStats', 'bSet', 'bMic', 'bFull', 'bInfo', 'bMore'].forEach(function (id) {   // 🏠 и 🔊 остаются: без них с планшета не выйти и не выключить звук
     var el = document.getElementById(id);
     if (el) el.style.display = (playing && !DBG) ? 'none' : '';
   });
   var pult = document.getElementById('bPult');
+  if (pult) pult.classList.toggle('pin', state === 'lane');
+  if (playing) document.getElementById('tools').classList.remove('open');
   if (pult) pult.style.display = (playing && state !== 'lane' && !DBG) ? 'none' : '';
   big.textContent = state === 'garage' ? '✓ ДАЛЬШЕ'
                   : state === 'gamemode' ? (MODES.length < 2 ? '✓ ПОЕХАЛИ' : '✓ ДАЛЬШЕ')
@@ -69,8 +71,12 @@ function startGame() {
   stage = 0; night = 0; nightTo = 0; lights = false; stageFired = false; damage = 0;
   carPaint = null; damage = 0; carDirty = false; robot.on = false; stopHold = 0; finishing = false;
   themeIx = 0; themeFrom = 0; themeK = 1;
-  if (story || voiceCtl) { if (Voice.on) Mic.request(false); toName(); return; }
-  state = 'play';
+  if (story || voiceCtl) {
+    if (Voice.on) Mic.request(false);
+    if (!Kid.met()) { toName(); return; }          // знакомимся один раз, а не на каждом старте
+    if (story) { startStage(); return; }
+  }
+  beginStage();                                    // бесконечный: сразу едем
   A.rev(); A.fanfare(stars);
   setTimeout(function () { A.say('Поехали!'); }, 300);   // сначала зажигание, потом диктор
   setPad();

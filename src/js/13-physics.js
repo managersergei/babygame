@@ -255,7 +255,8 @@ function updatePlay(dt) {
 
   for (var q = objs.length - 1; q >= 0; q--) {
     var o = objs[q];
-    if (o.x < carX - W * 0.7) { objs.splice(q, 1); continue; }
+    if (o.x < carX - Math.max(W * 0.7, CARX + 420 * S)) {   // на узком экране платформа исчезала ещё в кадре
+      objs.splice(q, 1); continue; }
     o.ph = (o.ph || 0) + dt;
     if (o.lesson) {
       var lsx = (o.x - carX) + CARX;                              // где предмет на экране
@@ -406,7 +407,7 @@ function updatePlay(dt) {
     } else if (o.t === 'cone' && !o.hit) {
       if (bx1 > o.x - 11*S && bx0 < o.x + 11*S && by0 < 34*S) {   // был неперепрыгиваем: зона шире прыжка
         o.jumped = false;
-        o.hit = true; o.vx = rnd(240, 520) * S + spd * 0.4; o.vy = rnd(280, 520) * S; o.rot = 0; o.vr = rnd(-14, 14);
+        o.hit = true; o.vx = rnd(240, 520) * S + spd * 0.4; o.vy = rnd(280, 520) * S; o.rot = 0; o.vr = rnd(5, 14);   // летит вправо — и крутится по ходу
         A.clatter();
         hurt('cone');
         burst(o.x, 40 * S, 8, ['#fff','#ffb703'], 180 * S, 'dot');

@@ -167,7 +167,7 @@ function drawObjs() {
       var fl = Math.sin((o.ph || 0) * 7) * 8 * S;
       spr(frameOf('bird', o.ph), sx, o.y + fl, 78 * S, withMove('bird', o.ph, 78 * S, { mid: true }));
     } else if (o.t === 'plane') {
-      spr('plane', sx, o.y + Math.sin((o.ph || 0) * 1.6) * 7 * S, 96 * S, { mid: true, sx: -1 });
+      spr('plane', sx, o.y + Math.sin((o.ph || 0) * 1.6) * 7 * S, 96 * S, { mid: true, sx: faceTo('plane', -1) });
     } else if (o.t === 'flower') {
       ground(sx, roadTop() - 8 * S, 16 * S);
       spr(frameOf('flower', o.ph), sx, roadTop() - 8 * S, 60 * S, withMove('flower', o.ph, 60 * S, {}));
@@ -184,7 +184,7 @@ function drawObjs() {
          когда мяч вверху, и наоборот. Без неё мяч висел в воздухе без опоры. */
       var bhh = ballH(o), bk = clamp(1 - bhh / (70 * S), 0.35, 1);
       shadow(sx, GY + 8 * S, 24 * S * bk, 0.10 + 0.18 * bk);
-      spr('ball', sx, GY + 4 * S - bhh, 62 * S, { rot: T * 3 });
+      spr('ball', sx, GY + 4 * S - bhh, 62 * S, { rot: -T * 3 });   // по экрану мяч уходит влево — и катится влево
     } else if (o.t === 'hedgehog') {
       ground(sx, roadTop() - 6 * S, 18 * S);
       spr(frameOf('hedgehog', o.ph), sx, roadTop() - 6 * S, 58 * S, withMove('hedgehog', o.ph, 58 * S, {}));
@@ -277,8 +277,9 @@ function drawObjs() {
     } else if (o.t === 'sheep') {
       var hop = Math.abs(Math.sin((o.ph || 0) * (o.run ? 9 : 2.2))) * (o.run ? 30 : 5) * S;
       ground(sx, GY + 4 * S, 26 * S);
+      /* Нарисована влево — лицом к машинке; убегает вправо — разворачиваем. */
       spr(frameOf('sheep', o.ph), sx, GY + 4 * S - hop, 82 * S,   // была 100*S — выше коровы (84); в общей шкале овца 78
-          o.run ? { rot: Math.sin(o.ph * 9) * 0.12 } : withMove('sheep', o.ph, 82 * S, {}));
+          o.run ? { rot: Math.sin(o.ph * 9) * 0.12, sx: faceTo('sheep', 1) } : withMove('sheep', o.ph, 82 * S, {}));
     } else if (o.t === 'arch') {
       spr('arch', sx, GY + 4 * S, o.h);
     }

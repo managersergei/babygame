@@ -93,6 +93,90 @@ await p.waitForFunction(() => window.__bg && window.__bg().state !== "load", nul
 const left = await p.evaluate(() => Object.keys(localStorage).filter(k => ["babygame.best", "babygame.stats"].includes(k)));
 ck("после удаления прежних babygame.* нет", left.length === 0, left.join(","));
 await p.close();
+console.log("7) знакомого ребёнка не спрашивают, как его зовут; имя видно в гараже (28.12.2026)");
+async function startEndless(st) {
+  const q = await fresh("?test=1", st);
+  await q.keyboard.press("Space");
+  await q.waitForFunction(() => window.__bg().state === "gamemode");
+  await q.evaluate(() => { window.__seen = []; const f = () => { const s = window.__bg().state; if (window.__seen.at(-1) !== s) window.__seen.push(s); requestAnimationFrame(f); }; f(); });
+  await q.waitForFunction(() => !window.__bg().talking, null, { timeout: 15000 });
+  await q.keyboard.press("Space");
+  await q.waitForFunction(() => ["play", "name", "intro"].includes(window.__bg().state), null, { timeout: 20000 });
+  await q.waitForTimeout(500);
+  const seen = await q.evaluate(() => window.__seen);
+  await q.close();
+  return seen;
+}
+const stat = JSON.stringify({ "ПРЫЖОК": { n: 5, s: 1 } }), endl = JSON.stringify({ c: 0, g: "endless", m: "full" });
+let seen = await startEndless({ "babygame.name": "Миша", "babygame.stats": stat, "babygame.session": "3", "babygame.pick": endl });
+ck("имя и прогресс есть — сразу игра", seen.at(-1) === "play" && !seen.includes("name") && !seen.includes("intro"), seen.join("→"));
+seen = await startEndless({ "babygame.stats": stat, "babygame.session": "3", "babygame.pick": endl });
+ck("только прогресс — тоже сразу игра", seen.at(-1) === "play" && !seen.includes("name"), seen.join("→"));
+seen = await startEndless({ "babygame.pick": endl });
+ck("новый ребёнок — знакомимся", seen.includes("name"), seen.join("→"));
+p = await fresh("?s=play&test=1", { "babygame.pick": endl });
+await p.waitForFunction(() => window.__bg().state === "name", null, { timeout: 15000 });
+for (let i = 0; i < 60 && (await bg(p)).state === "name"; i++) { await p.keyboard.press("Space"); await p.waitForTimeout(400); }
+ck("знакомство пройдено кнопкой", (await bg(p)).state !== "name", (await bg(p)).state);
+await p.reload(); await p.waitForFunction(() => window.__bg && window.__bg().state !== "load", null, { timeout: 20000 });
+ck("и больше не повторяется", (await bg(p)).state === "play", (await bg(p)).state);
+await p.close();
+p = await fresh("?test=1", { "babygame.pick": endl, "babygame.stats": stat });
+await p.keyboard.press("Space"); await p.waitForFunction(() => window.__bg().state === "gamemode"); await p.waitForTimeout(400);
+const talk = (await bg(p)).talking; await p.keyboard.press("Space"); await p.waitForTimeout(300);
+ck("выбор режима: первый же пробел срабатывает", (await bg(p)).state === "play", `диктор говорил: ${talk}, экран ${(await bg(p)).state}`);
+await p.close();
+p = await fresh("?s=lane&test=1"); await p.waitForTimeout(800);
+ck("«Руль»: окно телефона само не открывается", await p.evaluate(() => document.getElementById("pult").style.display === "none" && document.getElementById("bPult").offsetWidth > 0));
+await p.close();
+
+console.log("8) кнопки, заголовки и герой не перекрываются");
+const st0 = { "babygame.name": "Александра", "babygame.pick": endl };
+for (const [w, h] of [[1280, 720], [1211, 908], [844, 390]]) for (const scr of ["", "s=name", "gamemode", "s=intro", "endless"]) {
+  p = await browser.newPage({ viewport: { width: w, height: h } });
+  await p.addInitScript(s => { for (const k in s) localStorage.setItem(k, s[k]); }, { "babygame.parent": "1", ...(scr === "endless" ? {} : st0) });
+  await p.goto(B + "?test=1&" + (scr.startsWith("s=") ? scr : ""));
+  await p.waitForFunction(() => window.__bg && window.__bg().imgs > 60, null, { timeout: 30000 });
+  if (scr === "gamemode" || scr === "endless") { await p.keyboard.press("Space"); await p.waitForFunction(() => window.__bg().state === "gamemode"); }
+  if (scr === "endless") { await p.waitForTimeout(400); await p.keyboard.press("Space"); await p.waitForFunction(() => window.__bg().state === "name");
+    for (let i = 0; i < 60 && (await bg(p)).state === "name"; i++) { await p.keyboard.press("Space"); await p.waitForTimeout(400); } }
+  await p.waitForTimeout(1300);
+  const hits = await p.evaluate(() => new Promise(done => {
+    document.getElementById("micAsk").style.display = "block";        // худший случай: доступа к микрофону ещё нет
+    const T = {}, P = CanvasRenderingContext2D.prototype, f = P.fillText;
+    P.fillText = function (t, x, y) {
+      const m = this.getTransform(), d = window.devicePixelRatio || 1, q = this.measureText(t), k = this.font.match(/([\d.]+)px/)[1] * 0.36;
+      const l = x - (this.textAlign === "center" ? q.width / 2 : this.textAlign === "right" ? q.width : 0);
+      if (/ЗНАКОМИТЬСЯ|ЗОВУТ|ИГРАЕМ|ПРОБЕЛ|⬆|ТРАК|Привет|ПОЕЗДКА|УРОВЕНЬ|учим|катаемся|сигнала|^БЕСК|^РУЛЬ/.test(t)) T["«" + t + "»"] = { l: (l * m.a + m.e) / d, r: ((l + q.width) * m.a + m.e) / d, t: ((y - k) * m.d + m.f) / d, b: ((y + k) * m.d + m.f) / d, txt: 1 };
+      return f.apply(this, arguments);
+    };
+    window.__probe();
+    setTimeout(() => {
+      P.fillText = f;
+      const hero = window.__probe().filter(s => s.n === "monster" && s.sx === 1 && Math.abs(s.x - innerWidth / 2) < 60).pop();
+      const R = { ...T };
+      if (hero && window.__bg().state !== "gamemode") { const S = window.__rows().S; R["герой"] = { l: hero.x - 70 * S, r: hero.x + 70 * S, t: hero.y - 120 * S, b: hero.y }; }
+      for (const b of document.querySelectorAll(".tool,.key,#micAsk")) if (b.offsetWidth) { const q = b.getBoundingClientRect(); R["#" + b.id] = { l: q.left, r: q.right, t: q.top, b: q.bottom, btn: 1 }; }
+      const n = Object.keys(R), out = [];
+      for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) { const a = R[n[i]], c = R[n[j]];
+        if (!(a.btn || c.btn || (a.txt && c.txt))) continue;
+        if (a.l < c.r - 1 && c.l < a.r - 1 && a.t < c.b - 1 && c.t < a.b - 1) out.push(n[i] + "×" + n[j]); }
+      const wide = n.filter(k => R[k].l < 0 || R[k].r > innerWidth);
+      done({ out: out.concat(wide.map(k => k + " за краем")), n: n.length, st: window.__bg().state });
+    }, 200);
+  }));
+  ck(`${w}×${h} ${hits.st}`, !hits.out.length && hits.n > 4, hits.out.join("; ") || hits.n + " элементов");
+  await p.close();
+}
+p = await fresh("?test=1");
+await p.evaluate(() => { window.__txt = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t) { if (window.__txt.length < 5000) window.__txt.push(String(t)); return f.apply(this, arguments); }; });
+await p.waitForTimeout(300);
+ck("имени нет — приветствия нет", !(await p.evaluate(() => window.__txt.some(t => t.includes("Привет")))));
+await p.click("#bMore"); await p.click("#bSet"); await p.click("#kidName"); await p.keyboard.type("Анна Ли");
+ck("пробел в поле имени не закрывает окно", await p.evaluate(() => document.getElementById("settings").style.display !== "none"));
+await p.keyboard.press("Enter"); await p.evaluate(() => { window.__txt = []; }); await p.waitForTimeout(300);
+ck("имя видно в гараже и сохранено", await p.evaluate(() => window.__txt.includes("Привет, АННА ЛИ!") && localStorage.getItem("babygame.name") === "Анна Ли"));
+await p.close();
 await browser.close();
 console.log(fail ? "ПРОВАЛОВ: " + fail : "ВСЁ ОК");
 process.exit(fail ? 1 : 0);

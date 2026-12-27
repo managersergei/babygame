@@ -24,7 +24,7 @@ function updateCrash(dt) {
   crash.t += dt;
   crash.tilt = Math.sin(crash.t * 22) * 0.05 * Math.max(0, 1 - crash.t * 0.8);
   crash.vy -= GRAV * 0.55 * dt;
-  crash.wx += crash.vx * dt; crash.wy += crash.vy * dt; crash.rot += dt * 9;
+  crash.wx += crash.vx * dt; crash.wy += crash.vy * dt; crash.rot += crash.vx * dt / (33 * S);   // путь / радиус: остановилось — не крутится
   if (crash.wy < 0) { crash.wy = 0; crash.vy *= -0.42; crash.vx *= 0.72; }
   if (RNG() < dt * 26)
     P({ x: carX + rnd(-30, 20) * S, y: carY + car.h * S * 0.9, vx: rnd(-60, 40) * S, vy: rnd(90, 200) * S,
@@ -46,7 +46,8 @@ function drawCrash() {
   drawVehicle(car.id, CARX, GY + (noWheels ? 10 * S : 0), h, { rot: crash.tilt });
   noWheels = false;
   var wx = (crash.wx - carX) + CARX;
-  spr('wheel', wx, GY + 4 * S - crash.wy, 66 * S, { rot: crash.rot, mid: true });
+  shadow(wx, GY + 12 * S, 26 * S * clamp(1 - crash.wy / (400 * S), 0.4, 1));
+  spr('wheel', wx, GY - 21 * S - crash.wy, 66 * S, { rot: crash.rot, mid: true });
   outText('ОЙ! КОЛЕСО ОТВАЛИЛОСЬ!', W / 2, 80 * S, 44 * S, '#fff', '#c0392b');
 }
 

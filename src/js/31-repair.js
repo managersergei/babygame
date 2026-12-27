@@ -212,7 +212,7 @@ function drawRepair() {
       var k = clamp(w.fly, 0, 1);
       wx = lerp(wx, cx + vehW(car.id, hh) * 0.1, k);
       wy = lerp(wy, GY - hh * 0.3, k);
-      sz = lerp(sz, 70 * S, k); rot = w.fly * 9;
+      sz = lerp(sz, 70 * S, k); rot = -w.fly * 9;   // летит влево, к машинке — туда же и крутится
     } else {
       g.save(); g.globalAlpha = 0.25; g.fillStyle = shColor();
       g.beginPath(); g.ellipse(wx, GY + 12 * S, sz * 0.4, 9 * S, 0, 0, TAU); g.fill(); g.restore();

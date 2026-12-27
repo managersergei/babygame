@@ -7,7 +7,10 @@ function keyDown(k) {
   A.init(); A.music();
   if (Voice.on) { Mic.request(true); Mic.resume(); }
   if (k === 'space') {
-    if (state !== 'play' && state !== 'garage' && state !== 'lane' && A.talking()) return;   // не перебиваем диктора
+    /* В меню пробел перебивает диктора: он называет машинку, и первое нажатие пропадало без отклика.
+       Первые 0,25 с экрана не слушаем — иначе двойное нажатие в гараже проскочит выбор режима. */
+    if (state === 'gamemode' || state === 'mode') { if ((state === 'mode' ? modeT : gmT) < 0.25) return; A.hush(); }
+    else if (state !== 'play' && state !== 'garage' && state !== 'lane' && A.talking()) return;   // не перебиваем диктора
     if (state === 'garage') {
       /* Мгновенный срез кадра ощущался как «ничего не произошло». Даём машинке
          0,35 с завестись: рёв, дым из-под колёс, рывок — и только потом уходим. */
@@ -118,6 +121,13 @@ function togglePadLock() {
 
 function setSoundIcon(m) { document.getElementById('bSound').textContent = m ? '🔇' : '🔊'; }
 document.getElementById('bSound').addEventListener('click', function () { A.init(); setSoundIcon(A.toggle()); });
+(function () {                                   // ☰ — значки взрослого: раскрыли, выбрали, через 8 с свернулись
+  var box = document.getElementById('tools'), tm = 0;
+  document.getElementById('bMore').addEventListener('click', function () {
+    clearTimeout(tm);
+    if (box.classList.toggle('open')) tm = setTimeout(function () { box.classList.remove('open'); }, 8000);
+  });
+})();
 document.getElementById('bHome').addEventListener('click', function () { toGarage(); });
 ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
   window.addEventListener(ev, function () {
@@ -272,6 +282,13 @@ setMicIcon();
       if (kk === 'sfx') A.coin(4);
       else if (kk === 'voice' && !A.talking()) A.say('Поехали!');
     });
+  });
+  var kn = document.getElementById('kidName');
+  kn.value = Kid.name;
+  kn.addEventListener('input', function () { Kid.setName(this.value); });
+  kn.addEventListener('keydown', function (e) {       // буквы и пробел — в поле, а не в игру
+    e.stopPropagation();
+    if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); this.blur(); box.style.display = 'none'; }
   });
   document.getElementById('bSet').addEventListener('click', function () {
     box.style.display = box.style.display === 'none' ? 'block' : 'none';

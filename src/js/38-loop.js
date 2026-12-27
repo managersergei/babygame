@@ -305,6 +305,22 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
     window.__roll = function () { toRepair(); return rep.n; };   // тест: серия случайных поломок
     window.__stats = Stats;                                      // тест: прогресс и повторение слов
     window.__move = moveFx;                                      // тест: параметры процедурной анимации
+    /* Тест направлений (tools/facing-test.mjs): журнал spr() и содержимое рядов у обочины. */
+    window.__probe = function () { var r = PROBE || []; PROBE = []; return r; };
+    window.__face = function () { return FACE; };
+    window.__rows = function () {
+      var out = [];
+      ['far', 'near'].forEach(function (r) { for (var i in ROW[r]) { var s = ROW[r][i]; if (s.nm && s.a > 0 && s.ww) out.push({ id: r + i, nm: s.nm, cx: s.cx, ww: s.ww }); } });
+      return { rows: out, objs: objs.map(function (o) { return { o: o, t: o.t, sx: scr(o) }; }), W: W, S: S, state: state };
+    };
+    window.__act = function (k) {                                 // тест: редкие движения по заказу
+      if (k === 'clear') { objs.length = 0; damage = 0; fuel = 1; lastFuelX = carX; }
+      else if (k === 'flee') { robot.on = true; robot.flee = true; robot.x = carX - 60 * S; }
+      else if (k === 'chase') { robot.on = true; robot.flee = false; robot.life = 0; robot.told = 1; robot.x = carX - 500 * S; }
+      else if (k === 'crash') toBreakdown('test');
+      else if (k === 'fly') { rep.phase = 'fix'; rep.wheels.forEach(function (w) { w.y = 0; w.vy = 0; w.fly = 0.01; }); }
+      else if (k === 'wash') toWashStage();
+    };
     window.__put = function (o) { objs.push(o); return objs.length; };   // тест: положить объект прямо перед машинкой
     window.__car = function () { return { x: carX, y: carY, w: vehW(car.id, car.h * S), S: S }; };
     /* Тест: подвеска, запас на прыжок после края и запомненное нажатие. set() ставит машинку

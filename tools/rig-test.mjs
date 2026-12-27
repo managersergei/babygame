@@ -12,7 +12,7 @@ const browser = await chromium.launch(ex ? { executablePath: ex } : {});
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 await ctx.addInitScript(() => { try { localStorage.setItem("babygame.parent", "1"); } catch (e) {} });
 const p = await ctx.newPage();
-await p.goto(B + "index.html?test=1&s=play&seed=4");
+await p.goto(B + "index.html?test=1&s=play&seed=4&rig=1");
 await p.waitForFunction(() => window.__bg && window.__bg().state === "play");
 await p.waitForTimeout(2500);
 

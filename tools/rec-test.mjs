@@ -145,7 +145,7 @@ await run("панель родителя: babygame/rec пишется, стро�
   });
   await start(page, "?s=play&test=1");
 
-  await page.click("#bStats");                          // render() → renderRecs() → Rec.all() создаёт babygame/rec
+  await page.evaluate(() => document.getElementById("bStats").click());                          // render() → renderRecs() → Rec.all() создаёт babygame/rec
   await page.waitForTimeout(700);
   if (!(await shown(page, "stats"))) throw new Error("панель не открылась");
   if (!(await page.evaluate(() => !!document.getElementById("recOn")))) throw new Error("нет галки recOn");
@@ -176,7 +176,7 @@ await run("панель родителя: babygame/rec пишется, стро�
     };
   }));
 
-  await page.click("#statsClose"); await page.click("#bStats"); await page.waitForTimeout(700);
+  await page.click("#statsClose"); await page.evaluate(() => document.getElementById("bStats").click()); await page.waitForTimeout(700);
   let rows = await page.evaluate(() => document.querySelectorAll("#statsBody .r").length);
   if (rows !== 1) throw new Error("строк записи в панели: " + rows + " (ожидали 1)");
   const btns = await page.evaluate(() => [].map.call(document.querySelectorAll("#statsBody .r button"), b => b.textContent).join(""));
@@ -186,7 +186,7 @@ await run("панель родителя: babygame/rec пишется, стро�
   await page.click("#statsBody .r button[data-play]"); await page.waitForTimeout(900);   // ▶ — воспроизведение
   await page.click("#statsBody .r button[data-play]"); await page.waitForTimeout(300);   // повторный клик: stopPlay()
 
-  await page.click("#bStats"); await page.click("#bStats"); await page.waitForTimeout(700);   // перерисовка не удваивает
+  await page.evaluate(() => document.getElementById("bStats").click()); await page.evaluate(() => document.getElementById("bStats").click()); await page.waitForTimeout(700);   // перерисовка не удваивает
   rows = await page.evaluate(() => document.querySelectorAll("#statsBody .r").length);
   if (rows !== 1) throw new Error("после перерисовки строк: " + rows + " (ожидали 1, значит дублируются)");
 

@@ -1,6 +1,7 @@
 /* ═══════════════ 7. МИР ═══════════════ */
 function resetWorld() {
   objs.length = 0; parts.length = 0; texts.length = 0;
+  rowEpoch++;                                      // деревья у обочины расставляем заново
   carX = 0; carY = 0; vy = 0; spd = easy ? EASYSPD : CRUISE;
   grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = -1e9; breakN = 0; railT = 0;
   stars = 0; row = 0; combo = 0; nextX = W * 0.9; lastFuelX = 0; fuelPicks = 0; tankMul = 1; bestShown = 0; tune();
@@ -213,7 +214,7 @@ function startChase(lesson) {
   robot.on = true; robot.flee = false; robot.x = carX - TUNE.robotStart * S; robot.life = 0; robot.told = 0;
   if (chaseN <= TUNE.monFreeChases)                // первые погони — без монстриков: убираем тех, кто ещё не в кадре
     for (var i = objs.length - 1; i >= 0; i--)
-      if (objs[i].t === 'mon' && scr(objs[i]) > W) objs.splice(i, 1);
+      if (objs[i].t === 'mon' && scr(objs[i]) > W + 80 * S) objs.splice(i, 1);
   A.siren();
   if (lesson) {
     /* Робот стартует в 760*S ПОЗАДИ машинки — на уроке «робот» камера смотрела в пустую
