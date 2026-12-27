@@ -71,12 +71,19 @@ var Admin = (function () {
     var ver = el('div', 'aver', 'сборка ' + (typeof BUILD_ID === 'string' ? BUILD_ID : 'без сборщика'));
     ver.id = 'adminVer'; ver.style.cssText = 'font:12px monospace;opacity:.7;padding:0 12px 4px';
     box.appendChild(ver);
+    /* Чем сейчас рисуем и почему (R3D.info). */
+    var rm = el('div', 'a3d', ''); rm.id = 'adminR3d'; rm.style.cssText = ver.style.cssText;
+    box.appendChild(rm);
     /* Только чтение: сколько стоит кадр 3D-дороги, когда она включена (Lane3D.stats → renderer.info). */
     var r3 = el('div', 'a3d', ''); r3.id = 'admin3d'; r3.style.cssText = ver.style.cssText;
     box.appendChild(r3);
     setInterval(function () {
       if (!open()) return;
       var s = typeof Lane3D !== 'undefined' && Lane3D.on() ? Lane3D.stats() : null;
+      var a = R3D.info(L3.on), b = R3D.info(P3.on);
+      if (Lane3D.stats().st === -1 && a[0] === '3') a = '2D: ошибка сцены';
+      if (Plat3D.stats().st === -1 && b[0] === '3') b = '2D: ошибка сцены';
+      rm.textContent = a === b ? a : 'руль — ' + a + '; прыжки — ' + b;
       r3.textContent = s && s.calls !== undefined ? '3D: вызовов отрисовки ' + s.calls + ', треугольников ' + s.tris + ', ' + s.ms + ' мс' : '';
     }, 500);
 

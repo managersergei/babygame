@@ -2,7 +2,7 @@
    Меняется ТОЛЬКО картинка: мир, физика, касания и спавн живут в 08/10/13/16 и не трогаются.
    Здесь мы читаем carX/carY/objs/… и ставим по ним объёмную сцену: мир 3D, игра — в плоскости.
 
-   Как включается: ?3d=1 в адресе или галка P3.on в админке. Рендерер и WebGL-холст общие
+   Как включается: сам, если видеокарта тянет (R3D.want в 32b-r3d.js); ?3d=1 / ?3d=0 или P3.on в админке — вручную. Рендерер и WebGL-холст общие
    с «рулём» (32b-r3d.js) — один контекст на всю игру. Пока three.js грузится, если WebGL нет
    или контекст потерян — молча рисуется прежний 2D.
 
@@ -12,7 +12,7 @@
    камеры ровно 100·S px на единицу — объект стоит там же, где его считает игра.
    Глубина декораций берётся из 2D-вёрстки: y экрана ниже/выше GY → z ближе/дальше (Zd()).     */
 var P3 = {
-  on: 0,                                    // 1 — платформер в 3D (включает ?3d=1 или админка)
+  on: 0,                                    // 0 — авто (3D, если устройство тянет), 1 — всегда 3D, −1 — никогда
   fov: 32,                                  // вертикальный угол обзора, градусы (дальняя штанга)
   pitch: 0.21,                              // наклон камеры вниз, рад: видно полотно дороги, срез земли — тонкая полоса
   camK: 6,                                  // скорость догоняния камеры по вертикали: 1−exp(−k·dt)
@@ -21,7 +21,7 @@ var P3 = {
   dpr: 1.5                                  // потолок плотности пикселей
 };
 CFG.reg('P3', P3, {
-  on:    [0,    1,    1,    '3D-платформер: 1 — включён'],
+  on:    [-1,   1,    1,    '3D-платформер: 0 авто, 1 всегда, −1 никогда'],
   fov:   [20,   50,   1,    'камера: угол обзора'],
   pitch: [0,    0.4,  0.01, 'камера: наклон вниз'],
   camK:  [1,    15,   0.5,  'камера: скорость догоняния'],
@@ -30,7 +30,7 @@ CFG.reg('P3', P3, {
   sun:   [0.5,  4,    0.05, 'свет солнца'],
   dpr:   [0.75, 2,    0.05, 'потолок плотности пикселей 3D']
 });
-try { if (/[?&]3d=1/.test(location.search)) P3.on = 1; } catch (e) {}
+P3.on = R3D.flag(P3.on);                     // ?3d=1 — всегда 3D, ?3d=0 — никогда, без флага — как в настройках
 
 var Plat3D = (function () {
   var st = 0;                               // 0 — не строили, 2 — сцена готова, −1 — отказ (навсегда 2D)
@@ -984,7 +984,7 @@ var Plat3D = (function () {
     if (!ensure()) return;
     var t0 = performance.now(), dt = lastNow ? Math.min(0.1, (t0 - lastNow) / 1000) : 0.016;
     lastNow = t0;
-    R3D.frame(P3.dpr);
+    R3D.frame(P3.dpr, P3.on);
     try {
       frameId++;
       u = 1 / (100 * S);
@@ -1016,7 +1016,7 @@ var Plat3D = (function () {
 
   function ensure() {
     if (st === 2) return true;
-    if (st === -1 || !P3.on) return false;
+    if (st === -1 || !R3D.want(P3.on)) return false;
     if (R3D.dead()) { st = -1; return false; }
     if (!R3D.ready()) { R3D.load(); return false; }
     TT = R3D.T(); R = R3D.renderer();
@@ -1034,9 +1034,16 @@ var Plat3D = (function () {
     tex = new Map(); ctex = {}; pool = []; glows = []; misc = []; M = {}; mats = {}; FAR = {}; car3 = {};
     R = null; scene = null; thRef = null; nightRef = -1; st = 0;
   }
+  var HERE = { play: 1, lesson: 1, result: 1, over: 1, ask: 1 };   // экраны, которые зовут drawPlayScene()
   R3D.use({ lost: fail, release: release });
   return {
-    on: function () { return !!P3.on && st !== -1 && ensure(); },
+    /* on() зовут и экраны, где платформера нет (частицы гаража, «руль»). Сцену строим только там,
+       где её рисуют: иначе в гараже она собиралась и отдавалась каждый кадр. Там лишь грузим three.js. */
+    on: function () {
+      if (st === -1 || !R3D.want(P3.on)) return false;
+      if (st !== 2 && (!HERE[state] || (state === 'lesson' && les.from === 'lane'))) { R3D.load(); return false; }
+      return ensure();
+    },
     render: render,
     dy: function () { return dyPx; },
     stats: function () {
