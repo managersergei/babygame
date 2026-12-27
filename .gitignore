@@ -10,7 +10,8 @@ assets/world/*.png
 assets/music/*.wav
 reels/storyboards/*/*.jpg
 reels/storyboards/gen*.log
-.claude/
+.claude/*
+!.claude/agents/
 reels/storyboards/.freegen/
 tg/node_modules/
 tg/.secrets*
