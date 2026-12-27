@@ -219,7 +219,9 @@ function drawLesson() {
 
   if (L.key) drawKeyHint(L.key, W * 0.82, H * 0.40);   // кнопка картинкой, в стороне от машинки
 
-  drawMicBubble(W / 2, H * 0.79,
+  /* На низком экране пузырь уходил под кнопку «СКАЗАЛ» (она занимает нижние ~100 px). */
+  var mby = Math.min(H * 0.79, H - 98 - 48 * S);
+  drawMicBubble(W / 2, mby,
     les.phase === 'listen' ? '🎤 ГОВОРИ!' : les.phase === 'good' ? (les.ok ? 'МОЛОДЕЦ!' : 'СЛУШАЙ…') : 'СЛУШАЙ…',
     L.key ? '' : L.word, les.phase === 'listen');   // на уроках клавиш слово уже крупно стоит сверху
 
@@ -227,7 +229,7 @@ function drawLesson() {
   for (var i = 0; i < need; i++) {
     /* Ряд «сколько раз ещё сказать» стоял под HTML-кнопкой «▶ СКАЗАЛ» и микрофонным пузырём —
        единственный индикатор прогресса урока ребёнок просто не видел. Поднимаем над пузырём. */
-    var x = W / 2 + (i - (need - 1) / 2) * 62 * S, y = H * 0.79 - 82 * S;
+    var x = W / 2 + (i - (need - 1) / 2) * 62 * S, y = mby - 82 * S;
     g.save();
     g.fillStyle = i < les.got ? '#4ade80' : 'rgba(255,255,255,.45)';
     g.beginPath(); g.arc(x, y, 24 * S, 0, TAU); g.fill();

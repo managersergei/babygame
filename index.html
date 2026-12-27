@@ -275,7 +275,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-a61124786d';                    // tools/build.mjs: хеш исходников
+var BUILD_ID = 'src-e9db37cc54';                    // tools/build.mjs: хеш исходников
 /* dev: сообщаем родителю о падениях, чтобы ловить их автопроверкой */
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -5453,7 +5453,7 @@ function drawMode(dt) {
     g.restore();
   });
 
-  g.save(); g.globalAlpha = 0.55 + Math.sin(modeT * 4.5) * 0.45;
+  g.save(); g.globalAlpha = TOUCH ? 0 : 0.55 + Math.sin(modeT * 4.5) * 0.45;   // на тачскрине то же самое написано на кнопке
   outText(KEYW('ПОЕХАЛИ!'), W / 2, Math.min(H * 0.80, H - 110), 40 * S, '#fff', '#e0691f');
   g.restore();
 
@@ -5651,7 +5651,7 @@ function drawName() {
     var msg = Mic.denied() ? 'микрофон запрещён — играем кнопкой'
             : Mic.err() ? 'микрофон занят или недоступен — закрой лишние вкладки'
             : 'разреши микрофон в браузере';
-    outWrap(msg, W / 2, H - 132 * S, 24 * S, W * 0.8, '#fff', '#c0392b');
+    outWrap(msg, W / 2, Math.min(H - 132 * S, H * 0.76), 24 * S, W * 0.8, '#fff', '#c0392b');   // на низком экране — над кнопкой, а не под ней
   }
 }
 
@@ -5954,7 +5954,9 @@ function drawLesson() {
 
   if (L.key) drawKeyHint(L.key, W * 0.82, H * 0.40);   // кнопка картинкой, в стороне от машинки
 
-  drawMicBubble(W / 2, H * 0.79,
+  /* На низком экране пузырь уходил под кнопку «СКАЗАЛ» (она занимает нижние ~100 px). */
+  var mby = Math.min(H * 0.79, H - 98 - 48 * S);
+  drawMicBubble(W / 2, mby,
     les.phase === 'listen' ? '🎤 ГОВОРИ!' : les.phase === 'good' ? (les.ok ? 'МОЛОДЕЦ!' : 'СЛУШАЙ…') : 'СЛУШАЙ…',
     L.key ? '' : L.word, les.phase === 'listen');   // на уроках клавиш слово уже крупно стоит сверху
 
@@ -5962,7 +5964,7 @@ function drawLesson() {
   for (var i = 0; i < need; i++) {
     /* Ряд «сколько раз ещё сказать» стоял под HTML-кнопкой «▶ СКАЗАЛ» и микрофонным пузырём —
        единственный индикатор прогресса урока ребёнок просто не видел. Поднимаем над пузырём. */
-    var x = W / 2 + (i - (need - 1) / 2) * 62 * S, y = H * 0.79 - 82 * S;
+    var x = W / 2 + (i - (need - 1) / 2) * 62 * S, y = mby - 82 * S;
     g.save();
     g.fillStyle = i < les.got ? '#4ade80' : 'rgba(255,255,255,.45)';
     g.beginPath(); g.arc(x, y, 24 * S, 0, TAU); g.fill();
@@ -6983,7 +6985,7 @@ function drawGameMode(dt) {
     g.restore();
   });
 
-  g.save(); g.globalAlpha = 0.55 + Math.sin(gmT * 4.5) * 0.45;
+  g.save(); g.globalAlpha = TOUCH ? 0 : 0.55 + Math.sin(gmT * 4.5) * 0.45;   // на тачскрине то же самое написано на кнопке
   outText(KEYW('ДАЛЬШЕ'), W / 2, Math.min(H * 0.80, H - 110), 36 * S, '#fff', '#e0691f');
   g.restore();
   var pulse = 1 + Math.sin(gmT * 5) * 0.08;
@@ -8760,14 +8762,23 @@ var Lane3D = (function () {
   /* Горизонт не в центре кадра: камера смотрит почти прямо, а снимок сдвинут вниз
      (внецентровая проекция) — так машинка внизу, а неба над дорогой не полкадра. */
   function fitView(dpr) {
-    var hz = L3.horizon, hf = 2 * H * Math.max(hz, 1 - hz);
+    var hz = L3.horizon - vlift, hf = 2 * H * Math.max(hz, 1 - hz);
     cam.aspect = W / hf;                                   // при setViewOffset это пропорция ПОЛНОГО кадра
     cam.fov = 2 * Math.atan(Math.tan(CS.fov * Math.PI / 360) * hf / H) * 180 / Math.PI;
     cam.setViewOffset(W, hf, 0, hf / 2 - hz * H, W, H);
     cam.updateProjectionMatrix();
-    vw = W; vh = H; vdpr = dpr; vhz = hz; vfov = CS.fov;
+    vw = W; vh = H; vdpr = dpr; vhz = L3.horizon; vfov = CS.fov; vliftWas = vlift;
   }
   var vhz = 0, vfov = 0;
+  /* На телефоне лёжа экранные кнопки занимают нижнюю пятую часть кадра, и машинка уезжала под
+     «ПРЫЖОК». Если кнопки отнимают больше 11 % высоты — весь вид поднимается на эту разницу. */
+  var vlift = 0, vliftWas = 0, vliftT = -1;
+  function padLift() {
+    if (T - vliftT < 0.5 && T >= vliftT) return;
+    vliftT = T;
+    var el = document.getElementById('kS'), r = el && el.getBoundingClientRect();
+    vlift = r && r.height > 0 ? clamp((H - r.top) / H - 0.11, 0, 0.15) : 0;
+  }
 
   function render() {
     if (!ensure()) return;
@@ -8779,7 +8790,8 @@ var Lane3D = (function () {
       nSh = 0;
       updTheme(); updRoad(); updPlayer(); updCam(); updObjs(); updScenery(); updStreaks();
       /* проекция пересчитывается, только когда угол обзора сдвинулся заметно (как в ChaseCamera) */
-      if (W !== vw || H !== vh || dpr !== vdpr || L3.horizon !== vhz || Math.abs(CS.fov - vfov) > 0.01) fitView(dpr);
+      padLift();
+      if (W !== vw || H !== vh || dpr !== vdpr || L3.horizon !== vhz || vlift !== vliftWas || Math.abs(CS.fov - vfov) > 0.01) fitView(dpr);
       shadowIM.count = nSh; shadowIM.instanceMatrix.needsUpdate = true;
       haloIM.count = nHalo; haloIM.visible = nHalo > 0; if (nHalo) haloIM.instanceMatrix.needsUpdate = true;
       mats.sky.uniforms.uHalo.value = L3.sunHalo;
@@ -9420,7 +9432,9 @@ setMicIcon();
   var b = document.getElementById('micAsk');
   b.addEventListener('click', function () { Mic.request(true); Mic.resume(); });
   setInterval(function () {
-    b.style.display = (Voice.on && !Mic.ready() && !Mic.denied()) ? 'block' : 'none';
+    /* Только в меню: во время езды и урока кнопка для взрослого висела поверх игры. */
+    var menu = state === 'garage' || state === 'gamemode' || state === 'mode' || state === 'name';
+    b.style.display = (menu && Voice.on && !Mic.ready() && !Mic.denied()) ? 'block' : 'none';
   }, 700);
 })();
 

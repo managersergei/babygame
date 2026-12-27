@@ -1067,14 +1067,23 @@ var Lane3D = (function () {
   /* Горизонт не в центре кадра: камера смотрит почти прямо, а снимок сдвинут вниз
      (внецентровая проекция) — так машинка внизу, а неба над дорогой не полкадра. */
   function fitView(dpr) {
-    var hz = L3.horizon, hf = 2 * H * Math.max(hz, 1 - hz);
+    var hz = L3.horizon - vlift, hf = 2 * H * Math.max(hz, 1 - hz);
     cam.aspect = W / hf;                                   // при setViewOffset это пропорция ПОЛНОГО кадра
     cam.fov = 2 * Math.atan(Math.tan(CS.fov * Math.PI / 360) * hf / H) * 180 / Math.PI;
     cam.setViewOffset(W, hf, 0, hf / 2 - hz * H, W, H);
     cam.updateProjectionMatrix();
-    vw = W; vh = H; vdpr = dpr; vhz = hz; vfov = CS.fov;
+    vw = W; vh = H; vdpr = dpr; vhz = L3.horizon; vfov = CS.fov; vliftWas = vlift;
   }
   var vhz = 0, vfov = 0;
+  /* На телефоне лёжа экранные кнопки занимают нижнюю пятую часть кадра, и машинка уезжала под
+     «ПРЫЖОК». Если кнопки отнимают больше 11 % высоты — весь вид поднимается на эту разницу. */
+  var vlift = 0, vliftWas = 0, vliftT = -1;
+  function padLift() {
+    if (T - vliftT < 0.5 && T >= vliftT) return;
+    vliftT = T;
+    var el = document.getElementById('kS'), r = el && el.getBoundingClientRect();
+    vlift = r && r.height > 0 ? clamp((H - r.top) / H - 0.11, 0, 0.15) : 0;
+  }
 
   function render() {
     if (!ensure()) return;
@@ -1086,7 +1095,8 @@ var Lane3D = (function () {
       nSh = 0;
       updTheme(); updRoad(); updPlayer(); updCam(); updObjs(); updScenery(); updStreaks();
       /* проекция пересчитывается, только когда угол обзора сдвинулся заметно (как в ChaseCamera) */
-      if (W !== vw || H !== vh || dpr !== vdpr || L3.horizon !== vhz || Math.abs(CS.fov - vfov) > 0.01) fitView(dpr);
+      padLift();
+      if (W !== vw || H !== vh || dpr !== vdpr || L3.horizon !== vhz || vlift !== vliftWas || Math.abs(CS.fov - vfov) > 0.01) fitView(dpr);
       shadowIM.count = nSh; shadowIM.instanceMatrix.needsUpdate = true;
       haloIM.count = nHalo; haloIM.visible = nHalo > 0; if (nHalo) haloIM.instanceMatrix.needsUpdate = true;
       mats.sky.uniforms.uHalo.value = L3.sunHalo;

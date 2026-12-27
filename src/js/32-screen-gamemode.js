@@ -36,7 +36,7 @@ function drawGameMode(dt) {
     g.restore();
   });
 
-  g.save(); g.globalAlpha = 0.55 + Math.sin(gmT * 4.5) * 0.45;
+  g.save(); g.globalAlpha = TOUCH ? 0 : 0.55 + Math.sin(gmT * 4.5) * 0.45;   // на тачскрине то же самое написано на кнопке
   outText(KEYW('ДАЛЬШЕ'), W / 2, Math.min(H * 0.80, H - 110), 36 * S, '#fff', '#e0691f');
   g.restore();
   var pulse = 1 + Math.sin(gmT * 5) * 0.08;

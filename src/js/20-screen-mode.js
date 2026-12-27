@@ -59,7 +59,7 @@ function drawMode(dt) {
     g.restore();
   });
 
-  g.save(); g.globalAlpha = 0.55 + Math.sin(modeT * 4.5) * 0.45;
+  g.save(); g.globalAlpha = TOUCH ? 0 : 0.55 + Math.sin(modeT * 4.5) * 0.45;   // на тачскрине то же самое написано на кнопке
   outText(KEYW('ПОЕХАЛИ!'), W / 2, Math.min(H * 0.80, H - 110), 40 * S, '#fff', '#e0691f');
   g.restore();
 

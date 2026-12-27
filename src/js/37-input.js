@@ -147,7 +147,9 @@ setMicIcon();
   var b = document.getElementById('micAsk');
   b.addEventListener('click', function () { Mic.request(true); Mic.resume(); });
   setInterval(function () {
-    b.style.display = (Voice.on && !Mic.ready() && !Mic.denied()) ? 'block' : 'none';
+    /* Только в меню: во время езды и урока кнопка для взрослого висела поверх игры. */
+    var menu = state === 'garage' || state === 'gamemode' || state === 'mode' || state === 'name';
+    b.style.display = (menu && Voice.on && !Mic.ready() && !Mic.denied()) ? 'block' : 'none';
   }, 700);
 })();
 
