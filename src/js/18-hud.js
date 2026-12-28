@@ -8,6 +8,31 @@ function outText(txt, x, y, size, fill, stroke, align) {
   g.fillStyle = fill; g.fillText(txt, x, y);
 }
 
+/* Касание нарисованного. Экран каждый кадр начинает список заново (tapReset) и заявляет то, что
+   рисует (tapZone); обработчик на холсте — в 37-input. Метка screen не даёт нажать элемент
+   экрана, который уже сменился. Зона не меньше 48×48 и целиком внутри кадра. */
+var TAPS = { screen: '', list: [] };
+function tapReset() { TAPS.screen = state; TAPS.list.length = 0; }
+function tapZone(cx, cy, w, h, fn) {
+  w = Math.max(w, 48); h = Math.max(h, 48);
+  cx = clamp(cx, w / 2, W - w / 2); cy = clamp(cy, h / 2, H - h / 2);
+  TAPS.list.push({ x: cx, y: cy, w: w, h: h, fn: fn });
+}
+function tapAt(x, y) {                             // зоны соседей могут перекрыться — берём ту, чей центр ближе
+  if (TAPS.screen !== state) return null;
+  var hit = null, bd = 1e9;
+  TAPS.list.forEach(function (z) {
+    if (Math.abs(x - z.x) > z.w / 2 || Math.abs(y - z.y) > z.h / 2) return;
+    var d = Math.abs(x - z.x) / z.w + Math.abs(y - z.y) / z.h;
+    if (d < bd) { bd = d; hit = z; }
+  });
+  return hit;
+}
+function tapArrows(ax, y, size) {                  // нарисованные ◀ ▶ — то же, что клавиши
+  tapZone(ax, y, size, size * 1.3, function () { moveSel(-1); });
+  tapZone(W - ax, y, size, size * 1.3, function () { moveSel(1); });
+}
+
 /* Кегль, при котором надпись влезает в maxW (не крупнее size). Шрифт в g остаётся выставлен на size. */
 function fitSize(txt, size, maxW) {
   g.font = '900 ' + size + 'px "Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';

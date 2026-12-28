@@ -131,8 +131,7 @@ LESSONS.fuel.after = function () {
 };
 
 LESSONS.one.after = function () {
-  state = 'repair'; rep.phase = 'fix'; rep.t = 0;
-  A.say('А теперь нажимай пробел — ставим колёса!');
+  state = 'repair'; toFix(true);
 };
 LESSONS.two.after = LESSONS.one.after;
 LESSONS.three.after = LESSONS.one.after;

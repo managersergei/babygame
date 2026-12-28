@@ -7,6 +7,8 @@ function setPad() {
   var arrows = state === 'garage' || state === 'mode' || state === 'gamemode' || state === 'lane' || (state === 'play' && !easy);
   document.getElementById('kL').classList.toggle('hidden', !arrows);
   document.getElementById('kR').classList.toggle('hidden', !arrows);
+  /* На проигрыше обе кнопки нарисованы и нажимаются сами: третья «ЕЩЁ РАЗ» налезала на них. */
+  document.getElementById('kS').classList.toggle('hidden', state === 'over');
   /* Газ — только в «руле»: там ◀ ▶ рулят, и разогнаться с планшета было нечем.
      В бесконечном ускоряет сама ▶, второй кнопки не нужно. */
   document.getElementById('kG').classList.toggle('hidden', state !== 'lane');
@@ -93,7 +95,7 @@ function moveSel(dir) {
     /* «НЕТ» была нарисована кнопкой, но нажать её было физически нечем: на пульте
        одна большая кнопка, и она всегда означала «да». Стрелки выбирают, как везде. */
     var ns = ask.sel ? 0 : 1;
-    if (ask.phase !== 'done') { ask.sel = ns; A.whoosh(); }
+    if (ask.phase !== 'done') { ask.sel = ns; A.whoosh(); setPad(); }
   } else if (state === 'gamemode') {
     /* Кольцуем, как в гараже: раньше стрелка в крайнем положении не делала ничего —
        ни звука, ни движения, и ребёнок решал, что кнопка сломалась. */

@@ -1,7 +1,7 @@
 /* ═══════════════ 17c. УРОВЕНЬ-МАСТЕРСКАЯ ═══════════════ */
 var repairsDone = 0, breakN = 0;   // breakN — случайные поломки (для «каждой третьей на 4 колеса»)
 var rep = { n: 0, fixed: 0, phase: '', t: 0, wheels: [], listening: false, numT: 0, lesson: null,
-            echoPhase: '', echoT: 0, echoWord: '' };
+            echoPhase: '', echoT: 0, echoWord: '', idle: 0, nudge: 0 };   // idle — сколько секунд не ставят колесо, nudge — сколько раз напомнили
 var NUMKEY = ['', 'one', 'two', 'three', 'four'];
 var level = 0, pendingRepair = false;
 
@@ -48,18 +48,40 @@ function answerRepair() {
   setPad();
 }
 
-function repairSpace() {
+/* «Ставим колёса». На касании пробела нет, а записанной фразы «нажимай кнопку» тоже нет.
+   Единственная подходящая — «Его надо поставить на место!», и она верна, только когда колесо
+   одно. В остальных случаях молчим: зовут прыгающее колесо и стрелка над кнопкой. */
+function toFix(afterLesson) {
+  rep.phase = 'fix'; rep.t = 0; rep.idle = 0; rep.nudge = 0;
+  fixSay(afterLesson);
+}
+function fixSay(afterLesson) {
+  if (!TOUCH) A.say(afterLesson ? 'А теперь нажимай пробел — ставим колёса!' : 'Нажимай пробел! Ставим колёса!');
+  else if (rep.n - rep.fixed === 1) A.say('Его надо поставить на место!');
+}
+function nextWheel() {
+  for (var i = 0; i < rep.wheels.length; i++)
+    if (!rep.wheels[i].gone && rep.wheels[i].fly === 0) return rep.wheels[i];
+  return null;
+}
+function hopWheel(w) { if (w && !w.gone && w.fly === 0 && w.y <= 0) { w.y = 1; w.vy = 760 * S; A.click(); } }
+function tapWheel(w) {                             // палец прямо в колесо
+  if (rep.phase !== 'fix' || w.gone || w.fly > 0) return;
+  if (A.talking()) { rep.idle = 0; hopWheel(w); return; }   // диктора не перебиваем, но колесо отзывается
+  repairSpace(w);
+}
+
+function repairSpace(tapped) {
   if (rep.phase === 'intro') { askRepair(); return; }
   if (rep.phase === 'ask') { answerRepair(); return; }
   if (rep.phase === 'answer') {
     if (rep.lesson && !learned[rep.lesson]) { toLesson(rep.lesson); return; }
-    rep.phase = 'fix'; rep.t = 0; A.say('Нажимай пробел! Ставим колёса!'); setPad(); return;
+    toFix(); setPad(); return;
   }
   if (rep.phase !== 'fix') return;
-  var w = null;
-  for (var i = 0; i < rep.wheels.length; i++)
-    if (!rep.wheels[i].gone && rep.wheels[i].fly === 0) { w = rep.wheels[i]; break; }
+  var w = tapped || nextWheel();
   if (!w) return;
+  rep.idle = 0; rep.nudge = 0;
   w.fly = 0.001;
   rep.fixed++; rep.numT = 1;
   A.bolt(); A.coin(rep.fixed * 2);   // clunk означает поломку — закрученный болт так звучать не должен
@@ -145,11 +167,25 @@ function updateRepair(dt) {
         answerRepair();                // молчание — диктор сам называет ответ
       });
     }
+    /* Без микрофона экран ждал ответа вечно: напоминаем посчитать, потом называем сами. */
+    if (!rep.listening && !A.talking()) {
+      if (rep.t > 20) answerRepair();
+      else if (!rep.hinted && rep.t > 8) { rep.hinted = 1; A.say('Посчитай, сколько колёс на экране!'); }
+    }
   }
   else if (rep.phase === 'answer') {
     if (rep.t > 2.6 && !A.talking()) {
       if (rep.lesson && !learned[rep.lesson]) { toLesson(rep.lesson); return; }
-      rep.phase = 'fix'; rep.t = 0; A.say('Нажимай пробел! Ставим колёса!'); setPad();
+      toFix(); setPad();
+    }
+  }
+  else if (rep.phase === 'fix') {
+    /* Никто не нажимает: каждые 8 с зовём снова, после 20 с колесо встаёт само —
+       экран не должен стоять вечно. Повтор слова в микрофон не перебиваем. */
+    rep.idle += dt;
+    if (!A.talking() && !rep.echoPhase) {
+      if (rep.idle > 20) repairSpace();
+      else if (rep.idle > 8 * (rep.nudge + 1)) { rep.nudge++; hopWheel(nextWheel()); fixSay(); }
     }
   }
   else if (rep.phase === 'done')   {
@@ -175,7 +211,25 @@ function repairShed(x, base, h) {
   outText('🔧', x, sy + 11 * S, 24 * S, '#2b2140', '#fff');
 }
 
+/* Стрелка над большой кнопкой: «нажимай сюда» без слов. После напоминания скачет сильнее. */
+function drawPadArrow() {
+  var el = document.getElementById('kS');
+  if (REC || !el || !el.offsetHeight) return;
+  var top = el.getBoundingClientRect().top, z = Math.max(26, 34 * S), amp = rep.nudge ? 12 : 7,
+      y = top - 10 - amp - Math.sin(T * 6) * amp;
+  g.save();
+  g.translate(W / 2, y);
+  g.beginPath();
+  g.moveTo(0, 0); g.lineTo(-z * 0.8, -z * 0.8); g.lineTo(-z * 0.34, -z * 0.8); g.lineTo(-z * 0.34, -z * 1.5);
+  g.lineTo(z * 0.34, -z * 1.5); g.lineTo(z * 0.34, -z * 0.8); g.lineTo(z * 0.8, -z * 0.8); g.closePath();
+  g.lineJoin = 'round';
+  g.lineWidth = 8; g.strokeStyle = '#e0691f'; g.stroke();
+  g.fillStyle = '#ffd93d'; g.fill();
+  g.restore();
+}
+
 function drawRepair() {
+  if (state === 'repair') tapReset();              // сцену рисует и урок, внутри своей камеры
   drawSky(); drawClouds(); drawFar(); drawRoad();
 
   var cx = W * 0.30, hh = car.h * S * 1.25, broken = rep.fixed < rep.n;
@@ -218,6 +272,7 @@ function drawRepair() {
       g.beginPath(); g.ellipse(wx, GY + 12 * S, sz * 0.4, 9 * S, 0, 0, TAU); g.fill(); g.restore();
     }
     spr('wheel', wx, wy, sz, { rot: rot, mid: true });
+    if (state === 'repair' && rep.phase === 'fix' && !w.fly) tapZone(wx, wy, sz, sz, function () { tapWheel(w); });
   });
 
   drawParts(false);
@@ -263,6 +318,7 @@ function drawRepair() {
     g.save(); g.globalAlpha = 0.5 + Math.sin(T * 5) * 0.5;
     outText(TOUCH ? 'НАЖИМАЙ КНОПКУ!' : 'НАЖИМАЙ ПРОБЕЛ!', W / 2, 236 * S, 30 * S, '#fff', '#e0691f');
     g.restore();
+    drawPadArrow();
   } else {
     outText('МОЛОДЕЦ! ПОЧИНИЛИ!', W / 2, 84 * S, 54 * S, '#fff', '#ff8f1f');
     outText('+5 ⭐', W / 2, 156 * S, 40 * S, '#ffd93d', '#7a4b00');

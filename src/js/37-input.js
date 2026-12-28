@@ -28,8 +28,7 @@ function keyDown(k) {
     else if (state === 'result')  { nextStage(); }
     else if (state === 'intro')   { beginStage(); }
     else if (state === 'over')    {
-      if (over.sel === 1) { toGarage(); return; }          // выбрана смена машинки
-      resetWorld(); chaseT = 0; robot.on = false; beginStage();
+      overGo();
     }
     else if (state === 'lesson') { if (les.phase !== 'good') { Mic.cancel(); lessonStep(false); } }
     else if (state === 'mode') startGame();
@@ -105,6 +104,19 @@ bindKey(document.getElementById('kL'), 'left');
 bindKey(document.getElementById('kR'), 'right');
 bindKey(document.getElementById('kS'), 'space');
 bindKey(document.getElementById('kG'), 'gas');
+
+/* Ребёнок тычет в нарисованное — в машинку, карточку, «ДРУГАЯ» — а не в ряд кнопок внизу.
+   Открытое окно взрослого и замок тачпада касание не пропускают, как и клавиши с кнопками. */
+cv.addEventListener('pointerdown', function (e) {
+  if (e.button > 0 || padLock || topOverlay()) return;
+  if (typeof Admin !== 'undefined' && Admin.open()) return;
+  var z = tapAt(e.clientX, e.clientY);
+  if (!z) return;
+  e.preventDefault();
+  if (navigator.vibrate) try { navigator.vibrate(10); } catch (e2) {}
+  A.init(); A.music();
+  z.fn();
+});
 
 /* Замок экранных кнопок. На ноутбуке ребёнок ведёт ладонью по тачпаду и попадает
    по ◀ ⬆ ▶ и по кнопкам взрослого. Tab выключает их все разом; клавиатура работает,

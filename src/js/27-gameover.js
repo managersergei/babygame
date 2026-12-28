@@ -38,12 +38,25 @@ function updateOver(dt) {
   }
 }
 
+function overGo() {                                // выполнить выбранное: ещё раз или другая машинка
+  if (over.sel === 1) { toGarage(); return; }
+  resetWorld(); chaseT = 0; robot.on = false; beginStage();
+}
+/* Палец указал кнопку сам — это выбор, а не случайный пробел: диктора не ждём. Первую секунду
+   не слушаем: ребёнок ещё жмёт «ПРЫЖОК», а кнопки появляются почти на том же месте. */
+function tapOver(i) {
+  if (over.t < 1) return;
+  over.sel = i; A.whoosh(); A.hush();
+  overGo();
+}
+
 function drawOver() {
+  tapReset();
   drawPlayScene();
   g.save(); g.fillStyle = 'rgba(12,22,45,.40)'; g.fillRect(0, 0, W, H); g.restore();
   drawParts(false);
   // Одна карточка с понятным порядком сверху вниз: почему всё → сколько собрал → сколько всего.
-  // Кнопка «ещё раз» на экране ровно одна — жёлтая внизу, её же нажимает пробел.
+  // Кнопка «ещё раз» на экране ровно одна — нарисованная под карточкой; большую HTML-кнопку setPad здесь прячет.
   var pw = Math.min(W * 0.56, 500 * S), ph = 336 * S, px = W / 2 - pw / 2,
       py = Math.max(16 * S, H * 0.5 - ph * 0.62);
   g.save();
@@ -65,19 +78,22 @@ function drawOver() {
   outText('рекорд ' + best, W / 2 + 56 * S, py + 292 * S, 32 * S, '#2b6cb0', '#fff');
 
   /* Две кнопки: «ещё раз» и «другая машинка». Стрелки переключают, пробел нажимает выбранную. */
-  var byy = py + ph + 54 * S, bw2 = pw * 0.46, bh2 = 74 * S;
-  [['↻  ЕЩЁ РАЗ', W / 2 - pw / 2], ['🚗  ДРУГАЯ', W / 2 + pw / 2 - bw2]].forEach(function (b, i) {
+  var bh2 = Math.max(74 * S, 68), byy = Math.min(py + ph + 54 * S, H - bh2 - 28),
+      rw = Math.max(pw, Math.min(W * 0.9, 380)), bw2 = (rw - 24) / 2;        // на телефоне 36 px в высоту пальцем не взять
+  [['↻  ЕЩЁ РАЗ', W / 2 - rw / 2], ['🚗  ДРУГАЯ', W / 2 + rw / 2 - bw2]].forEach(function (b, i) {
+    tapZone(b[1] + bw2 / 2, byy + bh2 / 2, bw2, bh2, function () { tapOver(i); });
     var on = over.sel === i, k2 = on ? 1 + Math.sin(T * 5) * 0.02 : 0.94;
     g.save(); g.translate(b[1] + bw2 / 2, byy + bh2 / 2); g.scale(k2, k2); g.translate(-bw2 / 2, -bh2 / 2);
     g.fillStyle = 'rgba(0,0,0,.22)'; roundRect(4 * S, 8 * S, bw2, bh2, 22 * S); g.fill();
     g.fillStyle = on ? '#ffd93d' : 'rgba(255,255,255,.82)'; roundRect(0, 0, bw2, bh2, 22 * S); g.fill();
     g.lineWidth = on ? 6 * S : 3 * S; g.strokeStyle = on ? '#e0691f' : 'rgba(43,33,64,.3)';
     roundRect(0, 0, bw2, bh2, 22 * S); g.stroke();
-    outText(b[0], bw2 / 2, bh2 / 2, 26 * S, on ? '#2b2140' : '#5a6472', '#fff');
+    outText(b[0], bw2 / 2, bh2 / 2, fitSize(b[0], bh2 * 0.36, bw2 * 0.84), on ? '#2b2140' : '#5a6472', '#fff');
     g.restore();
   });
+  if (TOUCH) return;                               // на касании подсказка про клавиши ни к чему
   g.save(); g.globalAlpha = 0.5 + Math.sin(T * 4) * 0.35;
-  outText('◀ ▶ выбрать · ' + (TOUCH ? 'кнопка' : 'ПРОБЕЛ') + ' — поехали', W / 2, byy + bh2 + 40 * S, 24 * S, '#fff', '#2b6cb0');
+  outText('◀ ▶ выбрать · ПРОБЕЛ — поехали', W / 2, byy + bh2 + 40 * S, 24 * S, '#fff', '#2b6cb0');
   g.restore();
 }
 

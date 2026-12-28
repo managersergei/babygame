@@ -1,6 +1,6 @@
 /* ═══════════════ 16. ЭКРАН 1 — ГАРАЖ ═══════════════ */
 function drawGarage(dt) {
-  garageT += dt;
+  garageT += dt; tapReset();
   slide += (0 - slide) * Math.min(1, dt * 9);
   if (saySelT > 0) { saySelT -= dt; if (saySelT <= 0) A.say(CARS[sel].say); }
   if (pickT > 0)   { pickT -= dt;   if (pickT <= 0) { pickT = 0; toGameMode(); } }
@@ -40,6 +40,10 @@ function drawGarage(dt) {
     g.beginPath(); g.ellipse(W / 2 + pos * step, GY + 12 * S, vehW(c.id, hh) * 0.4, 15 * S * k, 0, 0, TAU); g.fill();
     drawVehicle(c.id, W / 2 + pos * step, GY + bob, hh, {});          // база кузова — GY, как в самой игре
     g.restore();
+    (function (dd) {                                 // соседняя машинка листает, центральная — выбирается
+      tapZone(W / 2 + pos * step, GY - hh * 0.5, vehW(c.id, hh), hh, dd === 0 ? function () { keyDown('space'); }
+        : function () { for (var n = Math.abs(dd); n > 0; n--) moveSel(dd < 0 ? -1 : 1); });
+    })(d);
     /* Раз в пару секунд центральная машинка показывает, чем она особенная —
        иначе четыре карточки отличаются только цветом и выбор ничего не значит. */
     if (Math.abs(pos) < 0.15 && !pickT && RNG() < dt * 0.55) {
@@ -81,6 +85,7 @@ function drawGarage(dt) {
   g.lineWidth = 5 * S; g.strokeStyle = '#ffb703'; roundRect(W / 2 - nw / 2, ny - nh / 2, nw, nh, 20 * S); g.stroke();
   g.restore();
   outText(CARS[sel].name, W / 2, ny + 12 * S, 38 * S, '#e0691f', '#fff');
+  tapZone(W / 2, ny, nw, nh, function () { keyDown('space'); });
   g.save(); g.globalAlpha = 0.8 + Math.sin(garageT * 4) * 0.2;
   outText(KEYW('ДАЛЬШЕ ▶'), W / 2, 84 * S, 28 * S, '#fff', '#e0691f');
   g.restore();
@@ -99,6 +104,7 @@ function drawGarage(dt) {
   g.save(); g.globalAlpha = 0.9;
   outText('◀', 60 * S, H * 0.5, 76 * S * pulse, '#fff', '#2b6cb0');
   outText('▶', W - 60 * S, H * 0.5, 76 * S * pulse, '#fff', '#2b6cb0');
+  tapArrows(60 * S, H * 0.5, 84 * S);
   g.restore();
 }
 

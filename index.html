@@ -275,7 +275,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-7eef326fdb';                    // tools/build.mjs: хеш исходников
+var BUILD_ID = 'src-71b88d6b7c';                    // tools/build.mjs: хеш исходников
 /* dev: сообщаем родителю о падениях, чтобы ловить их автопроверкой */
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -5473,6 +5473,31 @@ function outText(txt, x, y, size, fill, stroke, align) {
   g.fillStyle = fill; g.fillText(txt, x, y);
 }
 
+/* Касание нарисованного. Экран каждый кадр начинает список заново (tapReset) и заявляет то, что
+   рисует (tapZone); обработчик на холсте — в 37-input. Метка screen не даёт нажать элемент
+   экрана, который уже сменился. Зона не меньше 48×48 и целиком внутри кадра. */
+var TAPS = { screen: '', list: [] };
+function tapReset() { TAPS.screen = state; TAPS.list.length = 0; }
+function tapZone(cx, cy, w, h, fn) {
+  w = Math.max(w, 48); h = Math.max(h, 48);
+  cx = clamp(cx, w / 2, W - w / 2); cy = clamp(cy, h / 2, H - h / 2);
+  TAPS.list.push({ x: cx, y: cy, w: w, h: h, fn: fn });
+}
+function tapAt(x, y) {                             // зоны соседей могут перекрыться — берём ту, чей центр ближе
+  if (TAPS.screen !== state) return null;
+  var hit = null, bd = 1e9;
+  TAPS.list.forEach(function (z) {
+    if (Math.abs(x - z.x) > z.w / 2 || Math.abs(y - z.y) > z.h / 2) return;
+    var d = Math.abs(x - z.x) / z.w + Math.abs(y - z.y) / z.h;
+    if (d < bd) { bd = d; hit = z; }
+  });
+  return hit;
+}
+function tapArrows(ax, y, size) {                  // нарисованные ◀ ▶ — то же, что клавиши
+  tapZone(ax, y, size, size * 1.3, function () { moveSel(-1); });
+  tapZone(W - ax, y, size, size * 1.3, function () { moveSel(1); });
+}
+
 /* Кегль, при котором надпись влезает в maxW (не крупнее size). Шрифт в g остаётся выставлен на size. */
 function fitSize(txt, size, maxW) {
   g.font = '900 ' + size + 'px "Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
@@ -5599,7 +5624,7 @@ function drawHUD() {
 
 /* ═══════════════ 16. ЭКРАН 1 — ГАРАЖ ═══════════════ */
 function drawGarage(dt) {
-  garageT += dt;
+  garageT += dt; tapReset();
   slide += (0 - slide) * Math.min(1, dt * 9);
   if (saySelT > 0) { saySelT -= dt; if (saySelT <= 0) A.say(CARS[sel].say); }
   if (pickT > 0)   { pickT -= dt;   if (pickT <= 0) { pickT = 0; toGameMode(); } }
@@ -5639,6 +5664,10 @@ function drawGarage(dt) {
     g.beginPath(); g.ellipse(W / 2 + pos * step, GY + 12 * S, vehW(c.id, hh) * 0.4, 15 * S * k, 0, 0, TAU); g.fill();
     drawVehicle(c.id, W / 2 + pos * step, GY + bob, hh, {});          // база кузова — GY, как в самой игре
     g.restore();
+    (function (dd) {                                 // соседняя машинка листает, центральная — выбирается
+      tapZone(W / 2 + pos * step, GY - hh * 0.5, vehW(c.id, hh), hh, dd === 0 ? function () { keyDown('space'); }
+        : function () { for (var n = Math.abs(dd); n > 0; n--) moveSel(dd < 0 ? -1 : 1); });
+    })(d);
     /* Раз в пару секунд центральная машинка показывает, чем она особенная —
        иначе четыре карточки отличаются только цветом и выбор ничего не значит. */
     if (Math.abs(pos) < 0.15 && !pickT && RNG() < dt * 0.55) {
@@ -5680,6 +5709,7 @@ function drawGarage(dt) {
   g.lineWidth = 5 * S; g.strokeStyle = '#ffb703'; roundRect(W / 2 - nw / 2, ny - nh / 2, nw, nh, 20 * S); g.stroke();
   g.restore();
   outText(CARS[sel].name, W / 2, ny + 12 * S, 38 * S, '#e0691f', '#fff');
+  tapZone(W / 2, ny, nw, nh, function () { keyDown('space'); });
   g.save(); g.globalAlpha = 0.8 + Math.sin(garageT * 4) * 0.2;
   outText(KEYW('ДАЛЬШЕ ▶'), W / 2, 84 * S, 28 * S, '#fff', '#e0691f');
   g.restore();
@@ -5698,6 +5728,7 @@ function drawGarage(dt) {
   g.save(); g.globalAlpha = 0.9;
   outText('◀', 60 * S, H * 0.5, 76 * S * pulse, '#fff', '#2b6cb0');
   outText('▶', W - 60 * S, H * 0.5, 76 * S * pulse, '#fff', '#2b6cb0');
+  tapArrows(60 * S, H * 0.5, 84 * S);
   g.restore();
 }
 
@@ -5714,7 +5745,7 @@ function drawKeyCap(x, y, w, h, label, hot) {
 }
 
 function drawMode(dt) {
-  modeT += dt;
+  modeT += dt; tapReset();
   drawSky(); drawClouds(); drawFar(); drawRoad();
 
   // выбранная машинка на облачке
@@ -5738,6 +5769,11 @@ function drawMode(dt) {
     var isSel = i === modeSel;
     var k = isSel ? 1 + Math.sin(modeT * 4) * 0.015 : 0.9;
     var x = x0 + i * (cw + gap);
+    tapZone(x + cw / 2, cy + chh / 2, cw, chh, function () {
+      if (modeT < 0.25) return;
+      while (modeSel !== i) moveSel(i > modeSel ? 1 : -1);
+      keyDown('space');
+    });
     g.save();
     g.translate(x + cw / 2, cy + chh / 2); g.scale(k, k); g.translate(-cw / 2, -chh / 2);
 
@@ -5770,6 +5806,7 @@ function drawMode(dt) {
   g.save(); g.globalAlpha = 0.85;
   outText('◀', 46 * S, cy + chh * 0.5, 60 * S * pulse, '#fff', '#2b6cb0');
   outText('▶', W - 46 * S, cy + chh * 0.5, 60 * S * pulse, '#fff', '#2b6cb0');
+  tapArrows(46 * S, cy + chh * 0.5, 72 * S);
   g.restore();
 }
 
@@ -6175,8 +6212,7 @@ LESSONS.fuel.after = function () {
 };
 
 LESSONS.one.after = function () {
-  state = 'repair'; rep.phase = 'fix'; rep.t = 0;
-  A.say('А теперь нажимай пробел — ставим колёса!');
+  state = 'repair'; toFix(true);
 };
 LESSONS.two.after = LESSONS.one.after;
 LESSONS.three.after = LESSONS.one.after;
@@ -6474,12 +6510,25 @@ function updateOver(dt) {
   }
 }
 
+function overGo() {                                // выполнить выбранное: ещё раз или другая машинка
+  if (over.sel === 1) { toGarage(); return; }
+  resetWorld(); chaseT = 0; robot.on = false; beginStage();
+}
+/* Палец указал кнопку сам — это выбор, а не случайный пробел: диктора не ждём. Первую секунду
+   не слушаем: ребёнок ещё жмёт «ПРЫЖОК», а кнопки появляются почти на том же месте. */
+function tapOver(i) {
+  if (over.t < 1) return;
+  over.sel = i; A.whoosh(); A.hush();
+  overGo();
+}
+
 function drawOver() {
+  tapReset();
   drawPlayScene();
   g.save(); g.fillStyle = 'rgba(12,22,45,.40)'; g.fillRect(0, 0, W, H); g.restore();
   drawParts(false);
   // Одна карточка с понятным порядком сверху вниз: почему всё → сколько собрал → сколько всего.
-  // Кнопка «ещё раз» на экране ровно одна — жёлтая внизу, её же нажимает пробел.
+  // Кнопка «ещё раз» на экране ровно одна — нарисованная под карточкой; большую HTML-кнопку setPad здесь прячет.
   var pw = Math.min(W * 0.56, 500 * S), ph = 336 * S, px = W / 2 - pw / 2,
       py = Math.max(16 * S, H * 0.5 - ph * 0.62);
   g.save();
@@ -6501,19 +6550,22 @@ function drawOver() {
   outText('рекорд ' + best, W / 2 + 56 * S, py + 292 * S, 32 * S, '#2b6cb0', '#fff');
 
   /* Две кнопки: «ещё раз» и «другая машинка». Стрелки переключают, пробел нажимает выбранную. */
-  var byy = py + ph + 54 * S, bw2 = pw * 0.46, bh2 = 74 * S;
-  [['↻  ЕЩЁ РАЗ', W / 2 - pw / 2], ['🚗  ДРУГАЯ', W / 2 + pw / 2 - bw2]].forEach(function (b, i) {
+  var bh2 = Math.max(74 * S, 68), byy = Math.min(py + ph + 54 * S, H - bh2 - 28),
+      rw = Math.max(pw, Math.min(W * 0.9, 380)), bw2 = (rw - 24) / 2;        // на телефоне 36 px в высоту пальцем не взять
+  [['↻  ЕЩЁ РАЗ', W / 2 - rw / 2], ['🚗  ДРУГАЯ', W / 2 + rw / 2 - bw2]].forEach(function (b, i) {
+    tapZone(b[1] + bw2 / 2, byy + bh2 / 2, bw2, bh2, function () { tapOver(i); });
     var on = over.sel === i, k2 = on ? 1 + Math.sin(T * 5) * 0.02 : 0.94;
     g.save(); g.translate(b[1] + bw2 / 2, byy + bh2 / 2); g.scale(k2, k2); g.translate(-bw2 / 2, -bh2 / 2);
     g.fillStyle = 'rgba(0,0,0,.22)'; roundRect(4 * S, 8 * S, bw2, bh2, 22 * S); g.fill();
     g.fillStyle = on ? '#ffd93d' : 'rgba(255,255,255,.82)'; roundRect(0, 0, bw2, bh2, 22 * S); g.fill();
     g.lineWidth = on ? 6 * S : 3 * S; g.strokeStyle = on ? '#e0691f' : 'rgba(43,33,64,.3)';
     roundRect(0, 0, bw2, bh2, 22 * S); g.stroke();
-    outText(b[0], bw2 / 2, bh2 / 2, 26 * S, on ? '#2b2140' : '#5a6472', '#fff');
+    outText(b[0], bw2 / 2, bh2 / 2, fitSize(b[0], bh2 * 0.36, bw2 * 0.84), on ? '#2b2140' : '#5a6472', '#fff');
     g.restore();
   });
+  if (TOUCH) return;                               // на касании подсказка про клавиши ни к чему
   g.save(); g.globalAlpha = 0.5 + Math.sin(T * 4) * 0.35;
-  outText('◀ ▶ выбрать · ' + (TOUCH ? 'кнопка' : 'ПРОБЕЛ') + ' — поехали', W / 2, byy + bh2 + 40 * S, 24 * S, '#fff', '#2b6cb0');
+  outText('◀ ▶ выбрать · ПРОБЕЛ — поехали', W / 2, byy + bh2 + 40 * S, 24 * S, '#fff', '#2b6cb0');
   g.restore();
 }
 
@@ -6792,7 +6844,7 @@ function updateStage(dt) {
 /* ═══════════════ 17bx. ВОПРОС «ДА / НЕТ» ═══════════════
    Первый ответ становится образцом слова «да». Всё, что потом не похоже
    на «да», запоминается как «нет» — так обе кнопки диалога калибруются сами. */
-var ask = { q: '', say: '', bg: 'play', t: 0, phase: '', yes: null, no: null, silent: 'yes', answer: null, sel: 0 };   // sel — что выбрано стрелками: 0 «да», 1 «нет»
+var ask = { q: '', say: '', bg: 'play', t: 0, phase: '', yes: null, no: null, silent: 'yes', answer: null, sel: 0, heard: false };   // heard — микрофон уже слушали; sel — что выбрано стрелками: 0 «да», 1 «нет»
 
 function toAsk(o) {
   state = 'ask';
@@ -6800,7 +6852,7 @@ function toAsk(o) {
   camTo(f[0], f[1], o.zoom || 1.5);
   ask.q = o.q; ask.say = o.say || o.q; ask.bg = o.bg || 'play';
   ask.yes = o.yes || null; ask.no = o.no || null; ask.silent = o.silent || 'yes';
-  ask.t = 0; ask.phase = 'say'; ask.answer = null; ask.sel = 0;
+  ask.t = 0; ask.phase = 'say'; ask.answer = null; ask.sel = 0; ask.heard = false;
   Mic.disarm(); Mic.cancel();
   A.engine(0, 1, false);
   A.say(ask.say);
@@ -6827,6 +6879,14 @@ function askAnswer(yes) {
   A.say(yes ? 'Отлично!' : 'Ну хорошо!');
 }
 
+/* Палец указал «ДА» или «НЕТ»: отвечаем сразу, не дожидаясь конца вопроса. Первые полсекунды
+   не слушаем — вопрос всплывает посреди езды, под палец, который жал «ПРЫЖОК». */
+function tapAsk(i) {
+  if (ask.phase === 'done' || ask.phase === 'idle' || (ask.phase === 'say' && ask.t < 0.5)) return;
+  ask.sel = i; setPad();
+  askAnswer(i === 0);
+}
+
 function askHeard(sample) {
   if (state !== 'ask' || ask.phase !== 'listen') return;
   var r = yesNo(sample);
@@ -6839,10 +6899,11 @@ function updateAsk(dt) {
   if (ask.phase === 'say') {
     if (ask.t > 0.15 && !A.talking()) {
       ask.phase = 'listen'; ask.t = 0;
-      if (Mic.ready()) Mic.listen(6, askHeard);
     }
   } else if (ask.phase === 'listen') {
-    if (!Mic.ready() && ask.t > 1.2) askAnswer(ask.silent === 'yes');
+    /* Доступ к микрофону могли дать, пока ждём ответа, — тогда начинаем слушать с этого места. */
+    if (Mic.ready() && !ask.heard) { ask.heard = true; Mic.listen(8, askHeard); }
+    else if (!Mic.ready() && ask.t > 7.2) askAnswer(ask.silent === 'yes');   // было 1,2 с: игра отвечала «НЕТ» раньше ребёнка
   } else if (ask.phase === 'done') {
     if (ask.t > 1.5 && !A.talking()) {
       var f = ask.answer ? ask.yes : ask.no;
@@ -6859,6 +6920,7 @@ function drawAskBg() {
 }
 
 function drawAsk() {
+  tapReset();
   withCam(drawAskBg);
   spotlight(0.95);
   outWrap(ask.q, W / 2, H * 0.2, 42 * S, W * 0.82, '#fff', '#2b6cb0');
@@ -6868,13 +6930,15 @@ function drawAsk() {
     ask.phase === 'listen');
   var chips = [['ДА', '#4ade80'], ['НЕТ', '#ff8f8f']];
   chips.forEach(function (c, i) {
-    var x = W / 2 + (i ? 1 : -1) * 115 * S, y = H * 0.68, w = 150 * S, h = 66 * S;
+    var w = Math.max(150 * S, 116), h = Math.max(66 * S, 56),                  // на телефоне было 73×32
+        x = W / 2 + (i ? 1 : -1) * Math.max(115 * S, w / 2 + 14), y = H * 0.68;
+    tapZone(x, y, w, h, function () { tapAsk(i); });
     var lit = ask.phase === 'done' ? ask.answer === (i === 0) : ask.sel === i;
     g.save();
-    g.fillStyle = lit ? c[1] : 'rgba(255,255,255,.55)';
+    g.fillStyle = lit ? c[1] : 'rgba(255,255,255,.85)';
     roundRect(x - w / 2, y - h / 2, w, h, 22 * S); g.fill();
     g.lineWidth = lit ? 7 * S : 4 * S; g.strokeStyle = lit ? '#ffb703' : '#fff'; g.stroke();
-    outText(c[0], x, y, 34 * S, '#2b2140', 'rgba(255,255,255,.85)');
+    outText(c[0], x, y, h * 0.515, '#2b2140', 'rgba(255,255,255,.85)');
     g.restore();
   });
   drawParts(false);
@@ -6988,7 +7052,7 @@ function drawPaint() {
 /* ═══════════════ 17c. УРОВЕНЬ-МАСТЕРСКАЯ ═══════════════ */
 var repairsDone = 0, breakN = 0;   // breakN — случайные поломки (для «каждой третьей на 4 колеса»)
 var rep = { n: 0, fixed: 0, phase: '', t: 0, wheels: [], listening: false, numT: 0, lesson: null,
-            echoPhase: '', echoT: 0, echoWord: '' };
+            echoPhase: '', echoT: 0, echoWord: '', idle: 0, nudge: 0 };   // idle — сколько секунд не ставят колесо, nudge — сколько раз напомнили
 var NUMKEY = ['', 'one', 'two', 'three', 'four'];
 var level = 0, pendingRepair = false;
 
@@ -7035,18 +7099,40 @@ function answerRepair() {
   setPad();
 }
 
-function repairSpace() {
+/* «Ставим колёса». На касании пробела нет, а записанной фразы «нажимай кнопку» тоже нет.
+   Единственная подходящая — «Его надо поставить на место!», и она верна, только когда колесо
+   одно. В остальных случаях молчим: зовут прыгающее колесо и стрелка над кнопкой. */
+function toFix(afterLesson) {
+  rep.phase = 'fix'; rep.t = 0; rep.idle = 0; rep.nudge = 0;
+  fixSay(afterLesson);
+}
+function fixSay(afterLesson) {
+  if (!TOUCH) A.say(afterLesson ? 'А теперь нажимай пробел — ставим колёса!' : 'Нажимай пробел! Ставим колёса!');
+  else if (rep.n - rep.fixed === 1) A.say('Его надо поставить на место!');
+}
+function nextWheel() {
+  for (var i = 0; i < rep.wheels.length; i++)
+    if (!rep.wheels[i].gone && rep.wheels[i].fly === 0) return rep.wheels[i];
+  return null;
+}
+function hopWheel(w) { if (w && !w.gone && w.fly === 0 && w.y <= 0) { w.y = 1; w.vy = 760 * S; A.click(); } }
+function tapWheel(w) {                             // палец прямо в колесо
+  if (rep.phase !== 'fix' || w.gone || w.fly > 0) return;
+  if (A.talking()) { rep.idle = 0; hopWheel(w); return; }   // диктора не перебиваем, но колесо отзывается
+  repairSpace(w);
+}
+
+function repairSpace(tapped) {
   if (rep.phase === 'intro') { askRepair(); return; }
   if (rep.phase === 'ask') { answerRepair(); return; }
   if (rep.phase === 'answer') {
     if (rep.lesson && !learned[rep.lesson]) { toLesson(rep.lesson); return; }
-    rep.phase = 'fix'; rep.t = 0; A.say('Нажимай пробел! Ставим колёса!'); setPad(); return;
+    toFix(); setPad(); return;
   }
   if (rep.phase !== 'fix') return;
-  var w = null;
-  for (var i = 0; i < rep.wheels.length; i++)
-    if (!rep.wheels[i].gone && rep.wheels[i].fly === 0) { w = rep.wheels[i]; break; }
+  var w = tapped || nextWheel();
   if (!w) return;
+  rep.idle = 0; rep.nudge = 0;
   w.fly = 0.001;
   rep.fixed++; rep.numT = 1;
   A.bolt(); A.coin(rep.fixed * 2);   // clunk означает поломку — закрученный болт так звучать не должен
@@ -7132,11 +7218,25 @@ function updateRepair(dt) {
         answerRepair();                // молчание — диктор сам называет ответ
       });
     }
+    /* Без микрофона экран ждал ответа вечно: напоминаем посчитать, потом называем сами. */
+    if (!rep.listening && !A.talking()) {
+      if (rep.t > 20) answerRepair();
+      else if (!rep.hinted && rep.t > 8) { rep.hinted = 1; A.say('Посчитай, сколько колёс на экране!'); }
+    }
   }
   else if (rep.phase === 'answer') {
     if (rep.t > 2.6 && !A.talking()) {
       if (rep.lesson && !learned[rep.lesson]) { toLesson(rep.lesson); return; }
-      rep.phase = 'fix'; rep.t = 0; A.say('Нажимай пробел! Ставим колёса!'); setPad();
+      toFix(); setPad();
+    }
+  }
+  else if (rep.phase === 'fix') {
+    /* Никто не нажимает: каждые 8 с зовём снова, после 20 с колесо встаёт само —
+       экран не должен стоять вечно. Повтор слова в микрофон не перебиваем. */
+    rep.idle += dt;
+    if (!A.talking() && !rep.echoPhase) {
+      if (rep.idle > 20) repairSpace();
+      else if (rep.idle > 8 * (rep.nudge + 1)) { rep.nudge++; hopWheel(nextWheel()); fixSay(); }
     }
   }
   else if (rep.phase === 'done')   {
@@ -7162,7 +7262,25 @@ function repairShed(x, base, h) {
   outText('🔧', x, sy + 11 * S, 24 * S, '#2b2140', '#fff');
 }
 
+/* Стрелка над большой кнопкой: «нажимай сюда» без слов. После напоминания скачет сильнее. */
+function drawPadArrow() {
+  var el = document.getElementById('kS');
+  if (REC || !el || !el.offsetHeight) return;
+  var top = el.getBoundingClientRect().top, z = Math.max(26, 34 * S), amp = rep.nudge ? 12 : 7,
+      y = top - 10 - amp - Math.sin(T * 6) * amp;
+  g.save();
+  g.translate(W / 2, y);
+  g.beginPath();
+  g.moveTo(0, 0); g.lineTo(-z * 0.8, -z * 0.8); g.lineTo(-z * 0.34, -z * 0.8); g.lineTo(-z * 0.34, -z * 1.5);
+  g.lineTo(z * 0.34, -z * 1.5); g.lineTo(z * 0.34, -z * 0.8); g.lineTo(z * 0.8, -z * 0.8); g.closePath();
+  g.lineJoin = 'round';
+  g.lineWidth = 8; g.strokeStyle = '#e0691f'; g.stroke();
+  g.fillStyle = '#ffd93d'; g.fill();
+  g.restore();
+}
+
 function drawRepair() {
+  if (state === 'repair') tapReset();              // сцену рисует и урок, внутри своей камеры
   drawSky(); drawClouds(); drawFar(); drawRoad();
 
   var cx = W * 0.30, hh = car.h * S * 1.25, broken = rep.fixed < rep.n;
@@ -7205,6 +7323,7 @@ function drawRepair() {
       g.beginPath(); g.ellipse(wx, GY + 12 * S, sz * 0.4, 9 * S, 0, 0, TAU); g.fill(); g.restore();
     }
     spr('wheel', wx, wy, sz, { rot: rot, mid: true });
+    if (state === 'repair' && rep.phase === 'fix' && !w.fly) tapZone(wx, wy, sz, sz, function () { tapWheel(w); });
   });
 
   drawParts(false);
@@ -7250,6 +7369,7 @@ function drawRepair() {
     g.save(); g.globalAlpha = 0.5 + Math.sin(T * 5) * 0.5;
     outText(TOUCH ? 'НАЖИМАЙ КНОПКУ!' : 'НАЖИМАЙ ПРОБЕЛ!', W / 2, 236 * S, 30 * S, '#fff', '#e0691f');
     g.restore();
+    drawPadArrow();
   } else {
     outText('МОЛОДЕЦ! ПОЧИНИЛИ!', W / 2, 84 * S, 54 * S, '#fff', '#ff8f1f');
     outText('+5 ⭐', W / 2, 156 * S, 40 * S, '#ffd93d', '#7a4b00');
@@ -7258,7 +7378,7 @@ function drawRepair() {
 
 /* ═══════════════ 17d. ЭКРАН «ВО ЧТО ИГРАЕМ» ═══════════════ */
 function drawGameMode(dt) {
-  gmT += dt;
+  gmT += dt; tapReset();
   drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();
 
   var hh = car.h * S * 1.0, bob = Math.sin(gmT * 2) * 6 * S, cwid = vehW(car.id, hh);
@@ -7274,6 +7394,7 @@ function drawGameMode(dt) {
   GAMEMODES.forEach(function (m, i) {
     var isSel = i === gmSel, k = isSel ? 1 + Math.sin(gmT * 4) * 0.015 : 0.9;
     var x = x0 + i * (cw + gap), cy = H * 0.44;
+    tapZone(x + cw / 2, cy + chh / 2, cw, chh, function () { tapGameMode(i); });
     g.save();
     g.translate(x + cw / 2, cy + chh / 2); g.scale(k, k); g.translate(-cw / 2, -chh / 2);
     g.fillStyle = 'rgba(0,0,0,.22)'; roundRect(6 * S, 10 * S, cw, chh, 28 * S); g.fill();
@@ -7301,7 +7422,16 @@ function drawGameMode(dt) {
   g.save(); g.globalAlpha = 0.85;
   outText('◀', 46 * S, H * 0.55, 60 * S * pulse, '#fff', '#2b6cb0');
   outText('▶', W - 46 * S, H * 0.55, 60 * S * pulse, '#fff', '#2b6cb0');
+  tapArrows(46 * S, H * 0.55, 72 * S);
   g.restore();
+}
+
+/* Касание карточки: выбрать и сразу поехать. Первые 0,25 с не слушаем — как и пробел,
+   иначе двойное касание машинки в гараже выбрало бы режим за ребёнка. */
+function tapGameMode(i) {
+  if (gmT < 0.25) return;
+  while (gmSel !== i) moveSel(i > gmSel ? 1 : -1);
+  keyDown('space');
 }
 
 function toGameMode(quiet) {                       // quiet — пришли голосом, машинку только что назвали вслух
@@ -9506,6 +9636,8 @@ function setPad() {
   var arrows = state === 'garage' || state === 'mode' || state === 'gamemode' || state === 'lane' || (state === 'play' && !easy);
   document.getElementById('kL').classList.toggle('hidden', !arrows);
   document.getElementById('kR').classList.toggle('hidden', !arrows);
+  /* На проигрыше обе кнопки нарисованы и нажимаются сами: третья «ЕЩЁ РАЗ» налезала на них. */
+  document.getElementById('kS').classList.toggle('hidden', state === 'over');
   /* Газ — только в «руле»: там ◀ ▶ рулят, и разогнаться с планшета было нечем.
      В бесконечном ускоряет сама ▶, второй кнопки не нужно. */
   document.getElementById('kG').classList.toggle('hidden', state !== 'lane');
@@ -9592,7 +9724,7 @@ function moveSel(dir) {
     /* «НЕТ» была нарисована кнопкой, но нажать её было физически нечем: на пульте
        одна большая кнопка, и она всегда означала «да». Стрелки выбирают, как везде. */
     var ns = ask.sel ? 0 : 1;
-    if (ask.phase !== 'done') { ask.sel = ns; A.whoosh(); }
+    if (ask.phase !== 'done') { ask.sel = ns; A.whoosh(); setPad(); }
   } else if (state === 'gamemode') {
     /* Кольцуем, как в гараже: раньше стрелка в крайнем положении не делала ничего —
        ни звука, ни движения, и ребёнок решал, что кнопка сломалась. */
@@ -9637,8 +9769,7 @@ function keyDown(k) {
     else if (state === 'result')  { nextStage(); }
     else if (state === 'intro')   { beginStage(); }
     else if (state === 'over')    {
-      if (over.sel === 1) { toGarage(); return; }          // выбрана смена машинки
-      resetWorld(); chaseT = 0; robot.on = false; beginStage();
+      overGo();
     }
     else if (state === 'lesson') { if (les.phase !== 'good') { Mic.cancel(); lessonStep(false); } }
     else if (state === 'mode') startGame();
@@ -9714,6 +9845,19 @@ bindKey(document.getElementById('kL'), 'left');
 bindKey(document.getElementById('kR'), 'right');
 bindKey(document.getElementById('kS'), 'space');
 bindKey(document.getElementById('kG'), 'gas');
+
+/* Ребёнок тычет в нарисованное — в машинку, карточку, «ДРУГАЯ» — а не в ряд кнопок внизу.
+   Открытое окно взрослого и замок тачпада касание не пропускают, как и клавиши с кнопками. */
+cv.addEventListener('pointerdown', function (e) {
+  if (e.button > 0 || padLock || topOverlay()) return;
+  if (typeof Admin !== 'undefined' && Admin.open()) return;
+  var z = tapAt(e.clientX, e.clientY);
+  if (!z) return;
+  e.preventDefault();
+  if (navigator.vibrate) try { navigator.vibrate(10); } catch (e2) {}
+  A.init(); A.music();
+  z.fn();
+});
 
 /* Замок экранных кнопок. На ноутбуке ребёнок ведёт ладонью по тачпаду и попадает
    по ◀ ⬆ ▶ и по кнопкам взрослого. Tab выключает их все разом; клавиатура работает,

@@ -1,6 +1,6 @@
 /* ═══════════════ 17d. ЭКРАН «ВО ЧТО ИГРАЕМ» ═══════════════ */
 function drawGameMode(dt) {
-  gmT += dt;
+  gmT += dt; tapReset();
   drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();
 
   var hh = car.h * S * 1.0, bob = Math.sin(gmT * 2) * 6 * S, cwid = vehW(car.id, hh);
@@ -16,6 +16,7 @@ function drawGameMode(dt) {
   GAMEMODES.forEach(function (m, i) {
     var isSel = i === gmSel, k = isSel ? 1 + Math.sin(gmT * 4) * 0.015 : 0.9;
     var x = x0 + i * (cw + gap), cy = H * 0.44;
+    tapZone(x + cw / 2, cy + chh / 2, cw, chh, function () { tapGameMode(i); });
     g.save();
     g.translate(x + cw / 2, cy + chh / 2); g.scale(k, k); g.translate(-cw / 2, -chh / 2);
     g.fillStyle = 'rgba(0,0,0,.22)'; roundRect(6 * S, 10 * S, cw, chh, 28 * S); g.fill();
@@ -43,7 +44,16 @@ function drawGameMode(dt) {
   g.save(); g.globalAlpha = 0.85;
   outText('◀', 46 * S, H * 0.55, 60 * S * pulse, '#fff', '#2b6cb0');
   outText('▶', W - 46 * S, H * 0.55, 60 * S * pulse, '#fff', '#2b6cb0');
+  tapArrows(46 * S, H * 0.55, 72 * S);
   g.restore();
+}
+
+/* Касание карточки: выбрать и сразу поехать. Первые 0,25 с не слушаем — как и пробел,
+   иначе двойное касание машинки в гараже выбрало бы режим за ребёнка. */
+function tapGameMode(i) {
+  if (gmT < 0.25) return;
+  while (gmSel !== i) moveSel(i > gmSel ? 1 : -1);
+  keyDown('space');
 }
 
 function toGameMode(quiet) {                       // quiet — пришли голосом, машинку только что назвали вслух

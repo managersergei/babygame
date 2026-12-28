@@ -11,7 +11,7 @@ function drawKeyCap(x, y, w, h, label, hot) {
 }
 
 function drawMode(dt) {
-  modeT += dt;
+  modeT += dt; tapReset();
   drawSky(); drawClouds(); drawFar(); drawRoad();
 
   // выбранная машинка на облачке
@@ -35,6 +35,11 @@ function drawMode(dt) {
     var isSel = i === modeSel;
     var k = isSel ? 1 + Math.sin(modeT * 4) * 0.015 : 0.9;
     var x = x0 + i * (cw + gap);
+    tapZone(x + cw / 2, cy + chh / 2, cw, chh, function () {
+      if (modeT < 0.25) return;
+      while (modeSel !== i) moveSel(i > modeSel ? 1 : -1);
+      keyDown('space');
+    });
     g.save();
     g.translate(x + cw / 2, cy + chh / 2); g.scale(k, k); g.translate(-cw / 2, -chh / 2);
 
@@ -67,6 +72,7 @@ function drawMode(dt) {
   g.save(); g.globalAlpha = 0.85;
   outText('◀', 46 * S, cy + chh * 0.5, 60 * S * pulse, '#fff', '#2b6cb0');
   outText('▶', W - 46 * S, cy + chh * 0.5, 60 * S * pulse, '#fff', '#2b6cb0');
+  tapArrows(46 * S, cy + chh * 0.5, 72 * S);
   g.restore();
 }
 
