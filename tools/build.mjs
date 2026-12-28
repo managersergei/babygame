@@ -30,6 +30,24 @@ async function strip(code) {
   let out = "", at = 0;
   for (const [a, b] of cuts) { out += code.slice(at, a) + code.slice(a, b).replace(/[^\n]/g, ""); at = b; }
   out = (out + code.slice(at)).replace(/[ \t]+$/gm, "");
+  /* Отступы в начале строк тоже не идут в собранный файл (ещё ~5 КБ сжатого). Строку не трогаем, если её начало
+     попадает внутрь многострочной строки-шаблона: там пробелы — часть текста. Проверка — тот же поток лексем до и после. */
+  const toks = (code) => { const r = []; for (const t of acorn.tokenizer(code, opt)) r.push([t.type.label, t.value === undefined ? "" : String(t.value), t.start, t.end]); return r; };
+  const before = toks(out);
+  const inside = before.filter((t) => t[0] === "template" || t[0] === "string" || t[0] === "regexp").map((t) => [t[2], t[3]]);
+  let res = "", pos = 0, ii = 0;
+  for (const line of out.split("\n")) {
+    while (ii < inside.length && inside[ii][1] <= pos) ii++;
+    const locked = ii < inside.length && inside[ii][0] < pos && pos < inside[ii][1];
+    res += (locked ? line : line.replace(/^[ \t]+/, "")) + "\n";
+    pos += line.length + 1;
+  }
+  res = res.slice(0, -1);
+  const after = toks(res);
+  if (after.length !== before.length || after.some((t, i) => t[0] !== before[i][0] || t[1] !== before[i][1])) {
+    console.error("снятие отступов изменило код — сборка остановлена"); process.exit(1);
+  }
+  out = res;
   acorn.parse(out, opt);                                   // результат обязан разбираться
   if (out.split("\n").length !== code.split("\n").length) { console.error("вырезка комментариев сдвинула строки"); process.exit(1); }
   return out;
