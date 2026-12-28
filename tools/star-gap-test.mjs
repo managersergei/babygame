@@ -37,8 +37,8 @@ async function ride(seed, view) {
         if (s.low && !s.hit && w.o.x - me.x < 135 * me.S) { s.hit = 1; M.passed++; gap = 0; }
       }
       if (gap > M.max) { M.max = gap; M.at = M.t; }
-      if (!M.mon && b.stars >= 80) M.mon = M.t;
-      if (!M.robot && b.stars >= 104) M.robot = M.t;
+      if (!M.mon && b.stars >= 120) M.mon = M.t;
+      if (!M.robot && b.stars >= 160) M.robot = M.t;
       if (M.drive >= DRIVE) M.done = true;
     }
   }, DRIVE);

@@ -100,6 +100,7 @@ function updatePlay(dt) {
   }
   var vg = grounded ? (gh - lastGroundH) / dt : 0;   // как быстро земля под колёсами идёт вверх
   lastGroundH = gh; lastWasRamp = ghWasRamp;
+  if (!story && !outOfFuel) stepPaint(dt, gh);
 
   /* --- анимация --- */
   var rel = clamp(spd / VMAX, 0, 1.3);
@@ -342,10 +343,10 @@ function updatePlay(dt) {
       }
     }
     if (o.t === 'bucket' && bx1 > o.x - 46 * S && bx0 < o.x + 46 * S && by0 < 120 * S) {
-      carPaint = o.col.skin; damage = 0; paintRevT = 0.8;
+      carPaint = o.col.skin; damage = 0; paintRevT = 0.8; paintT = TUNE.paintHold;
       A.fanfare(stars); A.splash(); flash = 0.12;   // мягкий отблеск вместо вспышки на весь экран
       A.say('Ух ты! Какая красивая машинка!');
-      popText(o.col.name + '!', o.x, 150 * S, o.col.c === '#16161d' ? '#fff' : o.col.c);
+      popText(o.col.name + '!', o.x, 150 * S, o.col.c);
       burst(o.x, 90 * S, 30, [o.col.c, '#fff', '#ffd93d'], 320 * S, 'conf');
       objs.splice(q, 1); continue;
     }

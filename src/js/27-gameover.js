@@ -42,7 +42,7 @@ function updateOver(dt) {
 
 function overGo() {                                // выполнить выбранное: ещё раз или другая машинка
   if (over.sel === 1) { toGarage(); return; }
-  resetWorld(); chaseT = 0; robot.on = false; beginStage();
+  resetWorld(); clearPaint(); chaseT = 0; robot.on = false; beginStage();
 }
 /* Палец указал кнопку сам — это выбор, а не случайный пробел: диктора не ждём. Первую секунду
    не слушаем: ребёнок ещё жмёт «ПРЫЖОК», а кнопки появляются почти на том же месте. */

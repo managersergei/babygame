@@ -54,7 +54,7 @@ function setPad() {
 }
 
 function toGarage() {
-  Pult.hideBox();
+  Pult.hideBox(); clearPaint();
   state = 'garage'; A.engine(0, 1, false); Mic.disarm(); story = false; voiceCtl = false;
   parts.length = 0; texts.length = 0;
   gvReset();
@@ -81,7 +81,7 @@ function startGame() {
   tune(); resetWorld();
   learned = {}; metEl = {}; resetRhythm(); if (!story) seedKnown();   // бесконечный: известное — мимо очереди
   stage = 0; night = 0; nightTo = 0; lights = false; stageFired = false; damage = 0;
-  carPaint = null; damage = 0; carDirty = false; robot.on = false; stopHold = 0; finishing = false;
+  clearPaint(); carDirty = false; robot.on = false; stopHold = 0; finishing = false;
   themeIx = 0; themeFrom = 0; themeK = 1;
   if (story || voiceCtl) {
     if (Voice.on) Mic.request(false);

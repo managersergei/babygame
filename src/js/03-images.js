@@ -195,6 +195,7 @@ function ih(im) { return im.naturalHeight || im.height; }
 /* Скины машинки — настоящие картинки: цвет и три степени повреждений. */
 var carPaint = null, damage = 0, noWheels = false, missWheels = 1;
 var dmgT = 0;                                  // сколько ещё показывать вмятины поверх покраски
+var dmgHide = false;                           // краска сошла — старые вмятины ждут следующего удара, а не выскакивают разом
 var paintRevT = 0;                             // сколько ещё заливать новую краску сверху вниз
 
 function lazyImg(name) {                       // варианты подгружаем по требованию
@@ -211,7 +212,7 @@ function carSkin(id) {
   /* Покрашенных повреждённых скинов не бывает, и раньше первый же удар навсегда
      стирал покраску — награда исчезала без объяснения. Теперь вмятины показываются
      полторы секунды после удара, а дальше кузов снова свой, крашеный. */
-  if (damage > 0 && (!carPaint || dmgT > 0)) return id + '_d' + Math.min(3, damage);
+  if (damage > 0 && !dmgHide && (!carPaint || dmgT > 0)) return id + '_d' + Math.min(3, damage);
   if (carPaint) return id + '_' + carPaint;
   return id;
 }

@@ -11,6 +11,8 @@ var LN = {
   gasK: 0.45, wzGain: 0.0016, wzCap: 0.12,   // прибавка от газа и медленный рост базы от пройденного пути
   gapMin: 0.62, gapMax: 1.00,                // зазор между объектами ПО ГЛУБИНЕ, а не по времени
   pStar: 0.55, pFuel: 0.66,                  // доли выпадения: звезда, бензин, дальше препятствие
+  trailT: 4.0, trailGap: 0.45,               // дорожка звёзд: столько секунд без звезды в средней полосе; прибавка к зазору после неё
+  praiseEvery: 20, themeEvery: 50, pairFrom: 80,   // звёзд до фанфары, до нового места, до второго препятствия в ряд
   hitHi: 0.010, hitLo: -0.10,                // окно проверки касания
   forgive: 0.72, greedy: 1.30,               // зона: препятствие строже картинки, бонус щедрее
   jumpV: 1000, grav: 2600, overK: 0.60,      // прыжок и доля высоты объекта, с которой он «перепрыгнут»
@@ -38,6 +40,11 @@ CFG.reg('LN', LN, {
   gapMax:   [ 0.3,      3, 0.01, '…макс'],
   pStar:    [   0,      1, 0.01, 'доля выпадения звезды'],
   pFuel:    [   0,      1, 0.01, 'доля выпадения бензина'],
+  trailT:   [   1,     20, 0.5,  'с без звезды в средней полосе — ставим дорожку'],
+  trailGap: [   0,      2, 0.05, 'прибавка к зазору после дорожки'],
+  praiseEvery: [ 3,   100, 1,    'звёзд до фанфары'],
+  themeEvery:  [ 5,   200, 1,    'звёзд до нового места'],
+  pairFrom:    [ 0,   300, 5,    'звёзд до второго препятствия в ряд'],
   forgive:  [ 0.3,    1.5, 0.01, 'зона препятствия (меньше — легче)'],
   greedy:   [ 0.8,      2, 0.01, 'зона бонуса (больше — щедрее)'],
   jumpV:    [ 400,   2000, 10,   'сила прыжка'],
@@ -69,7 +76,7 @@ CFG.reg('LN', LN, {
    читает 3D-отрисовка — имена и знаки не менять. */
 var ln = { x: 0, vx: 0, roll: 0, rollV: 0, pitch: 0, pitchV: 0, sy: 0, syV: 0, accF: 0, vPrev: 0, dsl: 0,
            y: 0, vy: 0, spd: 0, gas: 0, brake: 0, boost: 0, kick: 0, recShown: 0, dash: 0, run: 0, wz: 0, slope: 0,
-           objs: [], spawnZ: 0, decorZ: 0, skyZ: 0,
+           objs: [], spawnZ: 0, decorZ: 0, skyZ: 0, midT: 0, side: 1,   // midT — секунд езды с последней звезды в средней; side — где была третья звезда дорожки
            t: 0, hitT: 0, jumps: 0, autoT: 0, best: 0 };
 var LANE_KINDS = [
   { t:'star',     h: 70,  good: true },
@@ -214,7 +221,7 @@ function laneFace(o, x) {
 
 var Lane = {
   start: function () {
-    A.init(); car = CARS[sel]; tune();
+    A.init(); car = CARS[sel]; tune(); clearPaint();
     ln.x = 0; ln.y = 0; ln.vy = 0; ln.spd = LN.spd0; ln.gas = 0; ln.brake = 0; ln.boost = 0; ln.kick = 0; ln.recShown = 0; ln.dash = 0; ln.run = 0; ln.wz = 0; ln.slope = 0;
     ln.vx = 0; ln.roll = ln.rollV = ln.pitch = ln.pitchV = ln.sy = ln.syV = ln.accF = ln.dsl = 0; ln.vPrev = ln.spd;
     ln.objs = []; ln.spawnZ = 0.5; ln.decorZ = 0.3; ln.skyZ = 1.5;
@@ -222,6 +229,8 @@ var Lane = {
     parts.length = 0; texts.length = 0; objs.length = 0;
     stars = 0; totSeen = 0; row = 0; celebrate = 0; shake = 0; flash = 0; themeIx = 0; themeFrom = 0; themeK = 1;
     learned = {}; metEl = {}; resetRhythm(); seedKnown();     // уроки слов — общие с бесконечным режимом
+    ln.side = 1;                                              // встреча: три звезды прямо по курсу, первая — на третьей секунде
+    for (var i = 0; i < 3; i++) Lane.push(LANE_KINDS[0], 0, 0.75 + i * 0.15);
     ln.best = 0; try { ln.best = +(localStorage.getItem('babygame.best') || 0) || 0; } catch (e) {}
     state = 'lane'; setPad();
     Lane3D.init();                                           // three.js — лениво и только под флагом L3.on
@@ -373,21 +382,23 @@ var Lane = {
   force: function (k) {                     // заказ завис — ставим предмет сами
     var kind = laneKind(k);
     if (!kind) { wantEl = null; return; }
-    Lane.push(kind, Lane.freeLane(kind), 1);
+    var l = Lane.freeLane(kind);
+    if (l != null) Lane.push(kind, l, 1);                   // занято всё — попробуем в следующем кадре
+  },
+  /* Чем занят ряд у места рождения предметов. Попутная едет, и всё, что родилось за ней, её догоняет —
+     поэтому её ряд занят дольше. good — считать ли звёзды и канистры. */
+  busy: function (l, good) {
+    return ln.objs.some(function (o) {
+      return o.lane === l && !o.decor && !o.sky && (good || !o.good) && o.z > (o.slow ? 0.4 : 0.55);
+    });
   },
   freeLane: function (kind) {
     if (LANE_DECOR.indexOf(kind) >= 0 || (kind && PROP_H[kind.t] && !kind.good && !kind.jump))
       return (RNG() < 0.5 ? -1 : 1) * rnd(1.55, 3.1);   // обочина уходит вглубь, а не стоит в одну линию
     if (LANE_SKY.indexOf(kind) >= 0)   return rnd(-1.2, 1.2);
-    var busy = {}, i;
-    for (i = 0; i < ln.objs.length; i++) {
-      var o = ln.objs[i];
-      if (!o.decor && !o.sky && o.z > 0.55) busy[o.lane] = 1;
-    }
-    var free = [];
-    for (i = -1; i <= 1; i++) if (!busy[i]) free.push(i);
-    if (!free.length) free = [-1, 0, 1];
-    return free[Math.floor(RNG() * free.length)];
+    var free = [];                                          // попутная — только в боковых: средняя полоса для дорожки
+    for (var i = -1; i <= 1; i++) if (!(kind.slow && !i) && !Lane.busy(i, 1)) free.push(i);
+    return free[Math.floor(RNG() * free.length)];           // всё занято — undefined
   },
   push: function (kind, lane, z) {
     var o = { t: kind.t, lane: lane, z: z, good: !!kind.good, jump: !!kind.jump, h: kind.h,
@@ -396,10 +407,20 @@ var Lane = {
               decor: LANE_DECOR.indexOf(kind) >= 0 || !!kind.decor, sky: LANE_SKY.indexOf(kind) >= 0,
               ph: rnd(0, TAU), done: false };
     ln.objs.push(o);
+    if (o.t === 'star' && !lane) ln.midT = 0;
     markFirst(o, o.t);
     return o;
   },
+  /* Дорожка: две звезды прямо, третья зовёт в боковую полосу. Кто не рулит — собирает две, кто рулит — три.
+     Стороны чередуются; нужная занята — другая, заняты обе — третья тоже прямо. */
+  trail: function () {
+    var s = !Lane.busy(-ln.side) ? -ln.side : !Lane.busy(ln.side) ? ln.side : 0;
+    Lane.push(LANE_KINDS[0], 0, 1); Lane.push(LANE_KINDS[0], 0, 1.15); Lane.push(LANE_KINDS[0], s, 1.45);
+    if (s) ln.side = s;
+    ln.spawnZ += LN.trailGap;
+  },
   spawn: function (dt, v) {
+    ln.midT += dt;
     ln.spawnZ -= dt * v; ln.decorZ -= dt * v; ln.skyZ -= dt * v;
     if (ln.spawnZ <= 0) {
       ln.spawnZ = rnd(LN.gapMin, LN.gapMax);
@@ -408,14 +429,18 @@ var Lane = {
       if (!kind || kind.decor || LANE_DECOR.indexOf(kind) >= 0 || LANE_SKY.indexOf(kind) >= 0) {
         var w = RNG();
         kind = w < LN.pStar ? LANE_KINDS[0] : w < LN.pFuel ? LANE_KINDS[1] : pick(LANE_KINDS.slice(2));
+        if (ln.midT >= LN.trailT) kind = null;              // дорожка; предмет заказанного слова важнее неё
       }
-      Lane.push(kind, Lane.freeLane(kind), 1);
+      var l1 = kind ? Lane.freeLane(kind) : Lane.busy(0, 1) ? null : 0;
+      if (l1 == null) ln.spawnZ = 0.1;                      // негде поставить — чуть позже
+      else if (!kind) Lane.trail();
+      else Lane.push(kind, l1, 1);
       /* Когда ребёнок освоился, изредка ставим второе препятствие в другой ряд:
          иначе полосу выбирать не приходится — препятствие всегда одно на всю ширину.
          freeLane отдаёт незанятый ряд, так что проезд остаётся всегда. */
-      if (stars > 40 && !kind.good && RNG() < 0.35) {
+      if (stars > LN.pairFrom && l1 != null && kind && !kind.good && RNG() < 0.35) {
         var k2 = pick(LANE_KINDS.slice(2)), free2 = Lane.freeLane(k2);
-        if (free2 !== undefined) Lane.push(k2, free2, 1.02);
+        if (free2 != null) Lane.push(k2, free2, 1.02);
       }
     }
     if (ln.decorZ <= 0) {
@@ -454,10 +479,10 @@ var Lane = {
         stars++; row++; Lane.note(); A.coin(row);
         popText('+1', px, py - 60 * S, '#ffd93d');
         burst(px, GY - (py - 30 * S), 7, ['#ffd93d', '#fff'], 260 * S, 'spark', [0.3, 0.6]); EV('lane', 'star'); ln.takes++;
-        if (stars % TUNE.praiseEvery === 0) { celebrate = 2; A.fanfare(stars); praiseSay(); track('lane_praise', { stars: stars }); }
+        if (stars % LN.praiseEvery === 0) { celebrate = 2; A.fanfare(stars); praiseSay(); track('lane_praise', { stars: stars }); }
         /* Раньше «руль» был заперт в одной деревне на всю сессию. Без вспышки:
            смена места — конфетти и реплика, полноэкранный белый для 2–4 лет запрещён. */
-        if (stars % TUNE.themeEvery === 0) {
+        if (stars % LN.themeEvery === 0) {
           setTheme(themeIx + 1); A.cheer(); A.say('Молодец! Поехали!');
           popText('НОВОЕ МЕСТО!', W / 2, H * 0.28, '#ffd93d');
           burst(W / 2, GY - H * 0.5, 26, ['#ff4d6d', '#ffd93d', '#4fc3f7', '#7bd66b'], 320 * S, 'conf');

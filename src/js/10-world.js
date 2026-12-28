@@ -211,7 +211,7 @@ function forceSpawn(k) {
   else if (k === 'hedgehog') o = { t:'hedgehog', x:x, ph: rnd(0, TAU) };
   else if (PROP_KIND[k])     o = { t:'prop', x:x, kind: k, ph: rnd(0, TAU) };
   else if (k === 'fuel')     o = { t:'fuel', x:x, y: 58 * S, ph: rnd(0, TAU) };   // без y канистра ложилась на асфальт
-  else if (k === 'bucket')   o = { t:'bucket', x:x, ph: rnd(0, TAU), col: pick(BUCKETS) };   // без col падала и отрисовка, и сбор
+  else if (k === 'bucket')   o = newBucket(x);   // без col падала и отрисовка, и сбор
   if (!o) { wantEl = null; return; }
   if (o.t === 'star') lowX = Math.max(lowX, x);
   if (/^(cone|puddle|ball|pit|mon)$/.test(o.t)) obsMark(x);
@@ -306,11 +306,35 @@ var MONSTER_LINES = ['Бу-у-у!', 'Хи-хи-хи!', 'Ага, попался!'
                      'Ням-ням-ням!', 'Гр-р-р!', 'Хо-хо-хо!', 'Я тебя вижу!'];
 var monTalk = 0;
 
-var BUCKETS = [
-  { skin:'black',  c:'#16161d', name:'ЧЁРНЫЙ'  },
-  { skin:'red',    c:'#d62828', name:'КРАСНЫЙ' },
-  { skin:'yellow', c:'#f2c200', name:'ЖЁЛТЫЙ'  }
-];
+/* ═════ ВЕДРО КРАСКИ ═════
+   Короткое превращение: TUNE.paintHold секунд езды — и родной цвет возвращается (решение 28.12.2026).
+   Цвет — по герою: заметно другой, чем свой; чёрного нет. bucketT — сколько секунд ЕЗДЫ ещё нельзя ставить
+   случайное ведро, paintT — сколько держится краска (после нуля ждём землю; 0 — таймера нет).
+   Оба идут только в stepPaint(): уроки, заправка и мастерская не считаются. */
+var BUCKETS = {
+  red:    { skin:'red',    c:'#d62828', name:'КРАСНЫЙ' },
+  yellow: { skin:'yellow', c:'#f2c200', name:'ЖЁЛТЫЙ'  }
+};
+var BUCKET_FOR = { monster: ['red'], police: ['red', 'yellow'] };      // остальным — жёлтый
+var bucketT = TUNE.bucketFirst, paintT = 0;
+function newBucket(x) {                            // единственное место, где рождается ведро
+  bucketT = TUNE.bucketRest;
+  return { t:'bucket', x:x, ph: rnd(0, TAU), col: BUCKETS[pick(BUCKET_FOR[car.id] || ['yellow'])] };
+}
+function clearPaint() { carPaint = null; paintT = paintRevT = dmgT = 0; dmgHide = false; bucketT = TUNE.bucketFirst; }
+function stepPaint(dt, gh) {
+  if (bucketT > 0) bucketT -= dt;
+  if (!paintT) return;
+  paintT = paintT - dt || -dt;
+  if (paintT > 0 || !grounded || gh > 0.01) return;             // в воздухе, на трамплине и на платформе — ждём дорогу
+  /* Цвет меняется под клубами, в этом же кадре: они накрывают кузов целиком и едут вместе с ним. */
+  carPaint = null; paintT = paintRevT = dmgT = 0; dmgHide = damage > 0;
+  var h = car.h * S, w = vehW(car.id, h);
+  for (var i = 0; i < 8; i++)                       // пять снизу, три сверху между ними — облако, а не решётка
+    P({ x: carX + (i < 5 ? i - 2 : (i - 6) * 1.35) * w * 0.25 - w * 0.04 + rnd(-6, 6) * S, y: h * (i < 5 ? 0.32 : 0.82) + rnd(-8, 8) * S,
+        vx: spd + rnd(-70, 40) * S, vy: rnd(10, 60) * S, r: h * rnd(0.36, 0.46), c: i % 2 ? '#fff' : '#f1f5fb',
+        kind: 'puff', life: rnd(0.5, 0.8), ay: -60 * S });
+}
 
 /* ═════ РИТМ ДОРОГИ ═════
    Связка препятствий → пустой участок на отдых. Правь таблицу смело:
@@ -417,9 +441,9 @@ function spawnEndless(x) {
   if (!metEl.jump0) { welcomeStars(x); return x + 520 * S; }   // до урока прыжка — только звёзды, которые берутся сами
   x = obsFrom(x);                                  // правило дистанции (после переезда и прошлой связки)
   if (x - lowX > LOW.due * S || obsRun >= 2) return lowTrail(x, ri(3, 5));   // давно без звёзд или два препятствия подряд
-  if (wantEl === 'bucket' || RNG() < 0.06) {   // ведро с краской: по заказу слова или изредка
+  if (wantEl === 'bucket' || (bucketT <= 0 && !carPaint && RNG() < 0.06)) {   // ведро с краской: по заказу слова или изредка
     if (lowLate(x + 700 * S)) return lowTrail(x, 3);
-    var ob = { t:'bucket', x:x, ph:0, col: pick(BUCKETS) };
+    var ob = newBucket(x);
     objs.push(ob); markFirst(ob, 'bucket');
     return gap(x, x + rnd(520, 700) * S);
   }

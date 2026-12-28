@@ -321,6 +321,9 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
       if (k === 'clear') { objs.length = 0; damage = 0; fuel = 1; lastFuelX = carX; }
       else if (k === 'flee') { robot.on = true; robot.flee = true; robot.x = carX - 60 * S; }
       else if (k === 'chase') { robot.on = true; robot.flee = false; robot.life = 0; robot.told = 1; robot.x = carX - 500 * S; }
+      else if (k === 'bucket') { wantEl = 'bucket'; wantT = 0; }
+      else if (k === 'home') toGarage();
+      else if (k === 'again') { over.sel = 0; overGo(); }
       else if (k === 'dry') fuel = 1e-6;
       else if (k === 'crash') toBreakdown('test');
       else if (k === 'fly') { rep.phase = 'fix'; rep.wheels.forEach(function (w) { w.y = 0; w.vy = 0; w.fly = 0.01; }); }
@@ -361,6 +364,7 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
                tg: TG.dbg(), T: +T.toFixed(1), known: Stats.list().filter(function (r) { return r.n >= Stats.need; }).length,
                ride: { t: +rideT.toFixed(2), les: rideLes, ground: +groundT.toFixed(2), ramp: ghRamp,   // тест: первая минута
                        cone: schoolCone ? { dx: Math.round((schoolCone.x - carX) / S), hit: !!schoolCone.hit } : null },
+               paint: { skin: carPaint, t: paintT, wait: bucketT, dmg: damage, look: car && carSkin(car.id) },   // тест: ведро краски
                les: { key: les.key, got: les.got, need: les.key ? repsFor(les.key) : 0 },
                said: les.said, recs: Rec.count(), rec: Mic.recording(),
                word: { t: +wordT.toFixed(1), due: +wordDue.toFixed(1), want: wantEl, armed: wordArmed, next: nextLessonKey(), met: Object.keys(metEl).length },

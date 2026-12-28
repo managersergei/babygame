@@ -1575,9 +1575,13 @@ var Plat3D = (function () {
        Раньше опоздавшая модель ждала конца заезда, и весь заезд ехала старая картинка (вето арт-директора 28.12). */
     var hkey = Hero3D.has(car.id) ? car.id + '/' + (carPaint || '') + '/' + Math.round(h) + '/' + P3.heroK + '/' + P3.heroYaw : '';
     if (hkey !== (car3.hkey || '')) {
-      if (car3.hero) { g0.remove(car3.hero.holder); car3.hero.dispose(); car3.hero = null; }
+      /* Непокрашенную модель не выбрасываем: краска из ведра держится 15 с, и вернуть готовую — мгновенно. Заодно живы
+         её шейдеры: раньше каждая смена цвета собирала их заново прямо в кадре (JS 70–116 мс вместо 3). */
+      if (car3.hero) { g0.remove(car3.hero.holder); if (car3.hero !== car3.own) car3.hero.dispose(); car3.hero = null; }
       if (hkey) {
-        car3.hero = Hero3D.make(car.id, h * u * P3.heroK, carPaint);
+        var back = !carPaint && car3.ownKey === hkey;
+        car3.hero = back ? car3.own : Hero3D.make(car.id, h * u * P3.heroK, carPaint);
+        if (!carPaint && !back) { if (car3.own) car3.own.dispose(); car3.own = car3.hero; car3.ownKey = hkey; }
         car3.hero.g.rotation.y = Math.PI / 2 - P3.heroYaw;      // нос вправо, лицо чуть к зрителю
         g0.add(car3.hero.holder);
       }
