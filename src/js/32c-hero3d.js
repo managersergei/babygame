@@ -148,9 +148,10 @@ var Hero3D = (function () {
       return geo(new T3.ShapeGeometry(sh));
     }
     var mz = Mo.z + 0.02;
-    add(f, band(top, bot, w), basic('#6b1626'), 0, Mo.y, mz, false);
-    add(f, band(top, function (x) { return Math.max(bot(x), top(x) - h * 0.3); }, w * 0.86), basic('#ffffff'), 0, Mo.y, mz + 0.008, false);
-    add(f, band(function (x) { return Math.max(bot(x), h * (-0.3 - 0.9 * (x / w) * (x / w))); }, bot, w * 0.5), basic('#ff7f8e'), 0, Mo.y, mz + 0.008, false);
+    var mg = new T3.Group(); mg.position.set(0, Mo.y, mz); f.add(mg);
+    add(mg, band(top, bot, w), basic('#6b1626'), 0, 0, 0, false);
+    add(mg, band(top, function (x) { return Math.max(bot(x), top(x) - h * 0.3); }, w * 0.86), basic('#ffffff'), 0, 0, 0.008, false);
+    add(mg, band(function (x) { return Math.max(bot(x), h * (-0.3 - 0.9 * (x / w) * (x / w))); }, bot, w * 0.5), basic('#ff7f8e'), 0, 0, 0.008, false);
 
     /* колёса: у трака — большие тракторные с протектором, у остальных — родные */
     var W0 = S0.wheel, wsrc = name === 'truck' ? M.bigwheel : src.getObjectByName('wheel-front-left'), wm = null;
@@ -216,8 +217,17 @@ var Hero3D = (function () {
     var box = new T3.Box3().setFromObject(g), k = height / (box.max.y - box.min.y);
     g.scale.setScalar(k);
     var holder = new T3.Group(); holder.add(g);
-    return { holder: holder, g: g, body: body, wheels: wheels, lids: lids, looks: looks, r: W0.r * k, k: k, y0: S0.lift,
+    return { holder: holder, g: g, body: body, wheels: wheels, lids: lids, looks: looks, mouth: mg, r: W0.r * k, k: k, y0: S0.lift,
              dispose: function () { own.forEach(function (x) { x.dispose(); }); mats.forEach(function (x) { x.dispose(); }); } };
+  }
+
+  /* Огорчение (пустой бак, отлетело колесо): веки прикрыты и опущены наружу, рот — дужкой вниз, без зубов. md: 0 — улыбка, 1 — огорчён. */
+  function mood(h, md, c) {
+    var a = -0.72 + 0.5 * md, i;
+    for (i = 0; i < 2; i++) { h.lids[i].rotation.x = a + c * (1.45 - a); h.lids[i].rotation.z = (i ? -0.32 : 0.32) * md; }
+    var k = 1 - 1.75 * md; if (Math.abs(k) < 0.12) k = 0.12;                    // улыбка сжимается и выгибается в другую сторону
+    h.mouth.scale.set(1 - 0.25 * md, k, 1);
+    h.mouth.children[1].visible = h.mouth.children[2].visible = md < 0.3;
   }
 
   /* Моргание: пауза случайная 2–6 с, закрытие 0,25 с, в 15 % случаев двойное (урок П-07 базы практик).
@@ -230,7 +240,7 @@ var Hero3D = (function () {
       if (ph >= 1) { h.bn--; h.bt = h.bn > 0 ? t + 0.12 : t + 2 + Math.random() * 4; if (h.bn <= 0) h.bn = Math.random() < 0.15 ? 2 : 1; }
       else c = Math.sin(ph * Math.PI);
     }
-    for (var i = 0; i < h.lids.length; i++) h.lids[i].rotation.x = -0.72 + c * 2.17;
+    h.md = clamp((h.md || 0) + (h.sad ? 0.06 : -0.06), 0, 1); mood(h, h.md, c); var i;
     /* Взгляд: раз в 2–5 с глаза переводятся за 0,2 с — вперёд, на зрителя или вверх (урок П-08). Неподвижные глаза — кукла. */
     if (!h.gt || t < h.gt - 8) { h.gt = t + 1.5; h.gy = h.gp = h.gy1 = h.gp1 = 0; }
     if (t >= h.gt) {
@@ -301,7 +311,7 @@ var Hero3D = (function () {
     try {
       var h = make(id, 1, paint), i;
       for (i = 0; i < (miss || 0) && i < 4; i++) h.wheels[i].visible = false;
-      for (i = 0; i < h.lids.length; i++) h.lids[i].rotation.x = -0.72;
+      mood(h, miss ? 1 : 0, 0);
       h.g.rotation.y = YAW[view || 'side'];
       SHOT[key] = pose(h.holder, 640, 480);
       h.dispose();

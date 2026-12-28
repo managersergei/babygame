@@ -125,6 +125,33 @@ for (const [t, lane, dir] of [["bird", 1, 1], ["bird", -1, -1], ["hedgehog", 1, 
 }
 await p.close();
 
+console.log("4б) 3D-поездка: робот и монстрик — лицом по ходу");
+{
+  let b3; const args = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+  try { b3 = await chromium.launch({ args }); } catch { b3 = await chromium.launch({ args, executablePath: cachedChrome() }); }
+  p = await b3.newPage({ viewport: { width: 844, height: 390 } });
+  await p.addInitScript(() => { localStorage.setItem("babygame.parent", "1"); localStorage.setItem("babygame.mic", "0"); });
+  await p.goto(B + "?s=endless&test=1&st=0&3d=1");
+  const on = await p.waitForFunction(() => window.__bg && window.__bg().p3d.st === 2, null, { timeout: 40000 }).then(() => true, () => false);
+  ck("3D-сцена включилась", on);
+  /* v — ход по земле между кадрами, look — куда повёрнуто лицо модели (косинус разворота). Первые кадры после смены хода — сам разворот. */
+  const go = (act, key) => p.evaluate(([act, key]) => new Promise(done => {
+    const c = window.__car(); window.__phys().quiet(); window.__act("clear");
+    if (act === "mon") window.__put({ t: "mon", skin: "monster_a", said: 1, ph: 0, hit: true, x: c.x + 700 * c.S }); else window.__act(act);
+    let n = 0, last = null, good = 0, bad = 0; const t0 = performance.now();
+    const f = () => {
+      window.__phys().quiet();
+      const b = window.__bg(), car = window.__car(), o = act === "mon" ? window.__rows().objs.find(q => q.t === "mon") : null;
+      const x = act === "mon" ? (o ? o.o.x : null) : car.x - b.robotDx * car.S, look = b.p3d.faces[key], t = performance.now() - t0;
+      if (last !== null && x !== null && t > 900 && Math.abs(x - last) > 1) { if (Math.sign(x - last) === Math.sign(look)) good++; else bad++; }
+      last = x; if (++n < 400 && t < 2600 && (act === "mon" ? o : b.chase.on)) requestAnimationFrame(f); else done({ good, bad });
+    };
+    requestAnimationFrame(f);
+  }), [act, key]);
+  for (const [nm, act, key] of [["робот догоняет", "chase", "robot"], ["робот отстаёт", "flee", "robot"], ["монстрик бежит", "mon", "mon"]]) { const r = await go(act, key); ck("3D: " + nm, r.good >= 3 && !r.bad, JSON.stringify(r)); }
+  await b3.close();
+}
+
 console.log("5) у обочины ничего не возникает и не пропадает посреди кадра");
 for (const vp of [{ width: 1280, height: 800 }, { width: 1211, height: 908 }, { width: 844, height: 390 }, { width: 700, height: 900 }]) {
   p = await open("?s=endless&test=1&st=0&fast=3", vp);

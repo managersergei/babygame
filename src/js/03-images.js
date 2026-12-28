@@ -173,7 +173,7 @@ function imgLate(name) {
 }
 /* Тихая докачка по одной: сперва то, что 3D-игра рисует картинкой в поездке и на итогах, потом запас для 2D (откат и игра
    без сети: service worker кладёт в кеш всё, что прошло через него). При «экономии трафика» запас не качаем. */
-var LEAN_FIRST = ['cloud', 'monster_a', 'monster_a_run', 'monster_b', 'monster_b_run', 'monster_c', 'monster_c_run', 'monster_d', 'monster_d_run', 'robot', 'arch'];
+var LEAN_FIRST = ['cloud'];
 function imgIdle(sw0) {
   var t0 = performance.now(), nc = navigator.connection, i = 0, sw = 'serviceWorker' in navigator && location.protocol === 'https:';
   var q = nc && nc.saveData ? LEAN_FIRST.concat(ASSETS.slice(0, 4)) : LEAN_FIRST.concat(ASSETS);
@@ -248,7 +248,7 @@ var PROBE = null;                 // журнал отрисовки для tool
 
 /* В 3D-игре картинка, у которой есть модель, рисуется снимком этой модели: пожарная на мойке, звезда и канистра
    в шкалах, колесо в ремонте. Одна точка на все экраны — глянцевая картинка рядом с гранёной больше не встаёт. */
-var PROP3 = { star: 'star', fuel: 'can', fuel_empty: 'canSad', chest: 'chest', house: 'house', bush: 'bush', master: 'master', bird: 'bird', bird_b: 'bird_b', bird_c: 'bird_b' };
+var PROP3 = { star: 'star', sun: 'sun', fuel: 'can', fuel_empty: 'canSad', chest: 'chest', house: 'house', bush: 'bush', master: 'master', bird: 'bird', bird_b: 'bird_b', bird_c: 'bird_b', robot: 'robot', monster_a: 'mon_a', monster_b: 'mon_b', monster_c: 'mon_c', monster_d: 'mon_d' };
 function shot3(name) {
   if (typeof Hero3D === 'undefined' || !R3D.want(P3.on)) return null;
   if (name === 'wheel') return car ? Hero3D.wheelShot(car.id) : null;

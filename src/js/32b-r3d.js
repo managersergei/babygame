@@ -21,7 +21,7 @@ var R3D = (function () {
   var st = 0;                     // 0 — не грузили, 1 — грузим, 2 — three.js в памяти, −1 — отказ (навсегда 2D)
   var T3 = null, R = null, glc = null, users = [], drew = false, shown = false;
   var vw = 0, vh = 0, vdpr = 0, dprNow = 1.5, slowN = 0, lastT = 0;
-  var KEEP = { lane: 1, lesson: 1, play: 1, result: 1, over: 1, ask: 1 };   // здесь 3D может понадобиться в следующем кадре
+  var KEEP = { lane: 1, lesson: 1, play: 1, result: 1, over: 1, ask: 1, crash: 1 };   // здесь 3D может понадобиться в следующем кадре
 
   /* ── Авто: можно ли на этом устройстве 3D ── */
   var KEY = 'babygame.r3d', RETRY = 14 * 864e5, WARM = 2000, PAUSE = 1000;

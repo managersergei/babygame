@@ -545,7 +545,7 @@ var Lane3D = (function () {
        низ = цвет тумана, так дорога уходит в дымку без шва; солнце не отдельный меш, а пятно в шейдере. */
     mats.sky = new T.ShaderMaterial({
       uniforms: { uTop: { value: new T.Color() }, uMid: { value: new T.Color() }, uLow: { value: new T.Color() },
-                  uSunDir: { value: new T.Vector3(-185, 120, -640).normalize() }, uSunCol: { value: new T.Color(0xfff3b8) },
+                  uSunDir: { value: new T.Vector3(-128, 122, -640).normalize() }, uSunCol: { value: new T.Color(0xfff3b8) },
                   uSunK: { value: 1 }, uHalo: { value: L3.sunHalo } },
       vertexShader: 'varying vec3 vDir;\nvoid main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uLow; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uSunK; uniform float uHalo;\n' +
@@ -1091,13 +1091,17 @@ var Lane3D = (function () {
     if (rr) cam.rotateZ(rr);
     var cb = dist / D;
     road.sky.position.copy(cam.position);
-    var sunIm = imgOf('sun');
+    /* Солнце на небе стоит, но за край кадра не уходит: на крутом повороте камера ведёт его за собой, иначе край резал лицо. */
+    var fw = cam.getWorldDirection(new T3.Vector3()), yaw = Math.atan2(fw.x, -fw.z), lim = Math.max(0, Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect) - 0.15);
+    yaw += clamp(-0.2 - yaw, -lim, lim);
+    road.sun.position.copy(mats.sky.uniforms.uSunDir.value.set(Math.sin(yaw), 0.185, -Math.cos(yaw)).normalize()).multiplyScalar(640);
+    var sunIm = Plat3D.prop('sun') || imgOf('sun');
     road.sun.visible = sunOn && ok(sunIm);
-    if (road.sun.visible && !mats.sun.map) {
+    if (road.sun.visible && (!mats.sun.map || mats.sun.map.image !== sunIm)) {
+      if (mats.sun.map) mats.sun.map.dispose();
       var stx = new T3.Texture(sunIm); stx.colorSpace = T3.SRGBColorSpace; stx.needsUpdate = true;
       mats.sun.map = stx; mats.sun.needsUpdate = true;
-      road.sun.position.copy(mats.sky.uniforms.uSunDir.value).multiplyScalar(640);
-      road.sun.scale.set(118 * iw(sunIm) / ih(sunIm), 118, 1);
+      road.sun.scale.set(108 * iw(sunIm) / ih(sunIm), 108, 1);
     }
     road.hills.position.set(cam.position.x, rY(0.6) * 0.3, cam.position.z);
     road.clouds.position.set(cam.position.x, 0, cam.position.z);

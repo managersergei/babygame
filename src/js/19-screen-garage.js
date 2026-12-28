@@ -48,13 +48,12 @@ function drawGarage(dt) {
   for (var d = -span; d <= span; d++) {
     var idx = ((sel + d) % CARS.length + CARS.length) % CARS.length;
     var c = CARS[idx], pos = d + slide;
-    var k = clamp(1 - Math.abs(pos) * 0.42, 0.3, 1);
-    var alpha = clamp(1 - Math.abs(pos) * 0.42, 0, 1);
-    if (alpha <= 0.02) continue;
-    var hh = c.h * S * (1.32 * k), bob = Math.sin(garageT * 2 + idx) * 8 * S * k;
-    g.save(); g.globalAlpha = alpha;
+    var k = clamp(1 - Math.abs(pos) * 0.46, 0.3, 1), side = Math.min(1, Math.abs(pos));   // соседи меньше, но не прозрачные: сквозь них просвечивали бордюр и трава
+    if (Math.abs(pos) > 1.9) continue;                                                       // это уже за краем кадра
+    var hh = c.h * S * (1.32 * k), bob = Math.sin(garageT * 2 + idx) * 8 * S * (1 - side);      // соседи стоят на дороге
+    g.save();
     g.fillStyle = 'rgba(20,30,20,.28)';
-    g.beginPath(); g.ellipse(W / 2 + pos * step, GY + 12 * S, vehW(c.id, hh) * 0.4, 15 * S * k, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(W / 2 + pos * step, GY + lerp(12, -5, side) * S, vehW(c.id, hh) * 0.46, 15 * S * k, 0, 0, TAU); g.fill();
     drawVehicle(c.id, W / 2 + pos * step, GY + bob, hh, {});          // база кузова — GY, как в самой игре
     g.restore();
     (function (dd) {                                 // соседняя машинка листает, центральная — выбирается
@@ -119,10 +118,12 @@ function drawGarage(dt) {
       gv.phase === 'listen' || gv.phase === 'go');
 
   var pulse = 1 + Math.sin(garageT * 5) * 0.08;
-  g.save(); g.globalAlpha = 0.9;
-  outText('◀', 60 * S, H * 0.5, 76 * S * pulse, '#fff', '#2b6cb0');
-  outText('▶', W - 60 * S, H * 0.5, 76 * S * pulse, '#fff', '#2b6cb0');
-  tapArrows(60 * S, H * 0.5, 84 * S);
+  /* Стрелка — над крышей боковой машинки, а не на ней. */
+  var ax = Math.max(60 * S, W / 2 - step), ay = GY - 146 * 1.32 * 0.54 * S - 58 * S;
+  g.save(); g.globalAlpha = 0.95;
+  outText('◀', ax, ay, 76 * S * pulse, '#fff', '#2b6cb0');
+  outText('▶', W - ax, ay, 76 * S * pulse, '#fff', '#2b6cb0');
+  tapArrows(ax, ay, 84 * S);
   g.restore();
 }
 

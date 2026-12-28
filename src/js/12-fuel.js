@@ -5,6 +5,7 @@ var EMPTY = {
   coast: 1.2,    // c накатом до остановки
   tap:   0.6,    // c после остановки, когда нажатие уже заправляет
   auto:  6,      // c после остановки — заправляемся сами
+  pour:  0.75,   // c заливка: канистра поднимается к машинке и наклоняется
   can:   1.6,    // c канистра въезжает из-за края кадра
   look:  3       // c ищем свободное место; яму, трамплин, платформу и переезд проезжаем всегда
 };
@@ -52,21 +53,24 @@ function stepEmpty(dt) {
 function stepPour(dt) {
   if (!helpCan || !helpCan.pour) return;
   helpCan.pour -= dt;
-  var k = clamp(1 - helpCan.pour / 0.35, 0, 1);
-  helpCan.x = lerp(helpCan.x, carX, k); helpCan.y = lerp(helpCan.y, carY + car.h * S * 0.9, k);
+  /* Треть времени — к борту (место считаем от машинки: она уже едет), дальше льёт. Наклон рисует сцена — по pour. */
+  var k = clamp(1 - helpCan.pour / EMPTY.pour, 0, 1), e = clamp(k * 2.6, 0, 1); e = e * e * (3 - 2 * e);
+  helpCan.x = carX + lerp(helpCan.dx0, vehW(car.id, car.h * S) * 0.4, e); helpCan.y = lerp(helpCan.y0, carY + car.h * S * 1.42 + 46 * S, e);
+  if (k > 0.45 && k < 0.9 && RNG() < dt * 40)
+    P({ x: helpCan.x - 60 * S, y: helpCan.y - 78 * S, vx: rnd(-50, 10) * S, vy: 0, r: rnd(4, 7) * S, c: '#ffc21a', kind: 'drop', life: 0.35 });
   if (helpCan.pour > 0) return;
   var i = objs.indexOf(helpCan); if (i >= 0) objs.splice(i, 1);
   helpCan = null;
 }
 
 function refuel() {
-  emptyT = 0; if (helpCan) helpCan.pour = 0.35;
+  emptyT = 0; if (helpCan) { helpCan.pour = EMPTY.pour; helpCan.dx0 = helpCan.x - carX; helpCan.y0 = helpCan.y; }
   fuel = 1; outOfFuel = false; emptyShown = false; lowT = 0; refuels++;
   spd = (easy ? EASYSPD : CRUISE) * 0.7;
   flash = 0.3;
   A.fuelUp(); A.say('Поехали!');
   burst(carX, carY + car.h * S * 0.5, 26, ['#ff4d4d','#ffd93d','#fff'], 320 * S, 'spark');
-  popText('ПОЛНЫЙ БАК!', carX, carY + car.h * S, '#ffd93d');
+  popText('ПОЛНЫЙ БАК!', carX, carY + car.h * S * 2.1, '#ffd93d');
   /* Следующая канистра — за краем кадра, и только если впереди ещё нет другой. */
   if (!objs.some(function (o) { return o.t === 'fuel' && !o.help && o.x > carX && o.x < carX + 1600 * S; })) {
     var was = lastFuelX;

@@ -9,6 +9,7 @@ function numWord(n) { return ['', 'один', 'два', 'три', 'четыре'
 function wheelsWord(n) { return n === 1 ? 'одно колесо' : numWord(n) + ' колеса'; }
 
 function toRepair() {
+  if (typeof Plat3D !== 'undefined') Plat3D.keep();   // мастерская встаёт там же, где сломались
   state = 'repair';
   var st = story ? curStage() : null;
   rep.lesson = st && st.lesson ? st.lesson : null;
@@ -21,7 +22,8 @@ function toRepair() {
   rep.fixed = 0; rep.echoPhase = ''; rep.echoT = 0; rep.phase = 'intro'; rep.t = 0; rep.listening = false; rep.numT = 0;
   rep.wheels = [];
   for (var i = 0; i < rep.n; i++)
-    rep.wheels.push({ dx: (i - (rep.n - 1) / 2) * 175 * S, y: rnd(380, 520) * S, vy: 0,
+    rep.wheels.push({ dx: (i - (rep.n - 1) / 2) * 175 * S, y: Math.min(rnd(380, 520) * S, (GY - 290 * S) * rnd(0.82, 1)), vy: 0,   // падают из-под строк заголовка, а не поверх них
+                     
                       rot: rnd(-1, 1), fly: 0, gone: false });
   parts.length = 0; texts.length = 0;
   A.engine(0, 1, false); A.clunk(); Mic.disarm();
@@ -200,16 +202,26 @@ function updateRepair(dt) {
 
 /* Мастерская — это готовый дом из игры плюс табличка с ключом. Рисовать её коробкой
    в коде было ошибкой: рядом с настоящими спрайтами самоделка сразу видна. */
+/* Гаечный ключ на вывеске — рисунком: значок шрифта был мелким и на разных устройствах разным. */
+function drawWrench(x, y, z) {
+  g.save(); g.translate(x, y); g.rotate(-0.6);
+  g.lineCap = 'butt'; g.strokeStyle = '#2f7fd6'; g.fillStyle = '#2f7fd6';
+  g.fillRect(-z * 0.5, -z * 0.12, z, z * 0.24);
+  g.lineWidth = z * 0.2;
+  g.beginPath(); g.arc(z * 0.62, 0, z * 0.22, 0.75, TAU - 0.75); g.stroke();
+  g.beginPath(); g.arc(-z * 0.6, 0, z * 0.18, 0, TAU); g.stroke();
+  g.restore();
+}
 function repairShed(x, base, h) {
   ground(x, base + 2 * S, sprW('house', h) * 0.40);
   spr('house', x, base, h);
-  var sw = 76 * S, sh = 34 * S, sy = base - h * 0.86;
+  var sw = h * 0.42, sh = h * 0.24, sy = base - h * 0.8;
   g.save();
   g.fillStyle = 'rgba(0,0,0,.18)'; roundRect(x - sw / 2 + 3 * S, sy - sh / 2 + 4 * S, sw, sh, 10 * S); g.fill();
   g.fillStyle = '#f7f2ea';         roundRect(x - sw / 2, sy - sh / 2, sw, sh, 10 * S); g.fill();
   g.lineWidth = 3 * S; g.strokeStyle = '#2b2140'; roundRect(x - sw / 2, sy - sh / 2, sw, sh, 10 * S); g.stroke();
   g.restore();
-  outText('🔧', x, sy + 11 * S, 24 * S, '#2b2140', '#fff');
+  drawWrench(x, sy, sh * 0.86);
 }
 
 /* Стрелка над большой кнопкой: «нажимай сюда» без слов. После напоминания скачет сильнее. */
@@ -240,12 +252,12 @@ function drawRepair() {
   /* Мастер стоял на W*0.74+96*S — ровно внутри полосы, где лежат колёса
      (W*0.70 ± 262*S при четырёх), и они рисуются позже, поэтому его было не видно.
      Разводим по-честному: колёса в середине, мастерская и мастер — у правого края. */
-  var shx = Math.min(W * 0.86, W - 130 * S), shb = roadTop() + 4 * S;
-  repairShed(shx, shb, 190 * S);
-  spr('bush', shx - 150 * S, shb + 2 * S, 62 * S, withMove('bush', 3, 62 * S, {}));
-  var mx = Math.min(W * 0.90, W - 74 * S);
+  var shx = Math.min(W * 0.86, W - 166 * S), shb = roadTop() + 4 * S;
+  repairShed(shx, shb, 290 * S);
+  spr('bush', shx - 168 * S, shb + 2 * S, 62 * S, withMove('bush', 3, 62 * S, {}));
+  var mx = Math.min(W * 0.92, W - 66 * S);
   ground(mx, GY + 2 * S, 34 * S);
-  spr('master', mx, GY + 4 * S, 168 * S, { rot: Math.sin(T * 1.5) * 0.025 });
+  spr('master', mx, GY + 4 * S, 150 * S, { rot: Math.sin(T * 1.5) * 0.025 });
 
   g.save();
   g.globalAlpha = 0.4; g.fillStyle = shColor();

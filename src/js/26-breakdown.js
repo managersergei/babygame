@@ -23,6 +23,7 @@ function toBreakdown(why) {
 function updateCrash(dt) {
   crash.t += dt;
   crash.tilt = Math.sin(crash.t * 22) * 0.05 * Math.max(0, 1 - crash.t * 0.8);
+  var gy0 = groundProbe(carX, carY); if (carY > gy0) carY = Math.max(gy0, carY - 700 * S * dt);   // сломалась в прыжке — садится на землю
   crash.vy -= GRAV * 0.55 * dt;
   crash.wx += crash.vx * dt; crash.wy += crash.vy * dt; crash.rot += crash.vx * dt / (33 * S);   // путь / радиус: остановилось — не крутится
   if (crash.wy < 0) { crash.wy = 0; crash.vy *= -0.42; crash.vx *= 0.72; }
@@ -33,7 +34,20 @@ function updateCrash(dt) {
   if (crash.t > 2.6) { starsAfterStop(); toRepair(); }
 }
 
+/* В 3D поломка идёт в той же сцене, где ехали: камера и мир на месте, у модели нет переднего колеса, кузов клюнул носом
+   (updCar в 17b-plat3d.js). Раньше на 2,6 с включался старый 2D-мир — другая дорога и звёзды с лицами. */
 function drawCrash() {
+  noWheels = true; missWheels = 1;
+  var in3 = typeof Plat3D !== 'undefined' && Plat3D.on();
+  if (in3) { drawPlayScene(); in3 = Plat3D.on(); }
+  noWheels = false;
+  if (!in3) drawCrash2();
+  var wx = (crash.wx - carX) + CARX, dy = in3 ? Plat3D.dy() : 0;
+  shadow(wx, GY + 12 * S + dy, 26 * S * clamp(1 - crash.wy / (400 * S), 0.4, 1));
+  spr('wheel', wx, GY - (in3 ? 32 : 21) * S - crash.wy + dy, (in3 ? 82 : 66) * S, { rot: crash.rot, mid: true });
+  outText('ОЙ! КОЛЕСО ОТВАЛИЛОСЬ!', W / 2, 80 * S, 44 * S, '#fff', '#c0392b');
+}
+function drawCrash2() {
   drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();
   drawObjs();
   drawParts(true);
@@ -45,9 +59,5 @@ function drawCrash() {
   noWheels = crash.t > 0.5; missWheels = 1;        // колесо отлетело — кузов оседает
   drawVehicle(car.id, CARX, GY + (noWheels ? 10 * S : 0), h, { rot: crash.tilt });
   noWheels = false;
-  var wx = (crash.wx - carX) + CARX;
-  shadow(wx, GY + 12 * S, 26 * S * clamp(1 - crash.wy / (400 * S), 0.4, 1));
-  spr('wheel', wx, GY - 21 * S - crash.wy, 66 * S, { rot: crash.rot, mid: true });
-  outText('ОЙ! КОЛЕСО ОТВАЛИЛОСЬ!', W / 2, 80 * S, 44 * S, '#fff', '#c0392b');
 }
 
