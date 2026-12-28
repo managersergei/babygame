@@ -60,7 +60,7 @@ function toFix(afterLesson) {
 var FIX_FIRST = 9, FIX_NEXT = 5.5, FIX_HINT = 6;   // с без нажатий: первое колесо само, каждое следующее, подсказка голосом
 function fixSay(afterLesson) {
   if (!TOUCH) A.say(afterLesson ? 'А теперь нажимай пробел — ставим колёса!' : 'Нажимай пробел! Ставим колёса!');
-  else { hopWheel(nextWheel()); A.say(afterLesson ? 'Нажимай на кнопку — ставим колёса!' : 'Его надо поставить на место!'); }
+  else { hopWheel(nextWheel()); A.say('Нажимай на кнопку — ставим колёса!'); }
 }
 function nextWheel() {
   for (var i = 0; i < rep.wheels.length; i++)
@@ -99,7 +99,7 @@ function repairSpace(tapped) {
       P({ x: W * 0.30 + rnd(-150, 150) * S, y: rnd(30, 300) * S, vx: rnd(-240, 240) * S, vy: rnd(60, 320) * S,
           r: rnd(6, 15) * S, c: pick(['#ffd93d', '#7bd66b', '#fff', '#4fc3f7']), kind: 'conf',
           life: rnd(0.9, 1.8), vr: rnd(-9, 9) });
-    setTimeout(function () { if (state === 'repair') { A.fanfare(stars); A.cheer(); A.say('Ура! Починили! Поехали дальше!'); } }, 700);
+    sayAfter('Ура! Починили! Поехали дальше!', 'repair', function () { A.fanfare(stars); A.cheer(); });
     setPad();
   }
 }

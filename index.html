@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-9363616f26';
+var BUILD_ID = 'src-bd49fb65ca';
 
 window.addEventListener('error', function (e) {
 try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -7364,7 +7364,16 @@ else lessonStep(false);
 
 
 
-function lessonTip(L) { return TOUCH && L.key === '⎵' ? (L.word === 'ПРЫЖОК' ? 'Нажимай на кнопку — прыгай!' : '') : L.tip; }
+function lessonTip(L) { return TOUCH && L.key === '⎵' ? '' : L.tip; }
+
+function sayAfter(text, st, fn, n) {
+n = n || 0;
+setTimeout(function () {
+if (state !== st) return;
+if (A.talking() && n < 16) return sayAfter(text, st, fn, n + 1);
+if (fn) fn(); A.say(text);
+}, 250);
+}
 
 function lessonStep(good) {
 les.got++; les.phase = 'good'; les.t = 0; les.ok = !!good;
@@ -7438,7 +7447,7 @@ if (les.from === 'lane') state = 'lane';
 else if (L.after) L.after();
 else { state = 'play'; armCommands(); }
 setPad();
-if (key === 'el_jump0') padHint(true);
+if (key === 'el_jump0') { padHint(true); if (TOUCH && state === 'play') sayAfter('Нажимай на кнопку — прыгай!', 'play'); }
 }
 
 function finishLine() { objs.push({ t: 'arch', x: carX + 2200 * S, h: 340 * S, used: false }); }
@@ -7634,7 +7643,7 @@ q = Math.min(1, W * 0.34 / ((L.word.length * 54 + 90) * S)); tx += 34 * S * q;
 var sw = sn ? spr(sn, tx - (L.word.length * 22 + 60) * S * q, ty + 34 * S * q, 76 * S * q) : 0;
 outText(sw > 0 ? L.word : L.icon + '  ' + L.word + '  ' + L.icon, tx, ty, 78 * S * q, '#ffd93d', '#7a4b00');
 
-if (L.key) drawKeyHint(L.key, W * 0.82, H * 0.40);
+if (L.key && !(TOUCH && L.key === '⎵')) drawKeyHint(L.key, W * 0.82, H * 0.40);
 drawLessonSign();
 
 
@@ -8454,7 +8463,7 @@ fixSay(afterLesson);
 var FIX_FIRST = 9, FIX_NEXT = 5.5, FIX_HINT = 6;
 function fixSay(afterLesson) {
 if (!TOUCH) A.say(afterLesson ? 'А теперь нажимай пробел — ставим колёса!' : 'Нажимай пробел! Ставим колёса!');
-else { hopWheel(nextWheel()); A.say(afterLesson ? 'Нажимай на кнопку — ставим колёса!' : 'Его надо поставить на место!'); }
+else { hopWheel(nextWheel()); A.say('Нажимай на кнопку — ставим колёса!'); }
 }
 function nextWheel() {
 for (var i = 0; i < rep.wheels.length; i++)
@@ -8493,7 +8502,7 @@ for (var dq = 0; dq < 46; dq++)
 P({ x: W * 0.30 + rnd(-150, 150) * S, y: rnd(30, 300) * S, vx: rnd(-240, 240) * S, vy: rnd(60, 320) * S,
 r: rnd(6, 15) * S, c: pick(['#ffd93d', '#7bd66b', '#fff', '#4fc3f7']), kind: 'conf',
 life: rnd(0.9, 1.8), vr: rnd(-9, 9) });
-setTimeout(function () { if (state === 'repair') { A.fanfare(stars); A.cheer(); A.say('Ура! Починили! Поехали дальше!'); } }, 700);
+sayAfter('Ура! Починили! Поехали дальше!', 'repair', function () { A.fanfare(stars); A.cheer(); });
 setPad();
 }
 }

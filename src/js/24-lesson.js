@@ -27,7 +27,16 @@ function lessonHeard(sample) {
 /* «Жми пробел, чтобы прыгать!» на касании — совет в пустоту, а голосом в езде машинка не управляется
    (VOICE_CMD выключен). Поэтому там молчим: после урока кнопку покажет стрелка — padHint(). */
 /* На телефоне пробела нет: вместо «жми пробел» — «нажимай на кнопку» (записано 29.12.2026) и стрелка над кнопкой. */
-function lessonTip(L) { return TOUCH && L.key === '⎵' ? (L.word === 'ПРЫЖОК' ? 'Нажимай на кнопку — прыгай!' : '') : L.tip; }
+function lessonTip(L) { return TOUCH && L.key === '⎵' ? '' : L.tip; }
+/* Сказать, когда диктор договорит (не дольше 4 с ожидания) и если экран всё ещё тот. */
+function sayAfter(text, st, fn, n) {
+  n = n || 0;
+  setTimeout(function () {
+    if (state !== st) return;
+    if (A.talking() && n < 16) return sayAfter(text, st, fn, n + 1);
+    if (fn) fn(); A.say(text);
+  }, 250);
+}
 
 function lessonStep(good) {
   les.got++; les.phase = 'good'; les.t = 0; les.ok = !!good;
@@ -101,7 +110,7 @@ function applyLesson() {
   else if (L.after) L.after();
   else { state = 'play'; armCommands(); }
   setPad();
-  if (key === 'el_jump0') padHint(true);
+  if (key === 'el_jump0') { padHint(true); if (TOUCH && state === 'play') sayAfter('Нажимай на кнопку — прыгай!', 'play'); }
 }
 
 function finishLine() { objs.push({ t: 'arch', x: carX + 2200 * S, h: 340 * S, used: false }); }   // тот же размер, что у радуги-ворот: было 260*S
@@ -297,7 +306,7 @@ function drawLesson() {
   var sw = sn ? spr(sn, tx - (L.word.length * 22 + 60) * S * q, ty + 34 * S * q, 76 * S * q) : 0;
   outText(sw > 0 ? L.word : L.icon + '  ' + L.word + '  ' + L.icon, tx, ty, 78 * S * q, '#ffd93d', '#7a4b00');
 
-  if (L.key) drawKeyHint(L.key, W * 0.82, H * 0.40);   // кнопка картинкой, в стороне от машинки
+  if (L.key && !(TOUCH && L.key === '⎵')) drawKeyHint(L.key, W * 0.82, H * 0.40);   // кнопка картинкой, в стороне от машинки
   drawLessonSign();
 
   /* «Сколько раз ещё сказать» — сразу под словом. Внизу кружки ложились на колёса машинки. */
