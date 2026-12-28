@@ -48,7 +48,7 @@ function lessonStep(good) {
                             : 'Молодец! Ты выучил слово ' + L2.say + '!');
     else if (tip) A.say(tip);
   }
-  else A.say(good ? [pick(JUMP_PRAISE), les.got === 1 ? 'Ещё раз!' : 'И ещё разок!']
+  else A.say(good ? [praiseLine(true), les.got === 1 ? 'Ещё раз!' : 'И ещё разок!']
                   : (les.got === 1 ? 'Ещё раз!' : 'И ещё разок!'));
 }
 

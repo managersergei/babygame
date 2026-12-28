@@ -8,7 +8,7 @@ function toBreakdown(why) {
   damage = 3; spd = 0; crash.off = 0;
   crash.wx = carX + 30 * S; crash.wy = 50 * S;
   crash.vx = rnd(220, 380) * S; crash.vy = rnd(360, 520) * S; crash.rot = 0;
-  shake = 2.5 * S;                                // тряска кадра для 2–4 лет вредна: событие отыгрывает крен кузова
+  shake = 0;                                // тряска кадра для 2–4 лет вредна: событие отыгрывает крен кузова
   Mic.disarm(); A.engine(0, 1, false);
   A.sputter(); A.clatter();
   fromCrash = true;                               // фразу скажем один раз — здесь

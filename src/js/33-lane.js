@@ -453,8 +453,8 @@ var Lane = {
       if (o.t === 'star') {
         stars++; row++; Lane.note(); A.coin(row);
         popText('+1', px, py - 60 * S, '#ffd93d');
-        burst(px, GY - (py - 30 * S), 10, ['#ffd93d', '#fff'], 260 * S, 'spark'); EV('lane', 'star'); ln.takes++;
-        if (stars % TUNE.praiseEvery === 0) { celebrate = 2; A.fanfare(stars); A.say(pick(['Хорошо!', 'Здорово!'])); track('lane_praise', { stars: stars }); }
+        burst(px, GY - (py - 30 * S), 7, ['#ffd93d', '#fff'], 260 * S, 'spark', [0.3, 0.6]); EV('lane', 'star'); ln.takes++;
+        if (stars % TUNE.praiseEvery === 0) { celebrate = 2; A.fanfare(stars); praiseSay(); track('lane_praise', { stars: stars }); }
         /* Раньше «руль» был заперт в одной деревне на всю сессию. Без вспышки:
            смена места — конфетти и реплика, полноэкранный белый для 2–4 лет запрещён. */
         if (stars % TUNE.themeEvery === 0) {

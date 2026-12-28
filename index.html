@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-e2be7c25bd';
+var BUILD_ID = 'src-a7f6efb815';
 
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -548,7 +548,7 @@ function frameOf(name, ph) {
   var c = a.seq.charAt(i);
   if (c === 'a') return name;
   var v = name + '_' + c;
-  return ok(IMG[v]) ? v : name;
+  return ok(imgOf(v)) ? v : name;
 }
 var ASSETS = ['monster','fire','race','police',
               'star','balloon','cone','ramp','arch','cloud','tree','house','bush','sun','fuel','wheel'];
@@ -585,20 +585,76 @@ ASSETS.push('monster_body', 'monster_tire',
 for (var an in ANIM) { if (ANIM.hasOwnProperty(an)) ASSETS.push(an + '_b', an + '_c'); }
 
 
-var CORE_N = 16, coreDone = 0;
-ASSETS.forEach(function (n, idx) {
-  var im = new Image();
-  im.onload = im.onerror = function () {
-    loadedN++;
-    if (idx < CORE_N) {
-      coreDone++;
-      document.getElementById('barIn').style.width = (coreDone / CORE_N * 100) + '%';
-      if (coreDone === CORE_N) ready();
+
+var CORE_N = 16, coreDone = 0, LEAN = false, KNOWN = {};
+ASSETS.forEach(function (n) { KNOWN[n] = 1; });
+function barTo(k) { document.getElementById('barIn').style.width = (k * 100) + '%'; }
+function imgAll() {
+  LEAN = false;
+  ASSETS.forEach(function (n, idx) {
+    var im = IMG[n], old = !!im;
+    function done() {
+      loadedN++;
+      if (idx < CORE_N) { coreDone++; barTo(coreDone / CORE_N); if (coreDone === CORE_N) ready(); }
     }
-  };
-  im.src = assetPath(n);
-  IMG[n] = im;
-});
+    if (!old) im = new Image();
+    else if (im.complete) { done(); return; }
+    im.onload = im.onerror = done;
+    if (!old) { im.src = assetPath(n); IMG[n] = im; }
+  });
+}
+function loadImg(n, low) {
+  if (!IMG[n]) { var im = new Image(); if (low) im.fetchPriority = 'low'; im.src = assetPath(n); IMG[n] = im; }
+  return IMG[n];
+}
+
+
+
+
+var LEAN_MAX = 7500, leanSlow = false;
+function imgStart() {
+  if (R3D.want(P3.on)) Hero3D.load();
+  if (!R3D.want(P3.on) || R3D.dead()) { imgAll(); return; }
+  LEAN = true;
+  var t0 = performance.now(), after = 0, sun = loadImg('sun'), sw0 = 'serviceWorker' in navigator && !!navigator.serviceWorker.controller;
+  (function step() {
+    if (Hero3D.state() < 0 || R3D.dead()) { imgAll(); return; }
+    if (performance.now() - t0 > LEAN_MAX) leanSlow = true;
+    var go = leanSlow && state !== 'load';
+    if (!go && Hero3D.state() === 2 && R3D.ready() && sun.complete) {
+      if (!after) fit();
+      Plat3D.on();
+      var b = Plat3D.backdrop();
+      if (b) b.t0 = 0;
+      go = !!b || ++after > 60 || Plat3D.stats().bdDead;
+    }
+    barTo(((R3D.ready() ? 3 : 0) + Hero3D.got() + (go ? 2 : 0)) / 9);
+    if (!go) { setTimeout(step, 16); return; }
+    ready(); imgIdle(sw0);
+  })();
+}
+
+function imgLate(name) {
+  if (!R3D.want(P3.on) || R3D.dead() || Hero3D.state() < 0) { imgAll(); return IMG[name]; }
+  return KNOWN[name] && (leanSlow || !bg3Soon()) ? loadImg(name) : undefined;
+}
+
+
+var LEAN_FIRST = ['cloud', 'monster_a', 'monster_a_run', 'monster_b', 'monster_b_run', 'monster_c', 'monster_c_run', 'monster_d', 'monster_d_run', 'robot', 'arch'];
+function imgIdle(sw0) {
+  var t0 = performance.now(), nc = navigator.connection, i = 0, sw = 'serviceWorker' in navigator && location.protocol === 'https:';
+  var q = nc && nc.saveData ? LEAN_FIRST.concat(ASSETS.slice(0, 4)) : LEAN_FIRST.concat(ASSETS);
+  (function next() {
+    if (!LEAN) return;
+    var dt = performance.now() - t0, ctl = sw && navigator.serviceWorker.controller;
+    if (dt < 4000 || (sw && !ctl && dt < 15000)) { setTimeout(next, 500); return; }
+    while (i < q.length && IMG[q[i]]) i++;
+    if (i < q.length) {
+      var im = loadImg(q[i], true);
+      im.onload = im.onerror = function () { setTimeout(next, 60); };
+    } else if (ctl && !sw0) Hero3D.files().concat(assetPath('sun')).forEach(function (u) { fetch(u).catch(function () {}); });
+  })();
+}
 function ok(im) { return im && (im.naturalWidth > 0 || im.width > 0) && (im.complete !== false); }
 function iw(im) { return im.naturalWidth || im.width; }
 function ih(im) { return im.naturalHeight || im.height; }
@@ -643,7 +699,7 @@ function imgOf(name) {
     var sk = carSkin(name);
     if (sk !== name) { var v = lazyImg(sk); if (ok(v)) return v; }
   }
-  return IMG[name];
+  return IMG[name] || (LEAN ? imgLate(name) : undefined);
 }
 
 
@@ -672,8 +728,9 @@ function heroLate(name) { return typeof Hero3D !== 'undefined' && R3D.want(P3.on
 
 
 function spr(name, x, y, h, o) {
-  var im = shot3(name) || imgOf(name); if (!ok(im)) return 0;
-  if (heroLate(name)) return 0;
+  var im = shot3(name);
+  if (!im) { if (heroLate(name)) return 0; im = imgOf(name); }
+  if (!ok(im)) return 0;
   o = o || {};
   if (PROBE && PROBE.length < 4000) PROBE.push({ n: name, x: x, y: y, sx: o.sx || 1, rot: o.rot || 0, carX: carX, st: state });
   var k = h / ih(im), w = iw(im) * k;
@@ -692,7 +749,14 @@ function spr(name, x, y, h, o) {
   g.restore();
   return w;
 }
-function sprW(name, h) { var im = imgOf(name); return ok(im) ? iw(im) * (h / ih(im)) : h; }
+
+
+var ASPECT = { monster: 640 / 549, fire: 640 / 624, race: 640 / 369, police: 640 / 501, house: 640 / 621, star: 640 / 628, fuel: 563 / 640,
+               cone: 485 / 640, ball: 611 / 640, hedgehog: 624 / 640, haystack: 640 / 487, balloon: 339 / 640 };
+function sprW(name, h) {
+  if (LEAN && ASPECT[name]) return h * ASPECT[name];
+  var im = imgOf(name); return ok(im) ? iw(im) * (h / ih(im)) : h;
+}
 
 function roundRect(x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
@@ -1604,12 +1668,12 @@ var MODES = visible(ALL_MODES);
 
 var ENDLESS_STEPS = [
   { stars:  0, add: ['star', 'balloon', 'prop'] },
-  { stars:  8, add: ['cone', 'puddle'] },
-  { stars: 16, add: ['ramp'] },
-  { stars: 26, add: ['plat'] },
-  { stars: 34, add: ['pit'] },
-  { stars: 44, add: ['mon'] },
-  { stars: 56, add: ['robot'] }
+  { stars: 12, add: ['cone', 'puddle'] },
+  { stars: 26, add: ['ramp'] },
+  { stars: 44, add: ['plat'] },
+  { stars: 60, add: ['pit'] },
+  { stars: 80, add: ['mon'] },
+  { stars: 104, add: ['robot'] }
 ];
 
 var TUNE = {
@@ -1941,12 +2005,12 @@ function bumpRow() { row++; if (!story && row >= TUNE.praiseEvery) { row = 0; mi
 
 
 var WORD_ICON = (function () { var m = {}; for (var k in LESSONS) if (LESSONS[k].word) m[LESSONS[k].word] = LESSONS[k].icon || ''; return m; })();
-function burst(x, y, n, col, spdv, kind) {
+function burst(x, y, n, col, spdv, kind, life) {
   for (var i = 0; i < n; i++) {
     var a = rnd(0, TAU), v = rnd(0.35, 1) * spdv;
     P({ x:x, y:y, vx:Math.cos(a)*v, vy:Math.abs(Math.sin(a))*v + spdv*0.35,
         r: rnd(4,11)*S, c: Array.isArray(col)?pick(col):col, kind: kind||'dot',
-        life: rnd(0.5,1.1), vr: rnd(-9,9) });
+        life: life ? rnd(life[0], life[1]) : rnd(0.5,1.1), vr: rnd(-9,9) });
   }
 }
 
@@ -2232,11 +2296,26 @@ var lastObsX = -1e9;
 function obsFrom(x) { return Math.max(x, lastObsX + TUNE.minGap * S); }
 function obsMark(x) { if (x > lastObsX) lastObsX = x; return x; }
 
-var JUMP_PRAISE = ['Молодец!', 'Здорово!', 'Ты супер!', 'Вот это да!'];
-var praiseT = 0;
+
+
+
+var PRAISE = ['Молодец!', 'Здорово!', 'Ты супер!', 'Вот это да!', 'Отлично!', 'Хорошо!', 'Здорово едешь!'];
+var praiseT = -99, praiseLast = [];
+function praiseLine(lesson) {
+  var pool = [];
+  for (var i = 0; i < PRAISE.length; i++)
+    if (praiseLast.indexOf(PRAISE[i]) < 0 && !(lesson && PRAISE[i] === 'Здорово едешь!')) pool.push(PRAISE[i]);
+  var p = pick(pool);
+  praiseLast.push(p); if (praiseLast.length > 2) praiseLast.shift();
+  return p;
+}
+function praiseSay() {
+  if (T - praiseT < 20 || A.talking()) return false;
+  praiseT = T; A.say(praiseLine(false)); return true;
+}
 function praiseJump() {
-  if (T - praiseT < 12 || A.talking() || RNG() < 0.45) return;
-  praiseT = T; A.say(pick(JUMP_PRAISE));
+  if (RNG() < 0.45) return;
+  praiseSay();
 }
 
 var MONSTER_LINES = ['Бу-у-у!', 'Хи-хи-хи!', 'Ага, попался!', 'Куда поехал?', 'Стой, машинка!',
@@ -2769,7 +2848,6 @@ function updatePlay(dt) {
       carY = gh; vy = 0; grounded = true; jumps = 0; squash = 0.16;
       A.land();
       if (hard) A.thud();
-      if (hard) shake = 5 * S;
       for (var i = 0; i < (hard ? 20 : 9); i++)
         P({ x: carX + rnd(-cw*0.4, cw*0.4), y: gh + 4*S, vx: rnd(-300,300)*S, vy: rnd(60,260)*S,
             r: rnd(7,19)*S, c: pick(['#e6ddc9','#cfc4ab','#fff']), kind:'puff', land: 1,
@@ -2868,8 +2946,9 @@ function updatePlay(dt) {
   idleT += dt;
   if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && idleN < 3) {
     idleT = 0; idleN++;
-    A.say(voiceCtl && learned.jump ? 'Скажи прыжок — и машинка подпрыгнет!'
-                                   : 'Нажимай пробел — машинка подпрыгнет!');
+    if (voiceCtl && learned.jump) A.say('Скажи прыжок — и машинка подпрыгнет!');
+    else if (TOUCH) padHint(true);
+    else A.say('Нажимай пробел — машинка подпрыгнет!');
   }
 
 
@@ -3066,7 +3145,7 @@ function updatePlay(dt) {
         A.coin(combo);
         if (!story && stars % TUNE.themeEvery === 0) { archPending = true; A.cheer(); }
         popText('+1', o.x, o.y + 30 * S, '#ffd93d');
-        burst(o.x, o.y, 12, ['#ffd93d','#fff3b0','#ffb703'], 300 * S, 'spark');
+        burst(o.x, o.y, 7, ['#ffd93d','#fff3b0','#ffb703'], 300 * S, 'spark', [0.3, 0.6]);
         bumpRow();
         objs.splice(q, 1); continue;
       }
@@ -3309,6 +3388,8 @@ function bg3() {
 }
 
 function bg3Ready() { return bg3On && !bg3Raw; }
+
+function bg3Soon() { return !!BG3[state] && (bg3Raw || (!bg3On && Plat3D.stats().st !== -1 && !Plat3D.stats().bdDead)); }
 function drawBg3(b) {
   var a = b.t0 ? clamp((performance.now() - b.t0) / 400, 0, 1) : 1;
   if (a < 1) { bg3Raw = true; drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps(); bg3Raw = false; }
@@ -3928,7 +4009,7 @@ function drawObjs() {
     } else if (o.t === 'star') {
       var bob = Math.sin(o.ph * 2.4) * 10 * S;
       g.save(); g.translate(sx, GY - o.y - bob); g.rotate(Math.sin(o.ph * 1.7) * 0.22);
-      var im = IMG.star;
+      var im = imgOf('star');
       if (ok(im)) { var h = 60 * S, w = iw(im) * (h / ih(im));
                     g.drawImage(im, -w / 2, -h / 2, w, h); }
       g.restore();
@@ -4102,7 +4183,7 @@ function drawObjs() {
       g.save(); g.globalAlpha = 0.3; g.fillStyle = shColor();
       g.beginPath(); g.ellipse(sx, GY + 8 * S, 34 * S, 8 * S, 0, 0, TAU); g.fill(); g.restore();
       var msk = (o.skin || 'monster_a') + (Math.floor(T * 3.6 + (o.ph || 0)) % 2 ? '_run' : '');
-      if (!ok(IMG[msk])) msk = o.skin || 'monster_a';
+      if (!ok(imgOf(msk))) msk = o.skin || 'monster_a';
       spr(msk, sx, GY + 6 * S - hop2, mh2, { rot: Math.sin(o.ph * 5) * 0.08 });
     } else if (o.t === 'tlight') {
       var base = GY + 6 * S;
@@ -4729,7 +4810,10 @@ var Hero3D = (function () {
     return SHOT[key];
   }
 
-  return { wheelShot: wheelShot, load: load, has: has, wait: wait, make: make, blink: blink, shot: shot, pose: pose, frame: frameOf3, state: function () { return st; } };
+  return { wheelShot: wheelShot, load: load, has: has, wait: wait, make: make, blink: blink, shot: shot, pose: pose, frame: frameOf3,
+    got: function () { return Object.keys(M).length; },
+    files: function () { return ['vendor/three/loaders/GLTFLoader.js', 'vendor/three/utils/BufferGeometryUtils.js', DIR + 'Textures/colormap.png'].concat(Object.keys(FILES).map(function (n) { return DIR + FILES[n]; })); },
+    state: function () { return st; } };
 })();
 
 
@@ -5865,7 +5949,7 @@ var Plat3D = (function () {
       } else if (t === 'mon') {
         var hop2 = Math.abs(Math.sin((o.ph || 0) * 5)) * 10 * S;
         var msk = (o.skin || 'monster_a') + (Math.floor(T * 3.6 + (o.ph || 0)) % 2 ? '_run' : '');
-        if (!ok(IMG[msk])) msk = o.skin || 'monster_a';
+        if (!ok(imgOf(msk))) msk = o.skin || 'monster_a';
         blob(x, zO, 0.38, 0.14);
         bb(msk, x, (hop2 - 6 * S) * u, zO, 96 * S * u, { rot: Math.sin(o.ph * 5) * 0.08 });
       } else if (t === 'tlight') {
@@ -6191,7 +6275,7 @@ var Plat3D = (function () {
       put(M.cloud, n++, i * 11 - cw + c1 * 5, 12 + c2 * 7, -45 - c1 * 20, 1.0 + c2 * 0.6, 0.7 + c1 * 0.3, 1);
     }
     done(M.cloud, n);
-    var sunIm = IMG.sun;
+    var sunIm = imgOf('sun');
     M.sun.visible = !!th.sun && ok(sunIm) && night < 0.6;
     if (M.sun.visible) {
       if (mats.sun.map !== texOf(sunIm)) { mats.sun.map = texOf(sunIm); mats.sun.needsUpdate = true; }
@@ -6416,6 +6500,7 @@ var Plat3D = (function () {
     }
   };
 })();
+imgStart();
 
 function outText(txt, x, y, size, fill, stroke, align) {
   g.font = '900 ' + size + 'px "Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
@@ -6541,7 +6626,7 @@ function drawHUD() {
   for (var i = 0; i < 10; i++) {
     var x = 34 * S + i * 40 * S, y = 148 * S;
     g.save(); g.globalAlpha = i < row ? 1 : 0.5;
-    var im = shot3('star') || IMG.star;
+    var im = shot3('star') || imgOf('star');
     var isNew = (i === row - 1);
     if (ok(im)) { var h = (i < row ? 40 * S : 32 * S) * (isNew ? 1 + 0.25 * Math.max(0, 1 - (T - starPopT) * 5) : 1),
                   w = iw(im) * (h / ih(im));
@@ -7186,7 +7271,7 @@ function lessonStep(good) {
                             : 'Молодец! Ты выучил слово ' + L2.say + '!');
     else if (tip) A.say(tip);
   }
-  else A.say(good ? [pick(JUMP_PRAISE), les.got === 1 ? 'Ещё раз!' : 'И ещё разок!']
+  else A.say(good ? [praiseLine(true), les.got === 1 ? 'Ещё раз!' : 'И ещё разок!']
                   : (les.got === 1 ? 'Ещё раз!' : 'И ещё разок!'));
 }
 
@@ -7471,8 +7556,8 @@ function milestone() {
   celebrate = 1.6; flash = 0.2;
   score += 30; saveScore();
   A.fanfare(); A.cheer();
-  A.say(pick(['Молодец!', 'Здорово едешь!', 'Ты супер!', 'Вот это да!']));
-  for (var i = 0; i < 60; i++)
+  praiseSay();
+  for (var i = 0; i < 30; i++)
     P({ x: carX + rnd(-W * 0.3, W * 0.3), y: rnd(180, 420) * S, vx: rnd(-220, 220) * S, vy: rnd(-40, 300) * S,
         r: rnd(7, 16) * S, c: pick(['#ff4d6d', '#ffd93d', '#4fc3f7', '#7bd66b', '#c77dff']),
         kind: 'conf', life: rnd(1.2, 2.2), vr: rnd(-10, 10) });
@@ -7556,7 +7641,7 @@ function toBreakdown(why) {
   damage = 3; spd = 0; crash.off = 0;
   crash.wx = carX + 30 * S; crash.wy = 50 * S;
   crash.vx = rnd(220, 380) * S; crash.vy = rnd(360, 520) * S; crash.rot = 0;
-  shake = 2.5 * S;
+  shake = 0;
   Mic.disarm(); A.engine(0, 1, false);
   A.sputter(); A.clatter();
   fromCrash = true;
@@ -7708,7 +7793,7 @@ var autoJump = false, stageSub = 0, subT = 0, stopHold = 0, idleT = 0, chaseT = 
 function hurt(why) {
   if (state !== 'play') return;
   damage++;
-  shake = 2.5 * S; squash = 0.22; flash = 0.10; dmgT = 1.5;
+  shake = 0; squash = 0.22; flash = 0.10; dmgT = 1.5;
   A.crunch();
   popText(['ОЙ!', 'АЙ!', 'БАМ!'][Math.min(2, damage - 1)], carX, carY + car.h * S, '#ff8f8f');
   for (var i = 0; i < 16; i++)
@@ -9030,8 +9115,8 @@ var Lane = {
       if (o.t === 'star') {
         stars++; row++; Lane.note(); A.coin(row);
         popText('+1', px, py - 60 * S, '#ffd93d');
-        burst(px, GY - (py - 30 * S), 10, ['#ffd93d', '#fff'], 260 * S, 'spark'); EV('lane', 'star'); ln.takes++;
-        if (stars % TUNE.praiseEvery === 0) { celebrate = 2; A.fanfare(stars); A.say(pick(['Хорошо!', 'Здорово!'])); track('lane_praise', { stars: stars }); }
+        burst(px, GY - (py - 30 * S), 7, ['#ffd93d', '#fff'], 260 * S, 'spark', [0.3, 0.6]); EV('lane', 'star'); ln.takes++;
+        if (stars % TUNE.praiseEvery === 0) { celebrate = 2; A.fanfare(stars); praiseSay(); track('lane_praise', { stars: stars }); }
 
 
         if (stars % TUNE.themeEvery === 0) {
@@ -9311,7 +9396,7 @@ var L3 = {
   camStretch: 0.7,
   fovSpd: 4, fovGas: 1.5, fovBoost: 4, fovMax: 64,
   camRoll: 0.012,
-  shake: 0.5,
+  shake: 0,
 
   airPitch: 0.6, squash: 0.1, vib: 0.01,
 
@@ -10359,12 +10444,13 @@ var Lane3D = (function () {
     if (rr) cam.rotateZ(rr);
     var cb = dist / D;
     road.sky.position.copy(cam.position);
-    road.sun.visible = sunOn && ok(IMG.sun);
+    var sunIm = imgOf('sun');
+    road.sun.visible = sunOn && ok(sunIm);
     if (road.sun.visible && !mats.sun.map) {
-      var stx = new T3.Texture(IMG.sun); stx.colorSpace = T3.SRGBColorSpace; stx.needsUpdate = true;
+      var stx = new T3.Texture(sunIm); stx.colorSpace = T3.SRGBColorSpace; stx.needsUpdate = true;
       mats.sun.map = stx; mats.sun.needsUpdate = true;
       road.sun.position.copy(mats.sky.uniforms.uSunDir.value).multiplyScalar(640);
-      road.sun.scale.set(118 * iw(IMG.sun) / ih(IMG.sun), 118, 1);
+      road.sun.scale.set(118 * iw(sunIm) / ih(sunIm), 118, 1);
     }
     road.hills.position.set(cam.position.x, rY(0.6) * 0.3, cam.position.z);
     road.clouds.position.set(cam.position.x, 0, cam.position.z);

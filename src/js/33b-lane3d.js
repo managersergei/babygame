@@ -43,7 +43,7 @@ var L3 = {
   camStretch: 0.7,                          // на скорости и турбо камера чуть отъезжает, м
   fovSpd: 4, fovGas: 1.5, fovBoost: 4, fovMax: 64,   // угол обзора растёт от скорости, газа и турбо
   camRoll: 0.012,                           // крен камеры от скорости смены ряда
-  shake: 0.5,                               // тряска при ударе (гаснет за 0,2 с)
+  shake: 0,                                 // тряска при ударе (гаснет за 0,2 с)
   /* Кузов (порт kart._animate): клевок в воздухе, приседание при посадке, дрожь на скорости */
   airPitch: 0.6, squash: 0.1, vib: 0.01,
   /* Сечение дороги (порт track.extrude): рельефный бордюр и обочина; полосы — только на изгибах */
@@ -1091,12 +1091,13 @@ var Lane3D = (function () {
     if (rr) cam.rotateZ(rr);
     var cb = dist / D;
     road.sky.position.copy(cam.position);
-    road.sun.visible = sunOn && ok(IMG.sun);
+    var sunIm = imgOf('sun');
+    road.sun.visible = sunOn && ok(sunIm);
     if (road.sun.visible && !mats.sun.map) {
-      var stx = new T3.Texture(IMG.sun); stx.colorSpace = T3.SRGBColorSpace; stx.needsUpdate = true;
+      var stx = new T3.Texture(sunIm); stx.colorSpace = T3.SRGBColorSpace; stx.needsUpdate = true;
       mats.sun.map = stx; mats.sun.needsUpdate = true;
       road.sun.position.copy(mats.sky.uniforms.uSunDir.value).multiplyScalar(640);
-      road.sun.scale.set(118 * iw(IMG.sun) / ih(IMG.sun), 118, 1);
+      road.sun.scale.set(118 * iw(sunIm) / ih(sunIm), 118, 1);
     }
     road.hills.position.set(cam.position.x, rY(0.6) * 0.3, cam.position.z);
     road.clouds.position.set(cam.position.x, 0, cam.position.z);

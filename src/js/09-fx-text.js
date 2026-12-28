@@ -16,12 +16,12 @@ function bumpRow() { row++; if (!story && row >= TUNE.praiseEvery) { row = 0; mi
 /* Слово → иконка. Экраны итогов и панель родителя показывают слово картинкой:
    читать ребёнок не умеет, а картинку узнаёт. */
 var WORD_ICON = (function () { var m = {}; for (var k in LESSONS) if (LESSONS[k].word) m[LESSONS[k].word] = LESSONS[k].icon || ''; return m; })();
-function burst(x, y, n, col, spdv, kind) {
+function burst(x, y, n, col, spdv, kind, life) {       // life — [от, до] секунд, по умолчанию 0,5–1,1
   for (var i = 0; i < n; i++) {
     var a = rnd(0, TAU), v = rnd(0.35, 1) * spdv;
     P({ x:x, y:y, vx:Math.cos(a)*v, vy:Math.abs(Math.sin(a))*v + spdv*0.35,
         r: rnd(4,11)*S, c: Array.isArray(col)?pick(col):col, kind: kind||'dot',
-        life: rnd(0.5,1.1), vr: rnd(-9,9) });
+        life: life ? rnd(life[0], life[1]) : rnd(0.5,1.1), vr: rnd(-9,9) });
   }
 }
 

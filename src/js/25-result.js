@@ -21,8 +21,8 @@ function milestone() {
   celebrate = 1.6; flash = 0.2;
   score += 30; saveScore();
   A.fanfare(); A.cheer();
-  A.say(pick(['Молодец!', 'Здорово едешь!', 'Ты супер!', 'Вот это да!']));
-  for (var i = 0; i < 60; i++)
+  praiseSay();                                    // не время для слов — праздник без слов
+  for (var i = 0; i < 30; i++)
     P({ x: carX + rnd(-W * 0.3, W * 0.3), y: rnd(180, 420) * S, vx: rnd(-220, 220) * S, vy: rnd(-40, 300) * S,
         r: rnd(7, 16) * S, c: pick(['#ff4d6d', '#ffd93d', '#4fc3f7', '#7bd66b', '#c77dff']),
         kind: 'conf', life: rnd(1.2, 2.2), vr: rnd(-10, 10) });

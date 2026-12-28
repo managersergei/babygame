@@ -280,11 +280,26 @@ var lastObsX = -1e9;   // мировой x последнего препятст
 function obsFrom(x) { return Math.max(x, lastObsX + TUNE.minGap * S); }
 function obsMark(x) { if (x > lastObsX) lastObsX = x; return x; }
 
-var JUMP_PRAISE = ['Молодец!', 'Здорово!', 'Ты супер!', 'Вот это да!'];
-var praiseT = 0;
+/* Похвала одна на поездку, «руль» и урок: семь озвученных фраз, две последние не повторяются. Вне урока между
+   похвалами не меньше 20 с и речь не перебивается — раньше прыжок, веха и «руль» хвалили каждый сам по себе,
+   и «Ты супер!» звучало в трёх случаях из четырёх (решение 28.12.2026). */
+var PRAISE = ['Молодец!', 'Здорово!', 'Ты супер!', 'Вот это да!', 'Отлично!', 'Хорошо!', 'Здорово едешь!'];
+var praiseT = -99, praiseLast = [];
+function praiseLine(lesson) {
+  var pool = [];
+  for (var i = 0; i < PRAISE.length; i++)
+    if (praiseLast.indexOf(PRAISE[i]) < 0 && !(lesson && PRAISE[i] === 'Здорово едешь!')) pool.push(PRAISE[i]);
+  var p = pick(pool);
+  praiseLast.push(p); if (praiseLast.length > 2) praiseLast.shift();
+  return p;
+}
+function praiseSay() {
+  if (T - praiseT < 20 || A.talking()) return false;
+  praiseT = T; A.say(praiseLine(false)); return true;
+}
 function praiseJump() {
-  if (T - praiseT < 12 || A.talking() || RNG() < 0.45) return;
-  praiseT = T; A.say(pick(JUMP_PRAISE));
+  if (RNG() < 0.45) return;
+  praiseSay();
 }
 
 var MONSTER_LINES = ['Бу-у-у!', 'Хи-хи-хи!', 'Ага, попался!', 'Куда поехал?', 'Стой, машинка!',

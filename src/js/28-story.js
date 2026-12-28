@@ -6,7 +6,7 @@ var autoJump = false, stageSub = 0, subT = 0, stopHold = 0, idleT = 0, chaseT = 
 function hurt(why) {                            // получили по кузову
   if (state !== 'play') return;
   damage++;
-  shake = 2.5 * S; squash = 0.22; flash = 0.10; dmgT = 1.5;   // тряска кадра для 2–4 лет вредна: приседает сам кузов
+  shake = 0; squash = 0.22; flash = 0.10; dmgT = 1.5;   // тряска кадра для 2–4 лет вредна: приседает сам кузов
   A.crunch();
   popText(['ОЙ!', 'АЙ!', 'БАМ!'][Math.min(2, damage - 1)], carX, carY + car.h * S, '#ff8f8f');
   for (var i = 0; i < 16; i++)

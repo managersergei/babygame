@@ -150,12 +150,12 @@ var MODES = visible(ALL_MODES);
    TUNE: интервалы. Всё в одном месте, чтобы быстро крутить сложность.        */
 var ENDLESS_STEPS = [
   { stars:  0, add: ['star', 'balloon', 'prop'] },   // начало — только приятное
-  { stars:  8, add: ['cone', 'puddle'] },      // безобидные препятствия
-  { stars: 16, add: ['ramp'] },                // трамплины
-  { stars: 26, add: ['plat'] },                // платформы со звёздами
-  { stars: 34, add: ['pit'] },                 // ямы
-  { stars: 44, add: ['mon'] },                 // монстрики навстречу
-  { stars: 56, add: ['robot'] }                // погоня робота
+  { stars: 12, add: ['cone', 'puddle'] },      // безобидные препятствия
+  { stars: 26, add: ['ramp'] },                // трамплины
+  { stars: 44, add: ['plat'] },                // платформы со звёздами
+  { stars: 60, add: ['pit'] },                 // ямы
+  { stars: 80, add: ['mon'] },                 // монстрики навстречу
+  { stars: 104, add: ['robot'] }               // погоня робота (пороги подняты 28.12.2026: звёзды теперь идут вдвое чаще)
 ];
 
 var TUNE = {

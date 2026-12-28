@@ -82,7 +82,6 @@ function updatePlay(dt) {
       carY = gh; vy = 0; grounded = true; jumps = 0; squash = 0.16;   // приседание теперь несёт пружина, мультяшный сплющ — меньше
       A.land();
       if (hard) A.thud();                    // тяжёлая посадка должна и звучать тяжело
-      if (hard) shake = 5 * S;
       for (var i = 0; i < (hard ? 20 : 9); i++)
         P({ x: carX + rnd(-cw*0.4, cw*0.4), y: gh + 4*S, vx: rnd(-300,300)*S, vy: rnd(60,260)*S,
             r: rnd(7,19)*S, c: pick(['#e6ddc9','#cfc4ab','#fff']), kind:'puff', land: 1,   // land — в 3D не рисуется: там своя пыль
@@ -181,8 +180,9 @@ function updatePlay(dt) {
   idleT += dt;
   if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && idleN < 3) {
     idleT = 0; idleN++;
-    A.say(voiceCtl && learned.jump ? 'Скажи прыжок — и машинка подпрыгнет!'
-                                   : 'Нажимай пробел — машинка подпрыгнет!');
+    if (voiceCtl && learned.jump) A.say('Скажи прыжок — и машинка подпрыгнет!');
+    else if (TOUCH) padHint(true);                 // на телефоне пробела нет: показываем стрелку над кнопкой
+    else A.say('Нажимай пробел — машинка подпрыгнет!');
   }
 
   /* --- сценарий голосового режима --- */
@@ -379,7 +379,7 @@ function updatePlay(dt) {
         A.coin(combo);
         if (!story && stars % TUNE.themeEvery === 0) { archPending = true; A.cheer(); }   // впереди встанет радуга — место сменится под ней, без вспышки
         popText('+1', o.x, o.y + 30 * S, '#ffd93d');
-        burst(o.x, o.y, 12, ['#ffd93d','#fff3b0','#ffb703'], 300 * S, 'spark');
+        burst(o.x, o.y, 7, ['#ffd93d','#fff3b0','#ffb703'], 300 * S, 'spark', [0.3, 0.6]);   // мало коротких искр: звёзд много
         bumpRow();
         objs.splice(q, 1); continue;
       }
