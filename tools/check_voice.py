@@ -23,4 +23,22 @@ texts = {t for t in texts if not t.endswith(' ') and not t.startswith(' ') and t
 missing = sorted(t for t in texts if fnv(t) not in have)
 print('реплик: %d, без озвучки: %d' % (len(texts), len(missing)))
 for t in missing: print('  MISSING', fnv(t), repr(t))
+if '--speed' in sys.argv:
+    # Приёмка без ушей (П-46, П-47): темп в слогах в секунду и средняя громкость каждой реплики.
+    import subprocess
+    rows = []
+    for t in sorted(texts):
+        f = os.path.join(BASE, 'assets/voice', fnv(t) + '.mp3')
+        if not os.path.exists(f): continue
+        r = subprocess.run(['ffmpeg', '-i', f, '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=-1:stop_threshold=-45dB:stop_duration=0.25,volumedetect', '-f', 'null', '-'],
+                           capture_output=True, text=True).stderr
+        tm = re.findall(r'time=(\d+):(\d+):([\d.]+)', r); vol = re.search(r'mean_volume: (-?[\d.]+)', r)
+        if not tm or not vol: continue
+        dur = int(tm[-1][0]) * 3600 + int(tm[-1][1]) * 60 + float(tm[-1][2])
+        syl = len(re.findall('[аеёиоуыэюяАЕЁИОУЫЭЮЯ]', t))
+        if dur > 0.2 and syl >= 4: rows.append((syl / dur, float(vol.group(1)), t))
+    sp = sorted(r[0] for r in rows); med = sp[len(sp) // 2]
+    print('темп: медиана %.1f слога/с по %d репликам' % (med, len(rows)))
+    for v, db, t in sorted(rows, reverse=True):
+        if v > med * 1.3 or db < -22 or db > -12: print('  %s %.1f сл/с  %.1f дБ  %s' % ('БЫСТРО' if v > med * 1.3 else 'ГРОМКОСТЬ', v, db, t))
 sys.exit(1 if missing else 0)
