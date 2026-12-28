@@ -113,11 +113,11 @@ var Hero3D = (function () {
     var white = mat('#ffffff', { emissive: '#a9b2c8', emissiveIntensity: 0.3 }), lidM = mat(skin, { side: T3.DoubleSide });
     var discs = [[basic('#38b2d8'), 0.52, 0, 0, 1.02], [basic('#15161f'), 0.33, 0, 0, 1.05], [basic('#ffffff'), 0.13, 0.15, 0.2, 1.08]];
     var dg = discs.map(function (d) { var q = geo(new T3.SphereGeometry(d[4], 18, 8, 0, TAU, 0, Math.asin(d[1] / d[4]))); q.rotateX(Math.PI / 2); return q; });
-    var lids = [];
+    var lids = [], looks = [];
     [-1, 1].forEach(function (s) {
       var e = new T3.Group(); e.position.set(s * E.x, E.y, E.z); e.rotation.x = E.tilt; e.scale.set(E.r, E.r * 1.14, E.r * 0.42); f.add(e);
       add(e, ball, white, 0, 0, 0, false);
-      var look = new T3.Group(); look.rotation.y = -s * 0.12; e.add(look);
+      var look = new T3.Group(); look.rotation.y = -s * 0.12; look.userData.y0 = -s * 0.12; e.add(look); looks.push(look);
       for (var i = 0; i < 3; i++) { var q = add(look, dg[i], discs[i][0], 0, 0, 0, false); q.rotation.set(-discs[i][3], discs[i][2], 0); }
       var lid = add(e, cap, lidM, 0, 0, 0, false); lid.rotation.x = -0.72; lids.push(lid);   // прикрыта верхняя четверть глаза
     });
@@ -193,7 +193,7 @@ var Hero3D = (function () {
     var box = new T3.Box3().setFromObject(g), k = height / (box.max.y - box.min.y);
     g.scale.setScalar(k);
     var holder = new T3.Group(); holder.add(g);
-    return { holder: holder, g: g, body: body, wheels: wheels, lids: lids, r: W0.r * k, k: k, y0: S0.lift,
+    return { holder: holder, g: g, body: body, wheels: wheels, lids: lids, looks: looks, r: W0.r * k, k: k, y0: S0.lift,
              dispose: function () { own.forEach(function (x) { x.dispose(); }); mats.forEach(function (x) { x.dispose(); }); } };
   }
 
@@ -208,6 +208,18 @@ var Hero3D = (function () {
       else c = Math.sin(ph * Math.PI);
     }
     for (var i = 0; i < h.lids.length; i++) h.lids[i].rotation.x = -0.72 + c * 2.17;
+    /* Взгляд: раз в 2–5 с глаза переводятся за 0,2 с — вперёд, на зрителя или вверх (урок П-08). Неподвижные глаза — кукла. */
+    if (!h.gt || t < h.gt - 8) { h.gt = t + 1.5; h.gy = h.gp = h.gy1 = h.gp1 = 0; }
+    if (t >= h.gt) {
+      var r = Math.random();
+      h.gy1 = r < 0.35 ? 0 : r < 0.7 ? 0.34 : -0.2; h.gp1 = r > 0.85 ? -0.16 : r < 0.1 ? 0.1 : 0;
+      h.gt = t + 2 + Math.random() * 3;
+    }
+    var k = Math.min(1, (t - (h.gl || t)) / 0.2 * 3); h.gl = t;
+    h.gy += (h.gy1 - h.gy) * k; h.gp += (h.gp1 - h.gp) * k;
+    for (i = 0; i < (h.looks || []).length; i++) { h.looks[i].rotation.y = h.looks[i].userData.y0 + h.gy; h.looks[i].rotation.x = h.gp; }
+    /* Дыхание мотора: кузов чуть ходит на подвеске и покачивается (урок П-09), чтобы герой не замирал на уроке. */
+    h.body.position.y += Math.sin(t * 2.3) * 0.022; h.body.rotation.z = Math.sin(t * 1.4) * 0.012;
   }
 
   /* Снимок модели для 2D-экранов (гараж, выбор режима, знакомство, покраска, ремонт): ребёнок выбирает ту же машинку,
