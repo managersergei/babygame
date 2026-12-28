@@ -1,4 +1,6 @@
-/* ═══════════════ 17bw. ПРОИГРЫШ В БЕСКОНЕЧНОМ ═══════════════ */
+/* ═══════════════ 17bw. ПРОИГРЫШ В БЕСКОНЕЧНОМ ═══════════════
+   С 28.12.2026 поездка сюда не приходит: пустой бак, монстрик и робот её не обрывают (12-fuel, 13-physics).
+   Экран остался для ?s=over. */
 var over = { t: 0, reason: '', said: false, mon: '', sel: 0, call: 0 };   // sel: 0 — ещё раз, 1 — сменить машинку; call — сколько раз позвали играть снова
 
 function gameOver(reason) {
@@ -6,7 +8,7 @@ function gameOver(reason) {
   if (state !== 'play') return;
   state = 'over'; over.t = 0; over.reason = reason; over.said = false; over.sel = 0;
   over.mon = reason === 'robot' ? 'robot' : pick(['monster_a', 'monster_b', 'monster_c', 'monster_d']);
-  total += stars; if (stars > best) best = stars; bestShown = 0; saveScore();
+  if (stars > best) best = stars; bestShown = 0; saveScore();
   Mic.disarm(); A.engine(0, 1, false);
   A.land(); A.clunk();
   shake = 0;

@@ -15,14 +15,16 @@ const t0 = Date.now();
 let n = 0, lastT = 0;
 while (Date.now() - t0 < SEC * 1000) {
   const b = await page.evaluate(() => window.__bg());
-  count[b.state] = (count[b.state] || 0) + 1; n++; lastT = b.T;
+  const k = b.empty.on && b.state === "play" ? "empty" : b.state;   // стоянка у бака — не езда
+  count[k] = (count[k] || 0) + 1; n++; lastT = b.T;
   await page.waitForTimeout(200);
 }
 const pct = k => ((count[k] || 0) / n * 100).toFixed(0);
 console.log(`заезд ${lastT.toFixed(0)} с, замеров ${n}`);
 console.log(`  езда (play): ${pct("play")}%`);
+console.log(`  стоянка у пустого бака (empty): ${pct("empty")}%`);
 console.log(`  урок слова (lesson): ${pct("lesson")}%`);
 console.log(`  мастерская и авария (repair/crash): ${(+pct("repair") + +pct("crash")).toFixed(0)}%`);
-console.log(`  остальное (знакомство, экраны): ${(100 - pct("play") - pct("lesson") - (+pct("repair") + +pct("crash"))).toFixed(0)}%`);
+console.log(`  остальное (знакомство, экраны): ${(100 - pct("play") - pct("empty") - pct("lesson") - (+pct("repair") + +pct("crash"))).toFixed(0)}%`);
 console.log("  всё: " + Object.keys(count).map(k => `${k} ${pct(k)}%`).join(", "));
 await browser.close();

@@ -20,7 +20,7 @@ var FIXED = /[?&]fixed=1/.test(location.search);
 var FRAMES = 0, SNAPS = [];
 
 function stepState(dt) {
-  rideT += dt;                                     // часы поездки: идут и на уроке, сброс — resetRhythm()
+  if (state !== 'play' || !outOfFuel) rideT += dt;                                     // часы поездки: идут и на уроке, сброс — resetRhythm()
   if (state === 'name') updateName(dt);
   else if (state === 'ask') updateAsk(dt);
   else if (state === 'paint') updatePaint(dt);
@@ -104,6 +104,7 @@ function frame(ts) {
       }
     }
   } else simAcc = 0;                          // в меню симуляция стоит: иначе вход в игру начнётся рывком
+  countTotal();
 
   g.fillStyle = TH().sky[1];                                 // фон-подложка: без неё видны хвосты кадра
   g.fillRect(0, 0, W, H);
@@ -161,7 +162,7 @@ function frame(ts) {
   } else {
     drawPlayScene();
     drawHUD();
-    if (emptyShown) drawEmptyScreen();
+    if (emptyShown) emptyTap();
   }
 
   if (DBG) {
@@ -253,7 +254,7 @@ function ready() {
   if (dm) damage = +dm;
   if (q === 'over') {
     car = CARS[sel]; tune(); resetWorld(); easy = true; story = false;
-    stars = 63; score = 810; state = 'play'; gameOver('fuel');
+    stars = totSeen = 63; score = 810; state = 'play'; gameOver('fuel');
   }
   else if (q === 'paint') {
     car = CARS[sel]; tune(); resetWorld(); easy = true; story = true; stage = 3; toPaintStage();
@@ -288,7 +289,7 @@ function ready() {
   }
   else if (q === 'endless') {                     // dev: сразу катимся, без сюжета и голоса
     car = CARS[sel]; tune(); resetWorld(); easy = true; story = false; voiceCtl = false;
-    stars = +((location.search.match(/[?&]st=(\d+)/) || [])[1]) || 30;
+    stars = totSeen = +((location.search.match(/[?&]st=(\d+)/) || [])[1]) || 30;
     state = 'play';
     if (/[?&]rail=1/.test(location.search)) objs.push({ t: 'rail', x: carX + 900 * S });
   }
@@ -320,6 +321,7 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
       if (k === 'clear') { objs.length = 0; damage = 0; fuel = 1; lastFuelX = carX; }
       else if (k === 'flee') { robot.on = true; robot.flee = true; robot.x = carX - 60 * S; }
       else if (k === 'chase') { robot.on = true; robot.flee = false; robot.life = 0; robot.told = 1; robot.x = carX - 500 * S; }
+      else if (k === 'dry') fuel = 1e-6;
       else if (k === 'crash') toBreakdown('test');
       else if (k === 'fly') { rep.phase = 'fix'; rep.wheels.forEach(function (w) { w.y = 0; w.vy = 0; w.fly = 0.01; }); }
       else if (k === 'wash') toWashStage();
@@ -363,6 +365,9 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
                said: les.said, recs: Rec.count(), rec: Mic.recording(),
                word: { t: +wordT.toFixed(1), due: +wordDue.toFixed(1), want: wantEl, armed: wordArmed, next: nextLessonKey(), met: Object.keys(metEl).length },
                chase: { on: robot.on, flee: robot.flee, n: chaseN, t: +robotT.toFixed(1), due: +robotDue.toFixed(1) },
+               empty: { on: outOfFuel, stopped: emptyShown, t: +emptyT.toFixed(2), n: refuels, run: +dryRun.toFixed(2),   // тест: сцена пустого бака
+                        can: helpCan ? Math.round((helpCan.x - carX) / S) : null },
+               theme: themeIx, robotDx: Math.round((carX - robot.x) / S),
                mons: objs.filter(function (o) { return o.t === 'mon'; }).length,
                S: S, spd: Math.round(spd / S), damage: damage, breakN: breakN,
                tilt: +tilt.toFixed(4), gh: Math.round(groundProbe(carX, carY) / S), grounded: grounded,   // тест: честный наклон по уклону

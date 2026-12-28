@@ -25,6 +25,9 @@ var stars = 0, row = 0, combo = 0, comboT = 0;
 var objs = [], parts = [], texts = [];
 var nextX = 0, lastFuelX = 0, archPending = false;
 var fuel = 1, outOfFuel = false, emptyShown = false, beepT = 0, lowT = 0, refuels = 0;
+/* Пустой бак: dryT — сколько ищем ровное место для остановки, coastA — торможение накатом, dryRun — секунды
+   с последней капли, emptyT — секунды после полной остановки, helpCan — канистра, которая приехала на помощь. */
+var dryT = 0, coastA = 0, dryRun = 0, emptyT = 0, helpCan = null;
 /* Каждый десятый собранный бензин чуть увеличивает бак: видно по шкале, сбрасывается после проигрыша. */
 var fuelPicks = 0, tankMul = 1;
 var celebrate = 0, flash = 0, flashX = null, flashY = null, shake = 0, sirenT = 0, fxT = 0, T = 0;
@@ -78,6 +81,17 @@ var PHYS = CFG.reg('PHYS', {
   pitchW:  [3,     30, 0.5, 'жёсткость клевка кузова'],
   pitchK:  [0,    0.4, 0.01,'клевок на разгоне и торможении']
 });
+
+/* «Сколько всего» растёт вместе со счётом поездки, в любом режиме: каждая звезда — один раз.
+   totSeen — сколько звёзд этой поездки уже учтено; обнуляется там же, где stars. */
+var totSeen = 0;
+function countTotal() {
+  if (stars > totSeen) {
+    total += stars - totSeen;
+    try { localStorage.setItem('babygame.total', String(total)); } catch (e) {}   // не saveScore(): в «руле» рекорд ведёт сам режим
+  }
+  totSeen = stars;
+}
 
 function tune() {
   CRUISE  = PHYS.cruise  * S;

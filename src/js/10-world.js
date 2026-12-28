@@ -8,6 +8,7 @@ function resetWorld() {
   lowX = 0; obsRun = 0;
   archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; idleN = 0;
   fuel = 1; outOfFuel = false; emptyShown = false; beepT = 0; lowT = 0; refuels = 0;
+  dryT = 0; dryRun = 0; emptyT = 0; helpCan = null; totSeen = 0;
 }
 
 function spawnFuel(x) {
@@ -156,7 +157,7 @@ function canSummon(k) {                            // можно ли прямо
   if (k === 'jump0' || k === 'gas0') return true;  // сценарий старта — по rideT
   if (PROP_KIND[k]) return (TH().props || []).indexOf(k) >= 0 && patternFor('prop');
   if (ROAD_EL[k])   return patternFor(k);
-  if (k === 'robot') return !!unlockedNow().robot && !robot.on;
+  if (k === 'robot') return !!unlockedNow().robot && !robot.on && (!chaseN || robotT >= TUNE.robotRest);
   if (k === 'train') return stars > 20;
   return !!(SKY_EL[k] || k === 'fuel' || k === 'bucket' || k === 'rocket');
 }

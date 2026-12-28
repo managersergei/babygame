@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-0d6cbf15cd';
+var BUILD_ID = 'src-e2be7c25bd';
 
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -1621,6 +1621,7 @@ var TUNE = {
   robotMin:    45,
   robotMax:    75,
   robotLife:   14,
+  robotRest:   15,
   robotStart:  760,
   robotSpeed:  1.06,
   monSpeed:    110,
@@ -1655,6 +1656,7 @@ CFG.reg('TUNE', TUNE, {
   robotMin:      [   5,  180,  1,   'с до погони: мин'],
   robotMax:      [  10,  300,  1,   'с до погони: макс'],
   robotLife:     [   3,   40,  1,   'с длится погоня'],
+  robotRest:     [   0,   60,  1,   'с передышки после погони до слова РОБОТ'],
   robotStart:    [ 200, 2000, 10,   'px позади появляется робот'],
   robotSpeed:    [   1,  1.6, 0.01, 'во сколько раз робот быстрее крейсерской'],
   monSpeed:      [  20,  400,  5,   'px/с монстрик навстречу'],
@@ -1842,6 +1844,9 @@ var objs = [], parts = [], texts = [];
 var nextX = 0, lastFuelX = 0, archPending = false;
 var fuel = 1, outOfFuel = false, emptyShown = false, beepT = 0, lowT = 0, refuels = 0;
 
+
+var dryT = 0, coastA = 0, dryRun = 0, emptyT = 0, helpCan = null;
+
 var fuelPicks = 0, tankMul = 1;
 var celebrate = 0, flash = 0, flashX = null, flashY = null, shake = 0, sirenT = 0, fxT = 0, T = 0;
 var starWas = -1, starPopT = -9;
@@ -1895,6 +1900,17 @@ var PHYS = CFG.reg('PHYS', {
   pitchK:  [0,    0.4, 0.01,'клевок на разгоне и торможении']
 });
 
+
+
+var totSeen = 0;
+function countTotal() {
+  if (stars > totSeen) {
+    total += stars - totSeen;
+    try { localStorage.setItem('babygame.total', String(total)); } catch (e) {}
+  }
+  totSeen = stars;
+}
+
 function tune() {
   CRUISE  = PHYS.cruise  * S;
   EASYSPD = PHYS.easySpd * S;
@@ -1944,6 +1960,7 @@ function resetWorld() {
   lowX = 0; obsRun = 0;
   archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; idleN = 0;
   fuel = 1; outOfFuel = false; emptyShown = false; beepT = 0; lowT = 0; refuels = 0;
+  dryT = 0; dryRun = 0; emptyT = 0; helpCan = null; totSeen = 0;
 }
 
 function spawnFuel(x) {
@@ -2092,7 +2109,7 @@ function canSummon(k) {
   if (k === 'jump0' || k === 'gas0') return true;
   if (PROP_KIND[k]) return (TH().props || []).indexOf(k) >= 0 && patternFor('prop');
   if (ROAD_EL[k])   return patternFor(k);
-  if (k === 'robot') return !!unlockedNow().robot && !robot.on;
+  if (k === 'robot') return !!unlockedNow().robot && !robot.on && (!chaseN || robotT >= TUNE.robotRest);
   if (k === 'train') return stars > 20;
   return !!(SKY_EL[k] || k === 'fuel' || k === 'bucket' || k === 'rocket');
 }
@@ -2448,7 +2465,11 @@ function groundHeightAt(x, y) {
 
 function action() {
   A.init(); idleT = 0; idleN = 0;
-  if (outOfFuel) { refuel(); return; }
+  if (outOfFuel) {
+    if (emptyShown && emptyT >= EMPTY.tap) refuel();
+    else squash = 0.12;
+    return;
+  }
   var cw = vehW(car.id, car.h * S);
 
 
@@ -2537,14 +2558,80 @@ function doFx(cw) {
 }
 
 
+
+
+var EMPTY = {
+  coast: 1.2,
+  tap:   0.6,
+  auto:  6,
+  can:   1.6,
+  look:  3
+};
+
+
+function dryPlace(dt) {
+  dryT += dt;
+  if (!grounded || ghRamp) return false;
+  var a = Math.max(190 * S, spd / EMPTY.coast), stop = carX + spd * spd / (2 * a);
+  for (var i = 0; i < objs.length; i++) {
+    var o = objs[i], end = o.x + (o.w || 0);
+    if (/^(rail|pit|ramp|plat)$/.test(o.t)) {
+      if (end > carX - 130 * S && o.x - (o.w || 0) * 0.5 < stop + 260 * S) return false;
+    } else if (dryT < EMPTY.look && !o.hit && !o.done && /^(cone|puddle|ball|mon|fuel|arch|tlight|sheep)$/.test(o.t)) {
+      if (o.x > carX - 60 * S && o.x < stop + (o.t === 'mon' ? 460 : 330) * S) return false;
+    }
+  }
+  return true;
+}
+function runDry() {
+  outOfFuel = true; jumps = 0; dryT = 0; dryRun = 0; emptyT = 0;
+  coastA = Math.max(190 * S, spd / EMPTY.coast);
+  A.sputter(); A.engine(0, 1, false);
+  if (story && stageFired && curStage().lesson === 'fuel' && !learned.fuel) return;
+  helpCan = { t:'fuel', x: carX + W, y: 58 * S, ph: 0, help: 1, pour: 0 };
+  objs.push(helpCan); placeCan();
+}
+
+function placeCan() {
+  var k = clamp(dryRun / EMPTY.can, 0, 1), e = 1 - Math.pow(1 - k, 3),
+      near = vehW(car.id, car.h * S) * 0.5 + 130 * S;
+  helpCan.x = carX + lerp(W - CARX + 80 * S, near, e);
+  helpCan.y = 58 * S + Math.abs(Math.sin(dryRun * 4)) * (12 + 14 * clamp(emptyT * 2, 0, 1)) * S;
+}
+
+function stepEmpty(dt) {
+  dryRun += dt; idleT = 0;
+  if (helpCan) placeCan();
+  if (!emptyShown) return false;
+  emptyT += dt;
+  if (emptyT < EMPTY.auto) return false;
+  refuel(); return true;
+}
+
+function stepPour(dt) {
+  if (!helpCan || !helpCan.pour) return;
+  helpCan.pour -= dt;
+  var k = clamp(1 - helpCan.pour / 0.35, 0, 1);
+  helpCan.x = lerp(helpCan.x, carX, k); helpCan.y = lerp(helpCan.y, carY + car.h * S * 0.9, k);
+  if (helpCan.pour > 0) return;
+  var i = objs.indexOf(helpCan); if (i >= 0) objs.splice(i, 1);
+  helpCan = null;
+}
+
 function refuel() {
+  emptyT = 0; if (helpCan) helpCan.pour = 0.35;
   fuel = 1; outOfFuel = false; emptyShown = false; lowT = 0; refuels++;
   spd = (easy ? EASYSPD : CRUISE) * 0.7;
   flash = 0.3;
   A.fuelUp(); A.say('Поехали!');
   burst(carX, carY + car.h * S * 0.5, 26, ['#ff4d4d','#ffd93d','#fff'], 320 * S, 'spark');
   popText('ПОЛНЫЙ БАК!', carX, carY + car.h * S, '#ffd93d');
-  spawnFuel(carX + 760 * S);
+
+  if (!objs.some(function (o) { return o.t === 'fuel' && !o.help && o.x > carX && o.x < carX + 1600 * S; })) {
+    var was = lastFuelX;
+    spawnFuel(carX + Math.max(760 * S, W - CARX + 100 * S));
+    lastFuelX = Math.max(was, lastFuelX);
+  }
   setPad();
 }
 
@@ -2593,24 +2680,11 @@ function drawFuelBar() {
   }
 }
 
-function drawEmptyScreen() {
-  g.save();
-  g.fillStyle = 'rgba(15,25,45,.62)'; g.fillRect(0, 0, W, H);
-  var bob = Math.sin(T * 2.2) * 10 * S;
-  spr('fuel', W / 2, H * 0.60 + bob, 220 * S);
-  outText('БЕНЗИН ЗАКОНЧИЛСЯ!', W / 2, H * 0.24, 60 * S, '#fff', '#c0392b');
 
-  g.save();
-  g.font = '900 ' + (46 * S) + 'px "Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
-  var stw = g.measureText(String(stars)).width;
-  g.restore();
-  spr('star', W / 2 - stw / 2 - 34 * S, H * 0.335 + 14 * S, 58 * S);
-  outText(String(stars), W / 2 + 20 * S, H * 0.335, 46 * S, '#ffd93d', '#7a4b00', 'right');
-  g.globalAlpha = 0.55 + Math.sin(T * 4.5) * 0.45;
-  outText(KEYW('ЗАПРАВИТЬСЯ!'), W / 2, H * 0.74, 44 * S, '#fff', '#e0691f');
-  g.restore();
+function emptyTap() {
+  tapReset();
+  tapZone(W / 2, H / 2, W, H, function () { if (outOfFuel) action(); });
 }
-
 
 
 
@@ -2641,11 +2715,12 @@ function updatePlay(dt) {
     spd = Math.max(0, spd - 520 * S * dt);
     if (spd < 14 * S && celebrate < 1.2) { finishing = false; toResult(); return; }
   } else if (outOfFuel) {
-    spd = Math.max(0, spd - 190 * S * dt);
+    spd = Math.max(0, spd - coastA * dt);
+    if (stepEmpty(dt)) return;
     if (spd < 6 * S && !emptyShown) {
+      spd = 0;
       if (story && stageFired && !learned.fuel && curStage().lesson === 'fuel') { toLesson('fuel'); return; }
-      if (!story) { gameOver('fuel'); return; }
-      emptyShown = true; A.say('Бензин закончился!'); setPad();
+      emptyShown = true; emptyT = 0; A.say('Бензин закончился!'); setPad();
     }
     if (spd > 20 * S && RNG() < dt * 8)
       P({ x: carX - cw * 0.4, y: carY + ch * 0.5, vx: rnd(-160,-40)*S, vy: rnd(60,180)*S,
@@ -2678,10 +2753,8 @@ function updatePlay(dt) {
 
       if (!lowT && state === 'play' && !A.talking()) { lowT = 1; A.say('Мало бензина!'); }
     }
-    if (fuel <= 0) {
-      fuel = 0; outOfFuel = true; jumps = 0;
-      A.sputter(); A.engine(0, 1, false);
-    }
+    if (fuel <= 0) { fuel = 0; if (dryPlace(dt)) runDry(); }
+    else dryT = 0;
   }
 
 
@@ -2757,7 +2830,7 @@ function updatePlay(dt) {
   groundT = grounded ? groundT + dt : 0;
   if (!story && firstLessons()) return;
 
-  railT += dt;
+  if (!outOfFuel) railT += dt;
   if (!story && railT > 95 && stars > 20) { railT = 0; objs.push({ t:'rail', x: obsMark(obsFrom(carX + W * 1.6)) }); }
 
   rocketT += dt;
@@ -2793,22 +2866,22 @@ function updatePlay(dt) {
 
 
   idleT += dt;
-  if (idleT > 15 + idleN * 9 && !A.talking() && !emptyShown && idleN < 3) {
+  if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && idleN < 3) {
     idleT = 0; idleN++;
     A.say(voiceCtl && learned.jump ? 'Скажи прыжок — и машинка подпрыгнет!'
                                    : 'Нажимай пробел — машинка подпрыгнет!');
   }
 
 
-  updateStage(dt);
+  if (!outOfFuel) updateStage(dt);
 
 
   if (Math.abs(night - nightTo) > 0.002) {
     night += (nightTo - night) * Math.min(1, dt * 1.6);
-    if (nightTo > 0 && night >= 0.9 && story && !learned.light && curStage().lesson === 'light') { toLesson('light'); return; }
+    if (nightTo > 0 && night >= 0.9 && story && !outOfFuel && !learned.light && curStage().lesson === 'light') { toLesson('light'); return; }
   } else night = nightTo;
 
-  if (!story) {
+  if (!story && !outOfFuel) {
     if (wordDue <= 0 || robotDue <= 0) resetRhythm();
     wordT += dt;
     if (wantEl) {
@@ -2836,18 +2909,19 @@ function updatePlay(dt) {
 
 
       if (robot.life > 1.4 && !robot.told && !A.talking()) { robot.told = 1; A.say('Скорее, жми газ!'); }
-      if (carX - robot.x < 40 * S) { gameOver('robot'); return; }
-      if (robot.life > TUNE.robotLife || carX - robot.x > 1500 * S) {
+
+      var close = carX - robot.x < cw * 0.5 + 150 * S;
+      if (close || robot.life > TUNE.robotLife || carX - robot.x > 1500 * S) {
         robot.flee = true; A.cheer();
         A.say('Я тебя ещё потом догоню!');
       }
     }
   }
-  A.tense(robot.on && !robot.flee);
+  A.tense(robot.on && !robot.flee && !outOfFuel);
   if (robot.on) {
 
 
-    var rs = robot.flee ? -420 * S
+    var rs = robot.flee ? -420 * S : outOfFuel ? 0
            : (story ? spd + 62 * S
                     : (carX - robot.x < 300 * S ? spd + 30 * S : EASYSPD * TUNE.robotSpeed));
     robot.x += rs * dt;
@@ -2866,7 +2940,7 @@ function updatePlay(dt) {
   }
 
 
-  spawnAhead();
+  spawnAhead(); stepPour(dt);
   var bx0 = carX - cw * 0.36, bx1 = carX + cw * 0.36;
   var by0 = carY + 6 * S,     by1 = carY + ch * 0.92;
 
@@ -2875,7 +2949,7 @@ function updatePlay(dt) {
     if (o.x < carX - Math.max(W * 0.7, CARX + 420 * S)) {
       objs.splice(q, 1); continue; }
     o.ph = (o.ph || 0) + dt;
-    if (o.lesson) {
+    if (o.lesson && !outOfFuel) {
       var lsx = (o.x - carX) + CARX;
       if (lsx < W * 0.68 && lsx > W * 0.22) { o.lesson = false; toLesson(o.lessonKey || 'jump', o); return; }
       if (lsx <= W * 0.22) {
@@ -2928,7 +3002,7 @@ function updatePlay(dt) {
         if (!o.met && o.p > 0.12) { o.met = 1; markFirst(o, 'train'); }
 
 
-        if (trainOnLane(o) && Math.abs(carX - o.x) < 60 * S) {
+        if (!outOfFuel && trainOnLane(o) && Math.abs(carX - o.x) < 60 * S) {
           if (carY < 60 * S) { o.train = 0; o.done = 1; toBreakdown('train'); return; }
           o.flying = 1;
         }
@@ -2963,12 +3037,16 @@ function updatePlay(dt) {
       objs.splice(q, 1); continue;
     }
     if (o.t === 'mon') {
-      o.x -= TUNE.monSpeed * S * dt;
-      if (!o.said && o.x - carX < (W - CARX) * 0.9 && T - monTalk > 6 && !A.talking()) {
+      if (!outOfFuel) o.x -= TUNE.monSpeed * (o.bump ? 3 : 1) * S * dt;
+      if (!o.said && !outOfFuel && o.x - carX < (W - CARX) * 0.9 && T - monTalk > 6 && !A.talking()) {
         o.said = 1; monTalk = T; A.say(pick(MONSTER_LINES));
       }
-      if (!o.hit && bx1 > o.x - 36 * S && bx0 < o.x + 36 * S) {
-        if (by0 < 66 * S) { o.hit = true; gameOver('mon'); return; }
+      if (!o.hit && !outOfFuel && bx1 > o.x - 36 * S && bx0 < o.x + 36 * S) {
+        if (by0 < 66 * S) {
+          o.hit = o.bump = true; spd *= 0.45; A.clunk(); hurt('mon');
+          if (state !== 'play') return;
+          continue;
+        }
         o.hit = true; stars += 2; bumpRow(); A.coin(6);
         if (!A.talking()) { monTalk = T; A.say('Ой, перепрыгнул!'); }
         popText('ПЕРЕПРЫГНУЛ!', o.x, 150 * S, '#7bd66b');
@@ -2992,7 +3070,7 @@ function updatePlay(dt) {
         bumpRow();
         objs.splice(q, 1); continue;
       }
-    } else if (o.t === 'fuel') {
+    } else if (o.t === 'fuel' && !o.help) {
       var fy = o.y + Math.sin(o.ph * 2.2) * 8 * S;
       if (bx1 > o.x - 44*S && bx0 < o.x + 44*S && by1 > fy - 52*S && by0 < fy + 52*S) {
         fuel = Math.min(1, fuel + 0.45);
@@ -7522,6 +7600,8 @@ function drawCrash() {
 }
 
 
+
+
 var over = { t: 0, reason: '', said: false, mon: '', sel: 0, call: 0 };
 
 function gameOver(reason) {
@@ -7529,7 +7609,7 @@ function gameOver(reason) {
   if (state !== 'play') return;
   state = 'over'; over.t = 0; over.reason = reason; over.said = false; over.sel = 0;
   over.mon = reason === 'robot' ? 'robot' : pick(['monster_a', 'monster_b', 'monster_c', 'monster_d']);
-  total += stars; if (stars > best) best = stars; bestShown = 0; saveScore();
+  if (stars > best) best = stars; bestShown = 0; saveScore();
   Mic.disarm(); A.engine(0, 1, false);
   A.land(); A.clunk();
   shake = 0;
@@ -7854,6 +7934,7 @@ function armCommands() {
     if (!words.length) return;
     var m = Voice.match(sample, words);
     if (!m || !m.ok) return;
+    if (outOfFuel) { action(); return; }
     var key = CMD_OF[m.word.slice(4)];
     if (key === 'jump') { action(); popText('ПРЫЖОК!', carX, carY + car.h * S, '#ffd93d'); }
     else if (key === 'fuel') { fuel = Math.min(1, fuel + 0.5); A.fuelUp(); popText('БЕНЗИН!', carX, carY + car.h * S, '#7bd66b'); }
@@ -8716,7 +8797,7 @@ var Lane = {
     ln.objs = []; ln.spawnZ = 0.5; ln.decorZ = 0.3; ln.skyZ = 1.5;
     ln.t = 0; ln.hitT = 0; ln.jumps = 0; ln.autoT = 0; ln.hits = 0; ln.overs = 0; ln.takes = 0;
     parts.length = 0; texts.length = 0; objs.length = 0;
-    stars = 0; row = 0; celebrate = 0; shake = 0; flash = 0; themeIx = 0; themeFrom = 0; themeK = 1;
+    stars = 0; totSeen = 0; row = 0; celebrate = 0; shake = 0; flash = 0; themeIx = 0; themeFrom = 0; themeK = 1;
     learned = {}; metEl = {}; resetRhythm(); seedKnown();
     ln.best = 0; try { ln.best = +(localStorage.getItem('babygame.best') || 0) || 0; } catch (e) {}
     state = 'lane'; setPad();
@@ -11337,7 +11418,7 @@ var FIXED = /[?&]fixed=1/.test(location.search);
 var FRAMES = 0, SNAPS = [];
 
 function stepState(dt) {
-  rideT += dt;
+  if (state !== 'play' || !outOfFuel) rideT += dt;
   if (state === 'name') updateName(dt);
   else if (state === 'ask') updateAsk(dt);
   else if (state === 'paint') updatePaint(dt);
@@ -11421,6 +11502,7 @@ function frame(ts) {
       }
     }
   } else simAcc = 0;
+  countTotal();
 
   g.fillStyle = TH().sky[1];
   g.fillRect(0, 0, W, H);
@@ -11478,7 +11560,7 @@ function frame(ts) {
   } else {
     drawPlayScene();
     drawHUD();
-    if (emptyShown) drawEmptyScreen();
+    if (emptyShown) emptyTap();
   }
 
   if (DBG) {
@@ -11570,7 +11652,7 @@ function ready() {
   if (dm) damage = +dm;
   if (q === 'over') {
     car = CARS[sel]; tune(); resetWorld(); easy = true; story = false;
-    stars = 63; score = 810; state = 'play'; gameOver('fuel');
+    stars = totSeen = 63; score = 810; state = 'play'; gameOver('fuel');
   }
   else if (q === 'paint') {
     car = CARS[sel]; tune(); resetWorld(); easy = true; story = true; stage = 3; toPaintStage();
@@ -11605,7 +11687,7 @@ function ready() {
   }
   else if (q === 'endless') {
     car = CARS[sel]; tune(); resetWorld(); easy = true; story = false; voiceCtl = false;
-    stars = +((location.search.match(/[?&]st=(\d+)/) || [])[1]) || 30;
+    stars = totSeen = +((location.search.match(/[?&]st=(\d+)/) || [])[1]) || 30;
     state = 'play';
     if (/[?&]rail=1/.test(location.search)) objs.push({ t: 'rail', x: carX + 900 * S });
   }
@@ -11637,6 +11719,7 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);
       if (k === 'clear') { objs.length = 0; damage = 0; fuel = 1; lastFuelX = carX; }
       else if (k === 'flee') { robot.on = true; robot.flee = true; robot.x = carX - 60 * S; }
       else if (k === 'chase') { robot.on = true; robot.flee = false; robot.life = 0; robot.told = 1; robot.x = carX - 500 * S; }
+      else if (k === 'dry') fuel = 1e-6;
       else if (k === 'crash') toBreakdown('test');
       else if (k === 'fly') { rep.phase = 'fix'; rep.wheels.forEach(function (w) { w.y = 0; w.vy = 0; w.fly = 0.01; }); }
       else if (k === 'wash') toWashStage();
@@ -11680,6 +11763,9 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);
                said: les.said, recs: Rec.count(), rec: Mic.recording(),
                word: { t: +wordT.toFixed(1), due: +wordDue.toFixed(1), want: wantEl, armed: wordArmed, next: nextLessonKey(), met: Object.keys(metEl).length },
                chase: { on: robot.on, flee: robot.flee, n: chaseN, t: +robotT.toFixed(1), due: +robotDue.toFixed(1) },
+               empty: { on: outOfFuel, stopped: emptyShown, t: +emptyT.toFixed(2), n: refuels, run: +dryRun.toFixed(2),
+                        can: helpCan ? Math.round((helpCan.x - carX) / S) : null },
+               theme: themeIx, robotDx: Math.round((carX - robot.x) / S),
                mons: objs.filter(function (o) { return o.t === 'mon'; }).length,
                S: S, spd: Math.round(spd / S), damage: damage, breakN: breakN,
                tilt: +tilt.toFixed(4), gh: Math.round(groundProbe(carX, carY) / S), grounded: grounded,

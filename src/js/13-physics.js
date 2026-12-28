@@ -28,11 +28,12 @@ function updatePlay(dt) {
     spd = Math.max(0, spd - 520 * S * dt);
     if (spd < 14 * S && celebrate < 1.2) { finishing = false; toResult(); return; }
   } else if (outOfFuel) {
-    spd = Math.max(0, spd - 190 * S * dt);            // катимся по инерции
+    spd = Math.max(0, spd - coastA * dt);             // катимся по инерции
+    if (stepEmpty(dt)) return;
     if (spd < 6 * S && !emptyShown) {
+      spd = 0;
       if (story && stageFired && !learned.fuel && curStage().lesson === 'fuel') { toLesson('fuel'); return; }
-      if (!story) { gameOver('fuel'); return; }
-      emptyShown = true; A.say('Бензин закончился!'); setPad();
+      emptyShown = true; emptyT = 0; A.say('Бензин закончился!'); setPad();
     }
     if (spd > 20 * S && RNG() < dt * 8)
       P({ x: carX - cw * 0.4, y: carY + ch * 0.5, vx: rnd(-160,-40)*S, vy: rnd(60,180)*S,
@@ -65,10 +66,8 @@ function updatePlay(dt) {
          Не перебиваем ни урок, ни другую реплику. */
       if (!lowT && state === 'play' && !A.talking()) { lowT = 1; A.say('Мало бензина!'); }
     }
-    if (fuel <= 0) {
-      fuel = 0; outOfFuel = true; jumps = 0;
-      A.sputter(); A.engine(0, 1, false);
-    }
+    if (fuel <= 0) { fuel = 0; if (dryPlace(dt)) runDry(); }   // 12-fuel: встаём на ровном свободном месте
+    else dryT = 0;
   }
 
   /* --- прыжок/земля --- */
@@ -144,7 +143,7 @@ function updatePlay(dt) {
   groundT = grounded ? groundT + dt : 0;
   if (!story && firstLessons()) return;
 
-  railT += dt;                                   // очень редко — железнодорожный переезд
+  if (!outOfFuel) railT += dt;                   // очень редко — железнодорожный переезд
   if (!story && railT > 95 && stars > 20) { railT = 0; objs.push({ t:'rail', x: obsMark(obsFrom(carX + W * 1.6)) }); }
 
   rocketT += dt;                                 // на фоне периодически стартует ракета
@@ -180,22 +179,22 @@ function updatePlay(dt) {
      срабатывала даже у активного ребёнка: idleT рос от времени, а не от безделья.
      Теперь его обнуляет любое действие, а интервал растёт: 15 → 24 → 38 с. */
   idleT += dt;
-  if (idleT > 15 + idleN * 9 && !A.talking() && !emptyShown && idleN < 3) {
+  if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && idleN < 3) {
     idleT = 0; idleN++;
     A.say(voiceCtl && learned.jump ? 'Скажи прыжок — и машинка подпрыгнет!'
                                    : 'Нажимай пробел — машинка подпрыгнет!');
   }
 
   /* --- сценарий голосового режима --- */
-  updateStage(dt);
+  if (!outOfFuel) updateStage(dt);
   /* Ночь ведём к цели в обе стороны: наплыв был плавным, а рассвет — рубленым
      кадром (night = 0 в один присест). Теперь светает за те же ~1,3 секунды. */
   if (Math.abs(night - nightTo) > 0.002) {
     night += (nightTo - night) * Math.min(1, dt * 1.6);
-    if (nightTo > 0 && night >= 0.9 && story && !learned.light && curStage().lesson === 'light') { toLesson('light'); return; }
+    if (nightTo > 0 && night >= 0.9 && story && !outOfFuel && !learned.light && curStage().lesson === 'light') { toLesson('light'); return; }
   } else night = nightTo;
 
-  if (!story) {                                        // ритм бесконечного режима: слово важнее робота
+  if (!story && !outOfFuel) {                          // ритм бесконечного режима: слово важнее робота; у пустого бака стоит
     if (wordDue <= 0 || robotDue <= 0) resetRhythm();  // старт мимо beginStage (?s=play)
     wordT += dt;
     if (wantEl) {                                    // заказ висит — дорога должна показать предмет
@@ -223,18 +222,19 @@ function updatePlay(dt) {
          машинка — 235*S/с, разрыв в 760*S закрывался за 6,6 с при погоне в 14 с.
          И за эти шесть секунд ему ни разу не говорили, что делать. */
       if (robot.life > 1.4 && !robot.told && !A.talking()) { robot.told = 1; A.say('Скорее, жми газ!'); }
-      if (carX - robot.x < 40 * S) { gameOver('robot'); return; }
-      if (robot.life > TUNE.robotLife || carX - robot.x > 1500 * S) {
+      /* Подъехал вплотную, но машинки не касается: отстаёт сам, поездка идёт дальше, звёзды целы. */
+      var close = carX - robot.x < cw * 0.5 + 150 * S;
+      if (close || robot.life > TUNE.robotLife || carX - robot.x > 1500 * S) {
         robot.flee = true; A.cheer();
         A.say('Я тебя ещё потом догоню!');
       }
     }
   }
-  A.tense(robot.on && !robot.flee);            // погоня слышна, а не только видна
+  A.tense(robot.on && !robot.flee && !outOfFuel);            // погоня слышна, а не только видна
   if (robot.on) {
     // робот едет со своей скоростью: на полном газу от него можно уехать
     /* Вплотную робот сбавляет: угроза остаётся, но проигрыш перестаёт быть неизбежным. */
-    var rs = robot.flee ? -420 * S
+    var rs = robot.flee ? -420 * S : outOfFuel ? 0       // у пустого бака погоня ждёт
            : (story ? spd + 62 * S
                     : (carX - robot.x < 300 * S ? spd + 30 * S : EASYSPD * TUNE.robotSpeed));
     robot.x += rs * dt;
@@ -253,7 +253,7 @@ function updatePlay(dt) {
   }
 
   /* --- объекты --- */
-  spawnAhead();
+  spawnAhead(); stepPour(dt);
   var bx0 = carX - cw * 0.36, bx1 = carX + cw * 0.36;
   var by0 = carY + 6 * S,     by1 = carY + ch * 0.92;
 
@@ -262,7 +262,7 @@ function updatePlay(dt) {
     if (o.x < carX - Math.max(W * 0.7, CARX + 420 * S)) {   // на узком экране платформа исчезала ещё в кадре
       objs.splice(q, 1); continue; }
     o.ph = (o.ph || 0) + dt;
-    if (o.lesson) {
+    if (o.lesson && !outOfFuel) {
       var lsx = (o.x - carX) + CARX;                              // где предмет на экране
       if (lsx < W * 0.68 && lsx > W * 0.22) { o.lesson = false; toLesson(o.lessonKey || 'jump', o); return; }
       if (lsx <= W * 0.22) {                                       // проскочили — слово подождёт следующего раза
@@ -315,7 +315,7 @@ function updatePlay(dt) {
         if (!o.met && o.p > 0.12) { o.met = 1; markFirst(o, 'train'); }   // урок пораньше: до полотна ещё есть время
         // опасно, только пока состав идёт по самой дороге
         // опасно, пока хоть один вагон на полотне, машинка на переезде и не в воздухе
-        if (trainOnLane(o) && Math.abs(carX - o.x) < 60 * S) {
+        if (!outOfFuel && trainOnLane(o) && Math.abs(carX - o.x) < 60 * S) {
           if (carY < 60 * S) { o.train = 0; o.done = 1; toBreakdown('train'); return; }
           o.flying = 1;                            // машинка сейчас над составом
         }
@@ -350,12 +350,16 @@ function updatePlay(dt) {
       objs.splice(q, 1); continue;
     }
     if (o.t === 'mon') {
-      o.x -= TUNE.monSpeed * S * dt;
-      if (!o.said && o.x - carX < (W - CARX) * 0.9 && T - monTalk > 6 && !A.talking()) {
+      if (!outOfFuel) o.x -= TUNE.monSpeed * (o.bump ? 3 : 1) * S * dt;   // задел машинку — убегает быстрее
+      if (!o.said && !outOfFuel && o.x - carX < (W - CARX) * 0.9 && T - monTalk > 6 && !A.talking()) {
         o.said = 1; monTalk = T; A.say(pick(MONSTER_LINES));
       }                                    // монстрик бежит навстречу
-      if (!o.hit && bx1 > o.x - 36 * S && bx0 < o.x + 36 * S) {
-        if (by0 < 66 * S) { o.hit = true; gameOver('mon'); return; }
+      if (!o.hit && !outOfFuel && bx1 > o.x - 36 * S && bx0 < o.x + 36 * S) {
+        if (by0 < 66 * S) {                      // как яма: удар и замедление, поездка продолжается
+          o.hit = o.bump = true; spd *= 0.45; A.clunk(); hurt('mon');
+          if (state !== 'play') return;          // четвёртый удар — в мастерскую
+          continue;
+        }
         o.hit = true; stars += 2; bumpRow(); A.coin(6);
         if (!A.talking()) { monTalk = T; A.say('Ой, перепрыгнул!'); }
         popText('ПЕРЕПРЫГНУЛ!', o.x, 150 * S, '#7bd66b');
@@ -379,7 +383,7 @@ function updatePlay(dt) {
         bumpRow();
         objs.splice(q, 1); continue;
       }
-    } else if (o.t === 'fuel') {
+    } else if (o.t === 'fuel' && !o.help) {
       var fy = o.y + Math.sin(o.ph * 2.2) * 8 * S;
       if (bx1 > o.x - 44*S && bx0 < o.x + 44*S && by1 > fy - 52*S && by0 < fy + 52*S) {
         fuel = Math.min(1, fuel + 0.45);

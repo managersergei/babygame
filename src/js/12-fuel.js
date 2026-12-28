@@ -1,12 +1,78 @@
 /* ═══════════════ 9. БЕНЗИН ═══════════════ */
+/* Бак опустел — поездка не кончается. Машинка докатывается, канистра приезжает к ней, касание или
+   EMPTY.auto секунд ожидания — и едем дальше с теми же звёздами, в том же месте. */
+var EMPTY = {
+  coast: 1.2,    // c накатом до остановки
+  tap:   0.6,    // c после остановки, когда нажатие уже заправляет
+  auto:  6,      // c после остановки — заправляемся сами
+  can:   1.6,    // c канистра въезжает из-за края кадра
+  look:  3       // c ищем свободное место; яму, трамплин, платформу и переезд проезжаем всегда
+};
+
+/* Можно ли встать здесь: на земле, и там, где остановимся, ничего не стоит. */
+function dryPlace(dt) {
+  dryT += dt;
+  if (!grounded || ghRamp) return false;
+  var a = Math.max(190 * S, spd / EMPTY.coast), stop = carX + spd * spd / (2 * a);
+  for (var i = 0; i < objs.length; i++) {
+    var o = objs[i], end = o.x + (o.w || 0);
+    if (/^(rail|pit|ramp|plat)$/.test(o.t)) {
+      if (end > carX - 130 * S && o.x - (o.w || 0) * 0.5 < stop + 260 * S) return false;
+    } else if (dryT < EMPTY.look && !o.hit && !o.done && /^(cone|puddle|ball|mon|fuel|arch|tlight|sheep)$/.test(o.t)) {
+      if (o.x > carX - 60 * S && o.x < stop + (o.t === 'mon' ? 460 : 330) * S) return false;
+    }
+  }
+  return true;
+}
+function runDry() {
+  outOfFuel = true; jumps = 0; dryT = 0; dryRun = 0; emptyT = 0;
+  coastA = Math.max(190 * S, spd / EMPTY.coast);
+  A.sputter(); A.engine(0, 1, false);
+  if (story && stageFired && curStage().lesson === 'fuel' && !learned.fuel) return;   // дальше ведёт урок БЕНЗИН
+  helpCan = { t:'fuel', x: carX + W, y: 58 * S, ph: 0, help: 1, pour: 0 };
+  objs.push(helpCan); placeCan();
+}
+/* Канистра едет относительно машинки: пока та докатывается, место встречи не уплывает. */
+function placeCan() {
+  var k = clamp(dryRun / EMPTY.can, 0, 1), e = 1 - Math.pow(1 - k, 3),
+      near = vehW(car.id, car.h * S) * 0.5 + 130 * S;
+  helpCan.x = carX + lerp(W - CARX + 80 * S, near, e);
+  helpCan.y = 58 * S + Math.abs(Math.sin(dryRun * 4)) * (12 + 14 * clamp(emptyT * 2, 0, 1)) * S;   // подпрыгивает: «я здесь»
+}
+/* Шаг сцены, пока бак пуст. true — заправились сами. */
+function stepEmpty(dt) {
+  dryRun += dt; idleT = 0;
+  if (helpCan) placeCan();
+  if (!emptyShown) return false;
+  emptyT += dt;
+  if (emptyT < EMPTY.auto) return false;
+  refuel(); return true;
+}
+/* После заправки канистра ныряет в машинку — и только потом исчезает. */
+function stepPour(dt) {
+  if (!helpCan || !helpCan.pour) return;
+  helpCan.pour -= dt;
+  var k = clamp(1 - helpCan.pour / 0.35, 0, 1);
+  helpCan.x = lerp(helpCan.x, carX, k); helpCan.y = lerp(helpCan.y, carY + car.h * S * 0.9, k);
+  if (helpCan.pour > 0) return;
+  var i = objs.indexOf(helpCan); if (i >= 0) objs.splice(i, 1);
+  helpCan = null;
+}
+
 function refuel() {
+  emptyT = 0; if (helpCan) helpCan.pour = 0.35;
   fuel = 1; outOfFuel = false; emptyShown = false; lowT = 0; refuels++;
   spd = (easy ? EASYSPD : CRUISE) * 0.7;
   flash = 0.3;
   A.fuelUp(); A.say('Поехали!');
   burst(carX, carY + car.h * S * 0.5, 26, ['#ff4d4d','#ffd93d','#fff'], 320 * S, 'spark');
   popText('ПОЛНЫЙ БАК!', carX, carY + car.h * S, '#ffd93d');
-  spawnFuel(carX + 760 * S);
+  /* Следующая канистра — за краем кадра, и только если впереди ещё нет другой. */
+  if (!objs.some(function (o) { return o.t === 'fuel' && !o.help && o.x > carX && o.x < carX + 1600 * S; })) {
+    var was = lastFuelX;
+    spawnFuel(carX + Math.max(760 * S, W - CARX + 100 * S));
+    lastFuelX = Math.max(was, lastFuelX);
+  }
   setPad();
 }
 
@@ -55,21 +121,8 @@ function drawFuelBar() {
   }
 }
 
-function drawEmptyScreen() {
-  g.save();
-  g.fillStyle = 'rgba(15,25,45,.62)'; g.fillRect(0, 0, W, H);
-  var bob = Math.sin(T * 2.2) * 10 * S;
-  spr('fuel', W / 2, H * 0.60 + bob, 220 * S);
-  outText('БЕНЗИН ЗАКОНЧИЛСЯ!', W / 2, H * 0.24, 60 * S, '#fff', '#c0392b');
-  /* Счёт звёзд — иконкой и числом, как в HUD: слово «звёздочек» ребёнок не прочтёт. */
-  g.save();
-  g.font = '900 ' + (46 * S) + 'px "Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
-  var stw = g.measureText(String(stars)).width;
-  g.restore();
-  spr('star', W / 2 - stw / 2 - 34 * S, H * 0.335 + 14 * S, 58 * S);
-  outText(String(stars), W / 2 + 20 * S, H * 0.335, 46 * S, '#ffd93d', '#7a4b00', 'right');
-  g.globalAlpha = 0.55 + Math.sin(T * 4.5) * 0.45;
-  outText(KEYW('ЗАПРАВИТЬСЯ!'), W / 2, H * 0.74, 44 * S, '#fff', '#e0691f');
-  g.restore();
+/* Пустой бак: ни плёнки, ни надписей — сцена живая. Касание в любом месте кадра — то же, что пробел. */
+function emptyTap() {
+  tapReset();
+  tapZone(W / 2, H / 2, W, H, function () { if (outOfFuel) action(); });
 }
-

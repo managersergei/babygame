@@ -232,6 +232,7 @@ function armCommands() {
     if (!words.length) return;
     var m = Voice.match(sample, words);
     if (!m || !m.ok) return;
+    if (outOfFuel) { action(); return; }           // у пустого бака любая команда — «заправь»
     var key = CMD_OF[m.word.slice(4)];
     if (key === 'jump') { action(); popText('ПРЫЖОК!', carX, carY + car.h * S, '#ffd93d'); }
     else if (key === 'fuel') { fuel = Math.min(1, fuel + 0.5); A.fuelUp(); popText('БЕНЗИН!', carX, carY + car.h * S, '#7bd66b'); }
