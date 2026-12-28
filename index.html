@@ -275,7 +275,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-2a6de93d94';                    // tools/build.mjs: хеш исходников
+var BUILD_ID = 'src-7eef326fdb';                    // tools/build.mjs: хеш исходников
 /* dev: сообщаем родителю о падениях, чтобы ловить их автопроверкой */
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -4114,7 +4114,8 @@ var Hero3D = (function () {
   var st = 0, T3 = null, mergeG = null, M = {}, TEX = {};
   var DIR = 'assets/3d/kenney/car-kit/';
   var FILES = { truck: 'truck.glb', firetruck: 'firetruck.glb', police: 'police.glb', bigwheel: 'wheel-tractor-back.glb' };
-  var KIND = { monster: 'truck', fire: 'firetruck', police: 'police' };
+  var KIND = { monster: 'truck', fire: 'firetruck', police: 'police', race: 'race' };
+  var MODEL = { race: 'police' };                           // «Молния» — тот же седан набора: ниже, красный, со спойлером и молнией
 
   function load() {
     if (st !== 0 || !R3D.ready()) return;
@@ -4130,7 +4131,7 @@ var Hero3D = (function () {
   function has(id) { return st === 2 && !!KIND[id]; }
 
   /* ── перекраска палитры набора. Правило: (оттенок°, насыщенность, яркость) → новое или null ── */
-  var BODY = { truck: [32, 0.9, 0.97], police: [208, 0.78, 0.78], firetruck: [357, 0.8, 0.95] };
+  var BODY = { truck: [32, 0.9, 0.97], police: [208, 0.78, 0.78], firetruck: [357, 0.8, 0.95], race: [354, 0.84, 0.95] };
   var REPAINT = { black: [230, 0.18, 0.24], red: [357, 0.82, 0.9], yellow: [48, 0.9, 0.97] };   // покраска из уроков
   var GLASS = [225, 0.5, 0.3];
   function isGrey(s, v) { return s < 0.27 && v > 0.36 && v < 0.68; }
@@ -4138,6 +4139,8 @@ var Hero3D = (function () {
   function rule(name, B) {
     if (name === 'truck') return function (h, s, v) {
       return isGlass(h, s, v) ? GLASS : h > 125 && h < 175 && s > 0.3 ? [B[0], B[1], B[2] + (v - 0.7) * 0.6] : isGrey(s, v) ? [228, 0.22, v * 0.62] : null; };
+    if (name === 'race') return function (h, s, v) {          // серый кузов и синяя мигалка — в цвет кузова, белое остаётся полосами
+      return isGlass(h, s, v) ? GLASS : isGrey(s, v) ? [B[0], B[1], B[2] + (v - 0.45) * 0.9] : h > 190 && h < 260 && s > 0.3 ? [B[0], B[1], B[2]] : null; };
     if (name === 'police') return function (h, s, v) {
       return isGlass(h, s, v) ? GLASS : isGrey(s, v) ? [B[0], B[1], B[2] + (v - 0.45) * 0.9] : null; };
     return function (h, s, v) {
@@ -4177,11 +4180,13 @@ var Hero3D = (function () {
     firetruck: { body: [1.06, 1.06, 0.74], lift: 0.06, wheel: { r: 0.4, w: 0.34, x: 0.6, zf: 0.72, zb: -0.62 },
       eye: { x: 0.28, y: 1.4, z: 1.03, r: 0.29, tilt: -0.05 }, mouth: { y: 0.7, z: 1.32, w: 0.78, h: 0.29 } },
     police: { body: [1.06, 1.2, 0.8], lift: 0.06, wheel: { r: 0.38, w: 0.32, x: 0.57, zf: 0.66, zb: -0.66 },
-      eye: { x: 0.25, y: 1.22, z: 0.47, r: 0.26, tilt: -0.5 }, mouth: { y: 0.56, z: 1.29, w: 0.68, h: 0.25 } }
+      eye: { x: 0.25, y: 1.22, z: 0.47, r: 0.26, tilt: -0.5 }, mouth: { y: 0.56, z: 1.29, w: 0.68, h: 0.25 } },
+    race: { body: [1.12, 0.98, 0.94], lift: 0.02, wheel: { r: 0.36, w: 0.34, x: 0.6, zf: 0.78, zb: -0.78 },
+      eye: { x: 0.26, y: 0.98, z: 0.56, r: 0.27, tilt: -0.5 }, mouth: { y: 0.46, z: 1.5, w: 0.7, h: 0.25 } }
   };
 
   function make(id, height, paint) {
-    var name = KIND[id], S0 = SPEC[name], src = M[name], own = [], mats = [];
+    var name = KIND[id], S0 = SPEC[name], src = M[MODEL[name] || name], own = [], mats = [];
     function geo(g) { own.push(g); return g; }
     function mat(c, o) { o = o || {}; o.color = c; var m = new T3.MeshLambertMaterial(o); mats.push(m); return m; }
     function basic(c) { var m = new T3.MeshBasicMaterial({ color: c }); mats.push(m); return m; }
@@ -4272,6 +4277,17 @@ var Hero3D = (function () {
           var fl = add(f, fg, mat(k[1], { side: T3.DoubleSide }), s * (0.55 * S0.body[0] + k[2]), S0.lift + 0.8 * S0.body[1], 0.06, false);
           fl.rotation.y = -Math.PI / 2; fl.scale.setScalar(k[0] * 0.9);
         }); });
+      }
+    }
+
+    if (name === 'race') {                                // спойлер и жёлтая молния на бортах
+      var wing = mat(skin), post = geo(new T3.BoxGeometry(0.07, 0.26, 0.12));
+      add(f, geo(new T3.BoxGeometry(1.3, 0.07, 0.34)), wing, 0, S0.lift + 1.0, -1.32);
+      add(f, post, wing, -0.42, S0.lift + 0.86, -1.3); add(f, post, wing, 0.42, S0.lift + 0.86, -1.3);
+      if (!paint) {
+        var zs = new T3.Shape(); zs.moveTo(0.5, 0.2); zs.lineTo(-0.05, 0.02); zs.lineTo(0.12, -0.02); zs.lineTo(-0.5, -0.22); zs.lineTo(-0.02, 0.06); zs.lineTo(-0.2, 0.1); zs.lineTo(0.5, 0.2);
+        var zg = geo(new T3.ShapeGeometry(zs)), zm = mat('#ffd83d', { side: T3.DoubleSide, emissive: '#ffb400', emissiveIntensity: 0.3 });
+        [-1, 1].forEach(function (sd) { var z1 = add(f, zg, zm, sd * (0.6 * S0.body[0] + 0.015), S0.lift + 0.52, -0.05, false); z1.rotation.y = -Math.PI / 2; z1.scale.setScalar(1.5); });
       }
     }
 
