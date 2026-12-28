@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-a7f6efb815';
+var BUILD_ID = 'src-21acab82ff';
 
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -2947,7 +2947,7 @@ function updatePlay(dt) {
   if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && idleN < 3) {
     idleT = 0; idleN++;
     if (voiceCtl && learned.jump) A.say('Скажи прыжок — и машинка подпрыгнет!');
-    else if (TOUCH) padHint(true);
+    else if (TOUCH) { padHint(true); A.say('Нажимай на кнопку — прыгай!'); }
     else A.say('Нажимай пробел — машинка подпрыгнет!');
   }
 
@@ -7249,7 +7249,8 @@ function lessonHeard(sample) {
 
 
 
-function lessonTip(L) { return TOUCH && L.key === '⎵' ? '' : L.tip; }
+
+function lessonTip(L) { return TOUCH && L.key === '⎵' ? (L.word === 'ПРЫЖОК' ? 'Нажимай на кнопку — прыгай!' : '') : L.tip; }
 
 function lessonStep(good) {
   les.got++; les.phase = 'good'; les.t = 0; les.ok = !!good;
@@ -8327,7 +8328,7 @@ function toFix(afterLesson) {
 var FIX_FIRST = 9, FIX_NEXT = 5.5, FIX_HINT = 6;
 function fixSay(afterLesson) {
   if (!TOUCH) A.say(afterLesson ? 'А теперь нажимай пробел — ставим колёса!' : 'Нажимай пробел! Ставим колёса!');
-  else { hopWheel(nextWheel()); A.say('Его надо поставить на место!'); }
+  else { hopWheel(nextWheel()); A.say(afterLesson ? 'Нажимай на кнопку — ставим колёса!' : 'Его надо поставить на место!'); }
 }
 function nextWheel() {
   for (var i = 0; i < rep.wheels.length; i++)

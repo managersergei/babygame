@@ -26,7 +26,8 @@ function lessonHeard(sample) {
 
 /* «Жми пробел, чтобы прыгать!» на касании — совет в пустоту, а голосом в езде машинка не управляется
    (VOICE_CMD выключен). Поэтому там молчим: после урока кнопку покажет стрелка — padHint(). */
-function lessonTip(L) { return TOUCH && L.key === '⎵' ? '' : L.tip; }
+/* На телефоне пробела нет: вместо «жми пробел» — «нажимай на кнопку» (записано 29.12.2026) и стрелка над кнопкой. */
+function lessonTip(L) { return TOUCH && L.key === '⎵' ? (L.word === 'ПРЫЖОК' ? 'Нажимай на кнопку — прыгай!' : '') : L.tip; }
 
 function lessonStep(good) {
   les.got++; les.phase = 'good'; les.t = 0; les.ok = !!good;

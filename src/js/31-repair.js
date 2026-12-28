@@ -58,7 +58,7 @@ function toFix(afterLesson) {
 var FIX_FIRST = 9, FIX_NEXT = 5.5, FIX_HINT = 6;   // с без нажатий: первое колесо само, каждое следующее, подсказка голосом
 function fixSay(afterLesson) {
   if (!TOUCH) A.say(afterLesson ? 'А теперь нажимай пробел — ставим колёса!' : 'Нажимай пробел! Ставим колёса!');
-  else { hopWheel(nextWheel()); A.say('Его надо поставить на место!'); }
+  else { hopWheel(nextWheel()); A.say(afterLesson ? 'Нажимай на кнопку — ставим колёса!' : 'Его надо поставить на место!'); }
 }
 function nextWheel() {
   for (var i = 0; i < rep.wheels.length; i++)

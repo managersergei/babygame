@@ -181,7 +181,7 @@ function updatePlay(dt) {
   if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && idleN < 3) {
     idleT = 0; idleN++;
     if (voiceCtl && learned.jump) A.say('Скажи прыжок — и машинка подпрыгнет!');
-    else if (TOUCH) padHint(true);                 // на телефоне пробела нет: показываем стрелку над кнопкой
+    else if (TOUCH) { padHint(true); A.say('Нажимай на кнопку — прыгай!'); }   // на телефоне пробела нет: стрелка над кнопкой и своя фраза
     else A.say('Нажимай пробел — машинка подпрыгнет!');
   }
 
