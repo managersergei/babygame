@@ -275,7 +275,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-f256db6739';                    // tools/build.mjs: хеш исходников
+var BUILD_ID = 'src-5dd2d081f2';                    // tools/build.mjs: хеш исходников
 /* dev: сообщаем родителю о падениях, чтобы ловить их автопроверкой */
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -4586,6 +4586,12 @@ var Plat3D = (function () {
     scene.add(spot); scene.add(spot.target);
 
     mats.v = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    /* «Игрушечный» материал реквизита: тот же свет, но цвет детали чуть светится сам — тень не уводит
+       жёлтый в болотный, а белый в серый. Сила свечения — mats.toy.emissive, ночью гаснет (updCar). */
+    mats.toy = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0xffffff });
+    mats.toy.onBeforeCompile = function (sh) {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;');
+    };
     mats.flat = new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
     mats.road = new T.MeshLambertMaterial({ color: 0x5d6472 });
     mats.grass = new T.MeshLambertMaterial({ color: 0x6ab04c });
@@ -4676,16 +4682,36 @@ var Plat3D = (function () {
   }
 
   /* ── объёмный реквизит обочины в стиле деревьев дальнего плана: дом, дерево, куст, стог,
-        забор, ромашки, ёлка. Каждый вид — один InstancedMesh (один вызов), модель стоит на y = 0,
-        BH — высота модели; масштаб экземпляра = нужная высота / BH. Спрайты остались у животных,
-        машин и предметов, у которых нет объёмной версии. ── */
+        забор, ромашки, ёлка, звери, транспорт, реквизит тем. Каждый вид — один InstancedMesh (один вызов,
+        и только пока экземпляр есть в кадре), модель стоит на y = 0, BH — высота модели (нет в таблице —
+        меряется по сетке), BR — её полуширина для тени; масштаб экземпляра = нужная высота / BH.
+        Картинками остались только робот, монстрики и облако. ── */
   var P3K = { house: 'house', tree: 'tree', bush: 'bush', haystack: 'hay', fence: 'fence', daisies: 'daisy', loc_fir: 'fir',
-              cow: 'cow', horse: 'horse', chicken: 'chicken', cat: 'cat' };
-  var ZOO = { cow: 1, horse: 1, chicken: 1, cat: 1 };          // звери: стоят мордой к дороге, а не случайным боком
+              cow: 'cow', horse: 'horse', chicken: 'chicken', cat: 'cat',
+              sheep: 'sheep', dog: 'dog', bunny: 'bunny', loc_monkey: 'monkey', windmill: 'mill', mushroom: 'mushroom', master: 'master',
+              loc_tower: 'tower', loc_shop: 'shop', loc_palm: 'palm', loc_umbrella: 'umbrella', chest: 'chest', loc_jungle: 'jtree',
+              loc_rock: 'moon', loc_rocket: 'rocket', loc_snowman: 'snowman',
+              car_red: 'car_red', tractor: 'tractor', bus: 'bus', ambulance: 'ambulance', garbage: 'garbage', tow: 'tow', excavator: 'excavator' };
+  var ZOO = { cow: 1, horse: 1, chicken: 1, cat: 1, sheep: 1, dog: 1, bunny: 1, monkey: 1 };   // звери: стоят мордой к дороге, а не случайным боком
+  var AUTO = { car_red: 1, tractor: 1, bus: 1, ambulance: 1, garbage: 1, tow: 1, excavator: 1 };   // транспорт: носом вправо, как едет герой
+  var AUTO_RY = -0.85;                                         // и лицом к зрителю — как герой (P3.heroYaw)
+  var FRONT = { house: 1, shop: 1, tower: 1, mill: 1, umbrella: 1, chest: 1, rocket: 1, mushroom: 1 };   // фасад — к зрителю
+  var STILL = { house: 1, hay: 1, tower: 1, shop: 1, mill: 1, chest: 1, moon: 1, mesa: 1, rocket: 1, umbrella: 1, crystal: 1, crater: 1 };   // твёрдое не качается
+  function yaw3(k, i) {                                        // разворот вида: i — номер места, чтобы соседи стояли по-разному
+    var j = hash(i * 3) - 0.5;
+    return ZOO[k] ? P3.zooYaw + j * 0.8 : AUTO[k] ? AUTO_RY : k === 'snowman' || k === 'master' ? -1.15 + j * 0.5 : FRONT[k] ? j * 0.5 : hash(i) * 6;
+  }
+  function k3of(nm) { return nm === 'loc_rock' && !inSpace() ? 'mesa' : P3K[nm]; }   // «валун»: в космосе лунный с кратерами, в пустыне песчаник
+  function inSpace() { return !!(thRef && thRef.props && thRef.props.indexOf('loc_rocket') >= 0); }
+  function inDesert() { return !!(thRef && thRef.props && thRef.props.indexOf('loc_rock') >= 0 && !inSpace()); }
+  var BR = {};
   var BH = { house: 1.12, tree: 1.02, bush: 0.44, hay: 0.7, fence: 0.6, daisy: 0.3, fir: 1.22, cow: 1.3, horse: 1.5, chicken: 0.78, cat: 0.86, can: 1.0, cone3: 0.66, balloon3: 1.0, ball3: 1.0,
-            shell: 0.1, starfish: 0.06, palmlet: 0.56, hydrant: 0.44, bench: 0.42, lamp: 0.9, drift: 0.26, snowlump: 0.62 };
+            shell: 0.1, starfish: 0.06, palmlet: 0.56, hydrant: 0.44, bench: 0.42, lamp: 0.9, drift: 0.26, snowlump: 0.62,
+            bird: 1, birdW: 1, fly: 1, flyW: 1, plane: 1, planeW: 1, sail: 1, flame: 1, paint: 1 };      // у летающих и составных частей масштаб — прямой
   var P3N = { house: 16, tree: 30, bush: 40, hay: 16, fence: 48, daisy: 80, fir: 60, cow: 6, horse: 6, chicken: 8, cat: 6, can: 8, cone3: 12, balloon3: 8, ball3: 6,
-              shell: 40, starfish: 30, palmlet: 30, hydrant: 20, bench: 24, lamp: 24, drift: 50, snowlump: 20 }, n3 = {};
+              shell: 40, starfish: 30, palmlet: 30, hydrant: 20, bench: 24, lamp: 24, drift: 50, snowlump: 20,
+              tower: 14, shop: 14, palm: 14, umbrella: 14, jtree: 14, monkey: 14, moon: 30, mesa: 30, rocket: 14, snowman: 12, bunny: 12, dog: 12, mushroom: 14,
+              cactus: 40, dry: 40, crystal: 40, crater: 40 }, n3 = {};      // остальные — по 6
   function buildProps3() {
     var T = TT, i, P = {};
     P.tree = [part(cyl(0.05, 0.08, 0.44, 6), '#8a5a35', [0, 0.22, 0]),
@@ -4774,6 +4800,7 @@ var Plat3D = (function () {
       for (i = -1; i <= 1; i += 2) {                                 // уши и рога
         if (o.ear === 'up') Q.push(part(cone(R * 0.36, R * 0.7, 4), o.head || o.body, [hx - R * 0.15, hY + R * 0.98, i * R * 0.52]),
                                    part(cone(R * 0.2, R * 0.42, 4), o.inner, [hx - R * 0.06, hY + R * 0.92, i * R * 0.52]));
+        else if (o.ear === 'flop') Q.push(part(ico(R * 0.4, 1), o.inner, [hx - R * 0.12, hY + R * 0.22, i * R * 1.0], [i * -0.28, 0, 0.12], [0.75, 1.75, 0.5]));
         else Q.push(part(ico(R * 0.42, 0), o.inner, [hx - R * 0.3, hY + R * 0.34, i * R * 1.08], [i * 0.5, 0, 0], [0.45, 0.7, 1.3]));
         if (o.horn) Q.push(part(cone(R * 0.2, R * 0.66, 6), o.horn, [hx - R * 0.22, hY + R * 1.0, i * R * 0.56], [i * 0.5, 0, 0.15]));
       }
@@ -4782,6 +4809,9 @@ var Plat3D = (function () {
         Q.push(part(ico(R * 0.36, 0), o.mane, [hx + R * 0.1, hY + R * 0.98, 0]));
       }
       if (o.tuft) Q.push(part(ico(R * 0.4, 0), o.tuft, [hx - R * 0.05, hY + R * 0.95, 0], null, [1.1, 0.6, 1]));
+      if (o.dog) Q.push(part(ico(R * 0.24, 1), '#2b2140', [hx + R * (1.28 + o.snout * 1.7), hY - R * 0.16, 0], null, [0.8, 0.8, 1.15]),       // один чёрный нос, язык, ошейник
+                        part(box(R * 0.5, R * 0.1, R * 0.36), '#ff6f86', [hx + R * 1.1, hY - R * 0.88, 0], [0, 0, -0.35]),
+                        part(cyl(R * 0.8, R * 0.86, 0.075, 10), '#ff3f4a', [hx - R * 0.42, hY - R * 0.82, 0], [0, 0, -0.45]), part(ico(R * 0.17, 1), '#ffd23d', [hx + R * 0.36, hY - R * 1.2, 0]));
       if (o.udder) Q.push(part(ico(0.12, 1), o.muzzle, [-L * 0.14, o.legH + 0.02, 0], null, [1.2, 0.8, 1]));
       if (o.tail === 'rope') Q.push(part(cyl(0.025, 0.025, 0.44, 5), o.body, [-L * 0.5 - 0.04, by - 0.02, 0], [0, 0, -0.3]),
                                     part(ico(0.08, 0), o.tuft || o.hoof, [-L * 0.5 - 0.1, by - 0.26, 0], null, [0.8, 1.4, 0.8]));
@@ -4824,16 +4854,332 @@ var Plat3D = (function () {
     var BALL = ['#ff4d4d', '#ffd83d', '#3d9bff', '#4ecb5f', '#ffffff', '#ff8a3d'];
     P.ball3 = [part(ico(0.5, 1), '#ffffff', [0, 0, 0], null, null, function (x, y, z) {
       return Math.abs(y) > 0.43 ? '#ffffff' : BALL[Math.floor((Math.atan2(z, x) + Math.PI) / TAU * 6) % 6]; })];
+    buildMore(P, eye, quad);
     M.p3 = {};
-    for (var k in P) M.p3[k] = inst(P3N[k], merge(P[k]), mats.v, true);
+    for (var k in P) {
+      var geo = merge(P[k]); geo.computeBoundingBox();
+      if (!BH[k]) BH[k] = geo.boundingBox.max.y;
+      BR[k] = Math.max(geo.boundingBox.max.x, -geo.boundingBox.min.x);
+      if (!P3N[k]) P3N[k] = 6;
+      M.p3[k] = inst(P3N[k], geo, mats.toy, true);
+    }
+  }
+  /* ── помощники форм: боковой силуэт с фаской, сужающийся ящик, точки по шару, поворот «вдоль направления» ── */
+  function prof(pts, depth, bev) {
+    var s = new TT.Shape(), b = bev == null ? 0.04 : bev, i;
+    s.moveTo(pts[0][0], pts[0][1]); for (i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
+    var e = new TT.ExtrudeGeometry(s, { depth: depth - 2 * b, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1 });
+    e.translate(0, 0, -(depth - 2 * b) / 2); return e;
+  }
+  function around(n, fn) {
+    for (var i = 0; i < n; i++) { var y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996; fn(Math.cos(a) * r, y, Math.sin(a) * r, i); }
+  }
+  function along(x, y, z) {
+    var e = new TT.Euler().setFromQuaternion(new TT.Quaternion().setFromUnitVectors(new TT.Vector3(0, 1, 0), new TT.Vector3(x, y, z).normalize()));
+    return [e.x, e.y, e.z];
+  }
+  function lathe(pts, n) {
+    var v = []; for (var i = 0; i < pts.length; i++) v.push(new TT.Vector2(pts[i][0], pts[i][1]));
+    return new TT.LatheGeometry(v, n || 10);
+  }
+  function starShape(R1, r1) {
+    var s = new TT.Shape();
+    for (var i = 0; i < 10; i++) { var a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? r1 : R1; if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    return s;
+  }
+  function smile(x, y, r, col) { return part(new TT.TorusGeometry(r, r * 0.22, 5, 12, Math.PI), col || '#6b0d19', [x, y, 0], [Math.PI, Math.PI / 2, 0], [1.4, 0.8, 1]); }
+
+  /* ── остальные предметы мира (28.12.2026, AD-05): звери, транспорт, реквизит тем.
+     Лицо и нос — в +x, у домов фасад — в +z; низ на y = 0 (у летающих — середина в нуле). ── */
+  function buildMore(P, eye, quad) {
+    var T = TT, i, k, GL = '#8fdcff', DK = '#353a4a', hp = Math.PI / 2;
+    /* колёса: шина, светлый диск, ступица; zs — вылет вбок */
+    function wheels(Q, xs, r, zc, w, hub) {
+      for (var a = 0; a < xs.length; a++) for (var s = -1; s <= 1; s += 2)
+        Q.push(part(cyl(r, r, w, 12), DK, [xs[a], r, s * zc], [hp, 0, 0]), part(cyl(r * 0.6, r * 0.6, w + 0.03, 10), hub || '#eef3fa', [xs[a], r, s * zc], [hp, 0, 0]),
+               part(cyl(r * 0.22, r * 0.22, w + 0.06, 6), '#9aa6ba', [xs[a], r, s * zc], [hp, 0, 0]));
+    }
+    function lights(Q, x, y, z, r) { for (var s = -1; s <= 1; s += 2) Q.push(part(ico(r, 1), '#fff3b0', [x, y, s * z], null, [0.6, 1, 1])); }
+    function eyes(x, y, z, r) { return eye(x, y, -z, r, -1).concat(eye(x, y, z, r, 1)); }
+
+    /* глаза машин: плоские, лежат на лобовом стекле (шары торчали из него, как у рака); tl — наклон стекла */
+    function wsEyes(x, y, z, r, tl) {
+      var R = []; for (var s = -1; s <= 1; s += 2) R.push(part(ico(r, 2), '#ffffff', [x, y, s * z], [0, 0, tl || 0], [0.42, 1.12, 1]),
+        part(ico(r * 0.6, 2), '#3a8ee6', [x + r * 0.32, y - r * 0.08, s * z + r * 0.12], [0, 0, tl || 0], [0.3, 1.05, 1]),
+        part(ico(r * 0.38, 1), '#1d1836', [x + r * 0.44, y - r * 0.1, s * z + r * 0.15], [0, 0, tl || 0], [0.3, 1.05, 1]),
+        part(ico(r * 0.15, 0), '#ffffff', [x + r * 0.5, y + r * 0.16, s * z + r * 0.02], null, [0.5, 1, 1]));
+      return R;
+    }
+
+    /* ═ звери ═ */
+    P.sheep = [part(ico(0.4, 1), '#fff6e6', [0, 0.6, 0], null, [1.08, 0.82, 0.84])];
+    around(34, function (x, y, z, n) { P.sheep.push(part(ico(0.15, 1), n % 3 ? '#fffaf0' : '#f4e8d2', [x * 0.41, 0.6 + y * 0.3, z * 0.32])); });
+    for (i = 0; i < 4; i++) P.sheep.push(part(cyl(0.075, 0.07, 0.32, 7), '#f2bd92', [(i < 2 ? -1 : 1) * 0.24, 0.17, (i % 2 ? 1 : -1) * 0.17]),
+                                         part(cyl(0.085, 0.085, 0.09, 7), '#7a5548', [(i < 2 ? -1 : 1) * 0.24, 0.045, (i % 2 ? 1 : -1) * 0.17]));
+    P.sheep.push(part(ico(0.27, 1), '#ffd0a6', [0.56, 0.88, 0], null, [0.95, 1, 0.92]), part(ico(0.17, 1), '#ffe0c2', [0.74, 0.78, 0], null, [0.8, 0.7, 1.05]),
+                 part(ico(0.045, 0), '#e8798c', [0.88, 0.83, 0], null, [0.7, 0.7, 1.3]), smile(0.865, 0.77, 0.05, '#8a3a44'));
+    [[0.5, 1.13, 0], [0.58, 1.1, 0.14], [0.58, 1.1, -0.14], [0.42, 1.06, 0.17], [0.42, 1.06, -0.17], [0.66, 1.12, 0], [0.36, 1.0, 0]].forEach(function (p) { P.sheep.push(part(ico(0.13, 1), '#fffaf0', p)); });
+    for (k = -1; k <= 1; k += 2) P.sheep.push(part(ico(0.15, 1), '#ffb79a', [0.5, 0.88, k * 0.33], [k * 0.5, 0, 0], [0.5, 0.6, 1.2]));
+    P.sheep = P.sheep.concat(eyes(0.73, 0.94, 0.125, 0.1));
+
+    P.hedgehog = [part(ico(0.36, 1), '#8a5d3e', [-0.06, 0.38, 0], null, [1.12, 0.92, 0.9]), part(ico(0.3, 1), '#ffdcb0', [0.12, 0.26, 0], null, [1.15, 0.7, 0.9])];
+    around(150, function (x, y, z, n) {
+      if (y < -0.3 || x > 0.5 || (x > 0.2 && y < 0.35)) return;
+      P.hedgehog.push(part(cone(0.055, 0.27, 4), n % 3 === 0 ? '#c08a58' : n % 3 === 1 ? '#7a4e33' : '#5f3b28', [-0.06 + x * 0.46, 0.38 + y * 0.4, z * 0.4], along(x - 0.45, y + 0.12, z)));
+    });
+    P.hedgehog.push(part(ico(0.25, 1), '#ffdcb0', [0.34, 0.38, 0], null, [1, 0.95, 1]), part(cone(0.15, 0.34, 7), '#ffdcb0', [0.6, 0.33, 0], [0, 0, -hp - 0.05]),
+                    part(ico(0.075, 1), '#2b2140', [0.77, 0.34, 0]), smile(0.6, 0.24, 0.05, '#8a3a44'));
+    for (k = -1; k <= 1; k += 2) P.hedgehog.push(part(ico(0.09, 1), '#e8ab78', [0.27, 0.6, k * 0.19], null, [0.6, 1, 1]), part(ico(0.075, 0), '#ff9c8a', [0.48, 0.29, k * 0.17]),
+      part(ico(0.1, 1), '#e8ab78', [0.26, 0.06, k * 0.17], null, [1.3, 0.6, 1]), part(ico(0.1, 1), '#e8ab78', [-0.24, 0.06, k * 0.17], null, [1.3, 0.6, 1]));
+    P.hedgehog = P.hedgehog.concat(eyes(0.5, 0.48, 0.115, 0.1));
+
+    P.dog = quad({ len: 0.86, bodyH: 0.52, wide: 0.5, legH: 0.24, leg: 0.085, neck: 0.1, headR: 0.32, snout: 0.12, body: '#b9703a', hoof: '#fff1dd', muzzle: '#fff1dd',
+                   nose: '#b9703a', inner: '#7a4426', ear: 'flop', tail: 'up', tip: '#fff1dd', dog: 1,
+                   spots: function (x, y, z) { return y < 0.38 ? '#ffe3c4' : '#b9703a'; } });
+
+    var FU = '#d9a878';
+    P.bunny = [part(ico(0.3, 1), FU, [-0.02, 0.32, 0], null, [0.95, 1.05, 0.92]), part(ico(0.22, 1), '#ffffff', [0.11, 0.3, 0], null, [0.9, 1.05, 0.9]),
+               part(ico(0.27, 1), FU, [0.1, 0.78, 0]), part(ico(0.15, 1), '#ffffff', [0.29, 0.69, 0], null, [0.8, 0.75, 1.15]),
+               part(ico(0.045, 0), '#ff6f91', [0.42, 0.74, 0], null, [0.7, 0.8, 1.2]), part(box(0.03, 0.08, 0.08), '#ffffff', [0.4, 0.61, 0]), part(ico(0.12, 1), '#ffffff', [-0.32, 0.22, 0])];
+    for (k = -1; k <= 1; k += 2) P.bunny.push(part(ico(0.1, 1), FU, [0, 1.24, k * 0.15], [k * 0.18, 0, 0.1], [0.75, 3.4, 1]), part(ico(0.065, 1), '#ff9fb8', [0.05, 1.24, k * 0.155], [k * 0.18, 0, 0.1], [0.6, 3.8, 1]),
+      part(ico(0.13, 1), '#ffffff', [0.2, 0.07, k * 0.17], null, [1.6, 0.55, 0.9]), part(ico(0.085, 1), FU, [0.23, 0.42, k * 0.17], [0, 0, -0.7], [0.8, 1.5, 0.8]), part(ico(0.05, 0), '#ff9fb8', [0.3, 0.74, k * 0.2]));
+    P.bunny = P.bunny.concat(eyes(0.28, 0.86, 0.125, 0.105));
+
+    var MB = '#a0602f', MF = '#ffd3a3';
+    P.monkey = [part(ico(0.28, 1), MB, [-0.02, 0.36, 0], null, [0.9, 1.1, 0.9]), part(ico(0.2, 1), MF, [0.1, 0.34, 0], null, [0.85, 1.05, 0.85]),
+                part(ico(0.31, 1), MB, [0.04, 0.9, 0]), part(ico(0.2, 1), MF, [0.24, 0.78, 0], null, [0.75, 0.75, 1.25]),
+                part(ico(0.15, 1), MF, [0.21, 0.95, 0.105], null, [0.85, 1.1, 1]), part(ico(0.15, 1), MF, [0.21, 0.95, -0.105], null, [0.85, 1.1, 1]),
+                part(ico(0.03, 0), '#7a4426', [0.4, 0.83, 0.035]), part(ico(0.03, 0), '#7a4426', [0.4, 0.83, -0.035]), smile(0.385, 0.76, 0.075),
+                part(cone(0.07, 0.16, 5), MB, [0.06, 1.24, 0], [0, 0, -0.4]),
+                part(new T.TorusGeometry(0.2, 0.045, 6, 12, Math.PI * 1.5), MB, [-0.42, 0.36, 0], [0, 0, -2.6])];
+    for (k = -1; k <= 1; k += 2) P.monkey.push(part(ico(0.16, 1), MB, [0.02, 0.92, k * 0.36], null, [0.5, 1, 1]), part(ico(0.11, 1), '#ffb98e', [0.06, 0.92, k * 0.375], null, [0.5, 1, 1]),
+      part(cyl(0.065, 0.06, 0.38, 6), MB, [0.1, 0.36, k * 0.27], [k * -0.15, 0, 0.35]), part(ico(0.075, 1), MF, [0.17, 0.18, k * 0.3]),
+      part(ico(0.13, 1), MB, [0.12, 0.13, k * 0.17], null, [1.5, 0.9, 0.9]), part(ico(0.09, 1), MF, [0.31, 0.07, k * 0.18], null, [1.3, 0.75, 1]));
+    P.monkey = P.monkey.concat(eyes(0.29, 0.98, 0.115, 0.1));
+
+    /* летающие: тельце и крылья — разные сетки, крылья машут (p3wings). Крыло растёт в +z от нуля. */
+    P.bird = [part(ico(0.28, 1), '#ff6fa3', [-0.04, 0, 0], [0, 0, 0.25], [1.25, 0.95, 0.9]), part(ico(0.2, 1), '#ffd0df', [0.06, -0.08, 0], [0, 0, 0.25], [1.05, 0.85, 0.95]),
+              part(ico(0.23, 1), '#ff6fa3', [0.29, 0.24, 0]), part(cone(0.085, 0.24, 5), '#ffb21f', [0.58, 0.22, 0], [0, 0, -hp - 0.1]),
+              part(cone(0.05, 0.18, 4), '#ff3d7f', [0.2, 0.49, 0], [0, 0, 0.45]), part(cone(0.05, 0.16, 4), '#ff3d7f', [0.3, 0.5, 0], [0, 0, 0.05])];
+    for (i = -1; i <= 1; i++) P.bird.push(part(ico(0.1, 1), ['#5cc8ff', '#8f7bff', '#5cc8ff'][i + 1], [-0.5, -0.06, i * 0.1], [0, i * -0.35, 0.2], [2.4, 0.35, 0.8]));
+    P.bird = P.bird.concat(eyes(0.42, 0.31, 0.12, 0.1));
+    P.birdW = [part(ico(0.2, 1), '#ffd23d', [-0.04, 0, 0.2], [0, 0.2, 0], [1.05, 0.2, 1.3]), part(ico(0.2, 1), '#6fdc7c', [-0.12, 0, 0.42], [0, 0.35, 0], [0.85, 0.16, 1.5]),
+               part(ico(0.2, 1), '#4fb4ff', [-0.22, 0, 0.58], [0, 0.55, 0], [0.62, 0.13, 1.4])];
+    P.fly = [part(ico(0.09, 1), '#7a4a9e', [0, 0, 0], null, [2.4, 1, 1]), part(ico(0.085, 1), '#9a63c4', [-0.24, -0.02, 0], null, [1.7, 0.85, 0.85]), part(ico(0.15, 1), '#9a63c4', [0.27, 0.05, 0]), smile(0.41, 0.03, 0.04)];
+    for (k = -1; k <= 1; k += 2) P.fly.push(part(cyl(0.012, 0.016, 0.26, 5), '#5a3478', [0.36, 0.27, k * 0.09], [k * 0.4, 0, -0.45]), part(ico(0.035, 0), '#ffd23d', [0.42, 0.39, k * 0.14]));
+    P.fly = P.fly.concat(eyes(0.35, 0.1, 0.07, 0.068));
+    P.flyW = [part(ico(0.3, 1), '#b8420f', [0.13, 0, 0.36], [0, -0.45, 0], [0.92, 0.06, 1.22]), part(ico(0.3, 1), '#ff9a1f', [0.13, 0, 0.35], [0, -0.45, 0], [0.78, 0.1, 1.06]),
+              part(ico(0.22, 1), '#b8420f', [-0.2, 0, 0.26], [0, 0.6, 0], [0.95, 0.07, 1.2]), part(ico(0.22, 1), '#ffb52e', [-0.2, 0, 0.25], [0, 0.6, 0], [0.78, 0.13, 1.02]),
+              part(ico(0.1, 1), '#ffee7a', [0.18, 0, 0.47], null, [0.9, 0.42, 1.1]), part(ico(0.07, 1), '#ffee7a', [0.05, 0, 0.27], null, [0.9, 0.55, 1.1]), part(ico(0.075, 1), '#ffffff', [-0.23, 0, 0.3], null, [0.9, 0.5, 1])];
+    P.plane = [part(ico(0.3, 1), '#ffa52e', [0, 0, 0], null, [2.3, 1, 0.95]), part(ico(0.2, 1), GL, [0.2, 0.2, 0], null, [1.25, 0.95, 1]), part(ico(0.13, 1), '#e8404a', [0.68, 0, 0], null, [0.8, 1, 1]),
+               part(prof([[-0.72, 0.05], [-0.42, 0.1], [-0.62, 0.5], [-0.8, 0.5]], 0.08, 0.02), '#e8404a'), part(box(0.2, 0.05, 0.72), '#e8404a', [-0.6, 0.08, 0]),
+               part(box(0.36, 0.07, 1.5), '#ffc24d', [0.04, -0.08, 0]), part(box(0.37, 0.08, 0.22), '#e8404a', [0.04, -0.08, 0.7]), part(box(0.37, 0.08, 0.22), '#e8404a', [0.04, -0.08, -0.7])];
+    for (i = 0; i < 3; i++) P.plane.push(part(cyl(0.055, 0.055, 0.6 - i * 0.045, 8), GL, [-0.1 - i * 0.15, 0.08, 0], [hp, 0, 0]));
+    P.plane = P.plane.concat(eyes(0.4, 0.21, 0.1, 0.105)); P.plane.push(smile(0.6, -0.1, 0.07));
+    P.planeW = [part(ico(0.06, 1), '#ffd23d', [0, 0, 0]), part(box(0.03, 0.72, 0.1), '#7a4a3a', [0, 0, 0]), part(box(0.03, 0.1, 0.72), '#7a4a3a', [0, 0, 0])];
+
+    /* ═ транспорт: нос в +x, глаза на лобовом стекле, как у героев ═ */
+    var Q = P.car_red = [part(prof([[-0.94, 0.2], [0.94, 0.2], [1.0, 0.36], [0.94, 0.6], [0.5, 0.7], [-0.62, 0.74], [-0.96, 0.62]], 0.94, 0.06), '#ff3f4a'),
+      part(prof([[-0.66, 0.68], [0.5, 0.66], [0.2, 1.12], [-0.42, 1.12]], 0.78, 0.04), GL), part(prof([[-0.5, 1.07], [0.26, 1.07], [0.18, 1.18], [-0.4, 1.18]], 0.84, 0.03), '#ff3f4a'),
+      part(box(0.08, 0.44, 0.82), '#ff3f4a', [-0.14, 0.9, 0]), part(box(0.1, 0.1, 0.9), '#eef3fa', [0.98, 0.26, 0]), part(box(0.1, 0.1, 0.9), '#eef3fa', [-0.95, 0.26, 0]), smile(0.985, 0.5, 0.14)];
+    for (k = -1; k <= 1; k += 2) Q.push(part(box(0.07, 0.5, 0.07), '#ff3f4a', [0.36, 0.9, k * 0.37], [0, 0, 0.58]), part(box(0.07, 0.48, 0.07), '#ff3f4a', [-0.55, 0.9, k * 0.37], [0, 0, -0.48]),
+      part(box(0.1, 0.03, 0.02), '#ffd6d9', [-0.24, 0.62, k * 0.475]));
+    wheels(Q, [-0.56, 0.58], 0.22, 0.42, 0.18); lights(Q, 0.96, 0.5, 0.36, 0.09); P.car_red = Q.concat(wsEyes(0.41, 0.9, 0.18, 0.18, 0.5));
+
+    Q = P.bus = [part(prof([[-1.22, 0.28], [1.2, 0.28], [1.26, 0.5], [1.2, 0.84], [0.8, 0.92], [0.74, 1.46], [0.62, 1.56], [-1.12, 1.56], [-1.22, 1.44]], 1.02, 0.06), '#ffc62e'),
+      part(box(1.94, 0.09, 1.05), '#3d4254', [-0.24, 0.78, 0]), part(box(0.05, 0.44, 0.84), GL, [0.79, 1.17, 0], [0, 0, 0.1]), part(box(0.12, 0.12, 1.0), '#3d4254', [1.2, 0.34, 0]),
+      part(box(1.5, 0.06, 0.7), '#ffe08a', [-0.26, 1.57, 0]), smile(1.24, 0.64, 0.17)];
+    for (i = 0; i < 5; i++) Q.push(part(box(0.27, 0.36, 1.05), GL, [-1.0 + i * 0.36, 1.14, 0]));
+    wheels(Q, [-0.72, 0.74], 0.27, 0.46, 0.2); lights(Q, 1.21, 0.68, 0.37, 0.09); P.bus = Q.concat(wsEyes(0.83, 1.18, 0.22, 0.22, 0.08));
+
+    Q = P.ambulance = [part(prof([[-0.94, 0.26], [0.94, 0.26], [1.0, 0.46], [0.94, 0.74], [0.66, 0.82], [0.38, 1.34], [0.26, 1.42], [-0.84, 1.42], [-0.94, 1.32]], 0.98, 0.06), '#ffffff'),
+      part(box(1.72, 0.13, 1.01), '#ff3f4a', [-0.1, 0.62, 0]), part(box(0.05, 0.5, 0.8), GL, [0.55, 1.08, 0], [0, 0, 0.5]), part(box(0.3, 0.3, 1.01), GL, [0.16, 1.08, 0]),
+      part(box(0.42, 0.14, 1.02), '#ff3f4a', [-0.46, 1.04, 0]), part(box(0.14, 0.42, 1.02), '#ff3f4a', [-0.46, 1.04, 0]), part(box(0.12, 0.11, 0.94), '#c9d4e4', [0.96, 0.31, 0]),
+      part(box(0.22, 0.05, 0.56), '#c9d4e4', [0, 1.44, 0]), part(ico(0.11, 1), '#ff3f4a', [0, 1.5, 0.16], null, [1, 0.9, 1.2]), part(ico(0.11, 1), '#2f86ff', [0, 1.5, -0.16], null, [1, 0.9, 1.2]), smile(0.98, 0.6, 0.15)];
+    wheels(Q, [-0.55, 0.58], 0.25, 0.44, 0.2); lights(Q, 0.96, 0.6, 0.37, 0.085); P.ambulance = Q.concat(wsEyes(0.57, 1.1, 0.2, 0.2, 0.45));
+
+    Q = P.garbage = [part(prof([[0.28, 0.32], [1.0, 0.32], [1.06, 0.5], [1.02, 0.82], [0.84, 1.3], [0.74, 1.36], [0.28, 1.36]], 0.96, 0.05), '#5ed05f'), part(box(2.1, 0.16, 0.7), '#4a5164', [-0.1, 0.36, 0]),
+      part(prof([[-1.24, 0.62], [-1.0, 0.42], [0.2, 0.42], [0.2, 1.42], [0.06, 1.54], [-0.66, 1.54], [-1.24, 1.02]], 1.02, 0.05), '#2fa84f'),
+      part(box(0.05, 0.48, 0.8), GL, [0.97, 1.05, 0], [0, 0, 0.36]), part(box(0.3, 0.32, 0.99), GL, [0.58, 1.08, 0]), part(box(0.12, 0.12, 0.96), '#ffd23d', [1.02, 0.38, 0]),
+      part(box(0.9, 0.1, 1.05), '#ffd23d', [-0.38, 0.6, 0]), smile(1.045, 0.68, 0.16)];
+    for (i = 0; i < 3; i++) Q.push(part(box(0.07, 0.8, 1.06), '#23903f', [-0.72 + i * 0.36, 1.06, 0]));
+    wheels(Q, [-0.86, -0.34, 0.66], 0.25, 0.44, 0.2); lights(Q, 1.03, 0.66, 0.34, 0.08); P.garbage = Q.concat(wsEyes(1.0, 1.06, 0.2, 0.2, 0.33));
+
+    Q = P.tow = [part(prof([[-0.12, 0.32], [1.04, 0.32], [1.1, 0.52], [1.02, 0.82], [0.68, 0.9], [0.44, 1.36], [0.34, 1.42], [-0.12, 1.42]], 0.96, 0.05), '#ff8f1f'), part(box(1.0, 0.24, 0.92), '#e87410', [-0.62, 0.5, 0]),
+      part(box(1.0, 0.05, 0.96), '#ffd23d', [-0.62, 0.64, 0]), part(box(0.05, 0.5, 0.78), GL, [0.6, 1.14, 0], [0, 0, 0.46]), part(box(0.34, 0.34, 0.99), GL, [0.14, 1.12, 0]),
+      part(box(0.14, 1.3, 0.16), '#ffd23d', [-0.68, 1.16, 0], [0, 0, 0.72]), part(box(0.12, 0.62, 0.14), '#e87410', [-0.62, 0.92, 0]), part(cyl(0.02, 0.02, 0.5, 5), '#4a5164', [-1.1, 1.4, 0]),
+      part(ico(0.08, 0), '#4a5164', [-1.1, 1.14, 0]), part(new T.TorusGeometry(0.11, 0.035, 6, 10, Math.PI * 1.4), '#4a5164', [-1.1, 1.0, 0], [0, 0, 2.6]),
+      part(box(0.12, 0.12, 0.96), '#eef3fa', [1.04, 0.38, 0]), part(ico(0.1, 1), '#ffe14d', [0.1, 1.48, 0]), smile(1.08, 0.68, 0.16)];
+    wheels(Q, [-0.7, 0.68], 0.27, 0.44, 0.2); lights(Q, 1.05, 0.68, 0.34, 0.085); P.tow = Q.concat(wsEyes(0.62, 1.15, 0.2, 0.2, 0.42));
+
+    Q = P.tractor = [part(prof([[-0.2, 0.42], [0.92, 0.42], [1.0, 0.66], [0.94, 1.0], [-0.2, 1.08]], 0.6, 0.06), '#43bb4c'), part(box(0.8, 0.5, 0.62), '#2f9a3c', [-0.42, 0.78, 0]),
+      part(box(0.66, 0.56, 0.66), GL, [-0.44, 1.32, 0]), part(prof([[-0.92, 1.58], [0.04, 1.58], [-0.04, 1.72], [-0.84, 1.72]], 0.84, 0.03), '#43bb4c'), part(cyl(0.05, 0.05, 0.5, 7), DK, [0.52, 1.24, 0.16]),
+      part(cyl(0.075, 0.075, 0.08, 7), DK, [0.52, 1.5, 0.16]), smile(0.99, 0.74, 0.14)];
+    for (k = -1; k <= 1; k += 2) { Q.push(part(box(0.07, 0.6, 0.07), '#43bb4c', [-0.76, 1.32, k * 0.32]), part(box(0.07, 0.6, 0.07), '#43bb4c', [-0.12, 1.32, k * 0.32]), part(box(0.8, 0.07, 0.26), '#43bb4c', [-0.48, 1.06, k * 0.46]));
+      for (i = 0; i < 12; i++) { var ta = i / 12 * TAU; Q.push(part(box(0.1, 0.1, 0.28), DK, [-0.48 + Math.cos(ta) * 0.48, 0.5 + Math.sin(ta) * 0.48, k * 0.48], [0, 0, ta])); } }
+    wheels(Q, [-0.48], 0.49, 0.48, 0.24, '#ffc62e'); wheels(Q, [0.68], 0.27, 0.38, 0.2, '#ffc62e'); lights(Q, 0.97, 0.88, 0.2, 0.075); P.tractor = Q.concat(wsEyes(-0.09, 1.33, 0.17, 0.175, 0));
+
+    Q = P.excavator = [part(prof([[-0.78, 0.44], [0.5, 0.44], [0.54, 0.84], [-0.62, 0.96], [-0.86, 0.86]], 0.86, 0.05), '#ffbe1f'), part(prof([[-0.2, 0.86], [0.5, 0.82], [0.42, 1.52], [-0.2, 1.52]], 0.52, 0.03), GL, [0, 0, 0.16]),
+      part(box(0.76, 0.08, 0.6), '#ffbe1f', [0.12, 1.55, 0.16]), part(box(0.08, 0.7, 0.55), '#ffbe1f', [-0.2, 1.18, 0.16]), part(box(0.5, 0.2, 0.7), '#e89a10', [-0.6, 0.98, -0.04]),
+      part(box(0.2, 1.26, 0.18), '#ffbe1f', [0.72, 1.2, -0.27], [0, 0, -0.66]), part(box(0.16, 0.98, 0.15), '#e89a10', [1.24, 1.28, -0.27], [0, 0, 0.36]), part(cyl(0.12, 0.12, 0.24, 8), '#4a5164', [1.07, 1.68, -0.27], [hp, 0, 0]),
+      part(prof([[1.2, 0.86], [1.56, 0.9], [1.6, 0.56], [1.4, 0.36], [1.12, 0.46]], 0.5, 0.03), '#7d8ba6', [0, 0, -0.27]), part(cyl(0.05, 0.05, 0.6, 6), '#c9d4e4', [0.62, 0.9, -0.27], [0, 0, -0.95]), smile(0.53, 0.72, 0.13)];
+    for (i = -1; i <= 1; i++) Q.push(part(cone(0.05, 0.16, 4), '#eef3fa', [1.1, 0.42, -0.27 + i * 0.17], [0, 0, 2.2]));
+    for (k = -1; k <= 1; k += 2) { Q.push(part(prof([[-0.78, 0.12], [-0.64, 0], [0.64, 0], [0.78, 0.12], [0.78, 0.3], [0.64, 0.42], [-0.64, 0.42], [-0.78, 0.3]], 0.28, 0.03), DK, [0, 0, k * 0.36]));
+      for (i = 0; i < 4; i++) Q.push(part(cyl(0.12, 0.12, 0.31, 9), '#ffbe1f', [-0.52 + i * 0.35, 0.21, k * 0.36], [hp, 0, 0])); }
+    P.excavator = Q.concat(wsEyes(0.47, 1.22, 0.145, 0.15, 0.1).map(function (q) { q.g.translate(0, 0, 0.16); return q; }));
+
+    /* поезд: паровозик с лицом и вагончик с мячами */
+    Q = P.train = [part(cyl(0.36, 0.36, 1.0, 12), '#ff4a55', [0.36, 0.78, 0], [0, 0, hp]), part(cyl(0.38, 0.38, 0.1, 12), '#ffd23d', [0.12, 0.78, 0], [0, 0, hp]), part(cyl(0.38, 0.38, 0.1, 12), '#ffd23d', [0.56, 0.78, 0], [0, 0, hp]),
+      part(cyl(0.37, 0.37, 0.12, 12), '#ffe9c4', [0.88, 0.78, 0], [0, 0, hp]), part(box(0.62, 1.0, 0.86), '#22a8a0', [-0.5, 0.86, 0]), part(box(0.32, 0.34, 0.89), '#d8f4ff', [-0.5, 1.08, 0]), part(prof([[-0.92, 1.36], [-0.08, 1.36], [-0.18, 1.5], [-0.82, 1.5]], 1.02, 0.03), '#ff4a55'),
+      part(box(1.75, 0.16, 0.7), '#4a5164', [0.02, 0.4, 0]), part(cyl(0.13, 0.1, 0.34, 9), '#4a5164', [0.6, 1.26, 0]), part(cyl(0.2, 0.13, 0.14, 9), '#ffd23d', [0.6, 1.48, 0]), part(ico(0.12, 1), '#ffd23d', [0.2, 1.16, 0]),
+      part(prof([[0.86, 0.1], [1.22, 0.1], [0.92, 0.46], [0.86, 0.46]], 0.8, 0.02), '#ffd23d'), smile(0.95, 0.72, 0.15), part(ico(0.06, 1), '#ff9c8a', [0.93, 0.7, 0.24]), part(ico(0.06, 1), '#ff9c8a', [0.93, 0.7, -0.24])];
+    for (i = -2; i <= 2; i++) Q.push(part(box(0.05, 0.46, 0.07), '#ff4a55', [1.07, 0.27, i * 0.16], [0, 0, 0.69]));      // решётка метельника
+    wheels(Q, [-0.5, 0.1, 0.6], 0.24, 0.4, 0.12, '#ffd23d'); P.train = Q.concat(eyes(0.93, 0.92, 0.15, 0.14));
+    Q = P.wagon = [part(box(1.5, 0.56, 0.84), '#3f97f2', [0, 0.76, 0]), part(box(1.6, 0.1, 0.94), '#ffd23d', [0, 1.05, 0]), part(box(1.75, 0.14, 0.7), '#4a5164', [0, 0.42, 0])];
+    ['#ff4d4d', '#ffd83d', '#4ecb5f', '#ff8a3d', '#c77dff'].forEach(function (c, n) { Q.push(part(ico(0.23, 1), c, [-0.52 + n * 0.26, 1.16 + (n % 2) * 0.06, n % 2 ? 0.14 : -0.12])); });
+    for (i = 0; i < 4; i++) Q.push(part(box(0.06, 0.5, 0.87), '#2b78cf', [-0.6 + i * 0.4, 0.76, 0]));
+    wheels(Q, [-0.46, 0.46], 0.24, 0.4, 0.12, '#ffd23d');
+
+    /* ═ город ═ */
+    Q = P.tower = [part(box(1.1, 2.5, 0.9), '#ffb27a', [0.12, 1.25, 0]), part(box(0.7, 1.7, 1.0), '#ff9a66', [-0.36, 0.85, 0.06]), part(box(1.18, 0.1, 0.98), '#fff1d6', [0.12, 2.53, 0]), part(box(0.78, 0.08, 1.08), '#fff1d6', [-0.36, 1.72, 0.06]),
+      part(box(0.6, 0.3, 0.5), '#ff9a66', [0.16, 2.7, -0.05]), part(box(0.66, 0.06, 0.56), '#fff1d6', [0.16, 2.87, -0.05]), part(cyl(0.02, 0.02, 0.4, 5), '#6b7488', [0.32, 3.05, -0.05]), part(ico(0.055, 0), '#ff3f4a', [0.32, 3.26, -0.05]),
+      part(box(1.5, 0.08, 1.16), '#d5dbe6', [0, 0.04, 0.03]), part(box(0.26, 0.42, 0.04), '#3f7fd6', [0.36, 0.29, 0.46]), part(box(0.44, 0.07, 0.22), '#ff4a55', [0.36, 0.56, 0.54])];
+    for (i = 0; i < 6; i++) for (k = 0; k < 2; k++) if (i > 0) Q.push(part(box(0.24, 0.24, 0.03), (i * 3 + k) % 5 === 1 ? '#ffe680' : '#63cdf5', [0.2 + k * 0.32, 0.42 + i * 0.36, 0.455]));
+    for (i = 0; i < 4; i++) { for (k = 0; k < 2; k++) Q.push(part(box(0.22, 0.24, 0.03), (i + k * 2) % 5 === 2 ? '#ffe680' : '#63cdf5', [-0.52 + k * 0.32, 0.36 + i * 0.36, 0.565])); }
+    for (i = 0; i < 6; i++) for (k = -1; k <= 1; k += 2) Q.push(part(box(0.03, 0.24, 0.5), '#63cdf5', [k > 0 ? 0.675 : -0.715 + (i > 3 ? 0.275 : 0), 0.42 + i * 0.36, 0]));
+
+    Q = P.shop = [part(box(1.6, 1.0, 1.0), '#ffd9a0', [0, 0.55, 0]), part(box(1.72, 0.1, 1.12), '#d5dbe6', [0, 0.05, 0.02]), part(box(1.68, 0.12, 1.08), '#ff8a4c', [0, 1.1, 0]), part(box(0.86, 0.5, 0.04), '#ffffff', [-0.26, 0.5, 0.505]), part(box(0.78, 0.42, 0.05), '#a6e6ff', [-0.26, 0.5, 0.51]),
+      part(box(0.8, 0.05, 0.1), '#b5713a', [-0.26, 0.29, 0.54]), part(box(0.38, 0.68, 0.05), '#3f8fe0', [0.5, 0.44, 0.51]), part(box(0.24, 0.26, 0.06), '#a6e6ff', [0.5, 0.58, 0.515]), part(ico(0.03, 0), '#ffd23d', [0.36, 0.4, 0.55]),
+      part(box(0.9, 0.38, 0.08), '#ffffff', [0, 1.36, 0.42]), part(box(0.96, 0.44, 0.05), '#ff4a55', [0, 1.36, 0.4])];
+    ['#ff4d4d', '#ffb21f', '#4ecb5f', '#ff8a3d'].forEach(function (c, n) { Q.push(part(ico(0.085, 1), c, [-0.54 + n * 0.19, 0.38, 0.56])); });
+    Q.push(part(prof([[-0.2, 1.42], [0.2, 1.42], [0.14, 1.26], [-0.14, 1.26]], 0.05, 0.01), '#3f8fe0', [0, 0, 0.48]), part(cyl(0.03, 0.03, 0.05, 8), DK, [-0.08, 1.225, 0.48], [hp, 0, 0]), part(cyl(0.03, 0.03, 0.05, 8), DK, [0.1, 1.225, 0.48], [hp, 0, 0]),
+           part(box(0.14, 0.03, 0.04), '#3f8fe0', [-0.25, 1.46, 0.48], [0, 0, -0.5]));                                   // вывеска: тележка
+    for (i = 0; i < 9; i++) Q.push(part(box(0.186, 0.05, 0.46), i % 2 ? '#ffffff' : '#ff4a55', [-0.744 + i * 0.186, 0.94, 0.68], [0.5, 0, 0]), part(cyl(0.093, 0.093, 0.05, 8), i % 2 ? '#ffffff' : '#ff4a55', [-0.744 + i * 0.186, 0.83, 0.885], [hp, 0, 0]));
+
+    /* ═ пляж, джунгли ═ */
+    Q = P.palm = []; var px = 0, py = 0;
+    for (i = 0; i < 8; i++) { var pa = 0.34 - i * 0.055; Q.push(part(cyl(0.115 - i * 0.006, 0.09 - i * 0.004, 0.27, 7), i % 2 ? '#b57a45' : '#9c6536', [px, py + 0.12, 0], [0, 0, -pa])); px += Math.sin(pa) * 0.24; py += Math.cos(pa) * 0.24; }
+    Q.push(part(ico(0.13, 0), '#6fbf3f', [px, py, 0]));
+    for (i = 0; i < 9; i++) {
+      var fa = i / 9 * TAU + 0.2, cf = Math.cos(fa), sf = Math.sin(fa), gc = i % 2 ? '#35b552' : '#5bd062', up = 0.24 + (i % 3) * 0.12;
+      Q.push(part(ico(0.2, 1), gc, [px + cf * 0.3, py + up * 0.55, sf * 0.3], along(cf, up * 1.1, sf), [0.85, 1.75, 0.32]), part(ico(0.18, 1), gc, [px + cf * 0.72, py + up * 0.4 - 0.05, sf * 0.72], along(cf, -0.55, sf), [0.8, 1.6, 0.3]),
+             part(cone(0.11, 0.36, 4), gc, [px + cf * 0.98, py + up * 0.2 - 0.32, sf * 0.98], along(cf * 0.6, -1, sf * 0.6), [1, 1, 0.4]));
+    }
+    for (i = 0; i < 3; i++) Q.push(part(ico(0.1, 1), '#7a4a2a', [px + Math.cos(i * 2.1 + 1) * 0.13, py - 0.1, Math.sin(i * 2.1 + 1) * 0.13]));
+
+    Q = P.jtree = [part(cyl(0.17, 0.27, 1.2, 8), '#8f5a34', [0, 0.6, 0]), part(cyl(0.07, 0.11, 0.6, 6), '#8f5a34', [0.24, 1.2, 0], [0, 0, -0.7]), part(cyl(0.07, 0.11, 0.6, 6), '#8f5a34', [-0.24, 1.15, 0.05], [0, 0, 0.7])];
+    for (i = 0; i < 6; i++) { var ra = i / 6 * TAU + 0.3; Q.push(part(cone(0.13, 0.55, 5), '#7a4a2a', [Math.cos(ra) * 0.24, 0.16, Math.sin(ra) * 0.24], along(-Math.cos(ra) * 0.7, 0.8, -Math.sin(ra) * 0.7))); }
+    [[0, 1.85, 0, 0.56, '#38b25a'], [0.52, 1.6, 0.1, 0.42, '#55c964'], [-0.52, 1.58, 0.08, 0.42, '#2f9e50'], [0.24, 1.62, 0.36, 0.38, '#46bd5e'], [-0.22, 1.66, 0.38, 0.36, '#62d06c'], [0.02, 1.62, -0.4, 0.42, '#2f9e50'], [0.24, 2.14, 0.08, 0.32, '#62d06c'], [-0.28, 2.06, 0.02, 0.32, '#46bd5e']]
+      .forEach(function (b) { Q.push(part(ico(b[3], 1), b[4], [b[0], b[1], b[2]], null, [1.12, 0.82, 1])); });
+    [[0.62, 0.3, 0.55], [-0.6, 0.25, 0.7], [0.3, 0.6, 0.42]].forEach(function (l, n) { Q.push(part(cyl(0.022, 0.022, l[2], 5), '#2f8f47', [l[0], 1.38 - l[2] / 2, l[1]]), part(ico(0.07, 0), n % 2 ? '#ff6fa3' : '#ffd23d', [l[0], 1.38 - l[2], l[1]])); });
+
+    Q = P.umbrella = [part(cyl(0.035, 0.035, 1.5, 7), '#ffffff', [0, 0.72, 0], [0, 0, -0.12]), part(new T.ConeGeometry(0.88, 0.42, 10), '#ff4a5f', [0.09, 1.48, 0], [0, 0, -0.12], null, function (x, y, z) {
+        return Math.floor((Math.atan2(z, x - 0.09) + Math.PI) / TAU * 10) % 2 ? '#ffffff' : '#ff4a5f'; }), part(ico(0.06, 1), '#ffd23d', [0.12, 1.72, 0]),
+      part(box(1.0, 0.05, 0.5), '#3fb4f2', [0.55, 0.03, 0.32]), part(box(0.12, 0.055, 0.5), '#ffffff', [0.3, 0.032, 0.32]), part(box(0.12, 0.055, 0.5), '#ffffff', [0.8, 0.032, 0.32]), part(ico(0.3, 1), '#ffe2a0', [0, -0.02, 0], null, [1.2, 0.35, 1])];
+    var BL = ['#ff4d4d', '#ffffff', '#ffd83d', '#ffffff', '#3d9bff', '#ffffff'];
+    Q.push(part(ico(0.23, 1), '#ffffff', [-0.6, 0.23, 0.3], null, null, function (x, y, z) { return BL[Math.floor((Math.atan2(y - 0.23, x + 0.6) + Math.PI) / TAU * 6) % 6]; }));
+
+    Q = P.chest = [part(box(1.0, 0.46, 0.66), '#b06a34', [0, 0.23, 0]), part(prof([[-0.33, 0], [0.33, 0], [0.33, 0.12], [0.2, 0.26], [-0.2, 0.26], [-0.33, 0.12]], 1.0, 0.02), '#9a5728', [0, 0.66, -0.42], [0, hp, 1.9]), part(ico(0.42, 1), '#ffc928', [0, 0.44, 0.02], null, [1.05, 0.48, 0.68])];
+    for (i = 0; i < 12; i++) Q.push(part(cyl(0.085, 0.085, 0.03, 9), i % 3 ? '#ffe066' : '#ffb81f', [(hash(i) - 0.5) * 0.72, 0.56 + hash(i + 3) * 0.08, (hash(i + 8) - 0.5) * 0.4], [hash(i) * 1.2 - 0.2, 0, hash(i + 5) - 0.5]));
+    [-0.36, 0.36].forEach(function (cx) { Q.push(part(box(0.1, 0.48, 0.7), '#ffd23d', [cx, 0.235, 0])); }); Q.push(part(box(1.03, 0.07, 0.69), '#ffd23d', [0, 0.44, 0]), part(box(0.18, 0.2, 0.06), '#ffb81f', [0, 0.36, 0.35]), part(ico(0.035, 0), '#5a3420', [0, 0.36, 0.385]));
+
+    /* ═ камни, кактус, космос ═ */
+    Q = P.moon = [part(ico(0.55, 2), '#b9b4e0', [0, 0.42, 0], null, [1.05, 0.88, 0.95], function (x, y, z) { return hash(Math.floor(x * 5) + Math.floor(z * 5) * 7) > 0.6 ? '#a9a3d6' : '#bdb8e6'; })];
+    [[0.25, 0.35, 0.9, 0.17], [-0.6, 0.35, 0.7, 0.13], [0.8, 0.1, 0.5, 0.12], [-0.12, -0.25, 1, 0.1], [0, 0.95, 0.25, 0.14], [-0.95, 0.1, 0.1, 0.13], [0.3, 0.4, -0.85, 0.16]].forEach(function (c) {
+      var l = Math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]), a = c[0] / l, b = c[1] / l, d = c[2] / l, ps = [a * 0.565, 0.42 + b * 0.475, d * 0.515], rt = along(a, b, d);
+      Q.push(part(cyl(c[3] * 1.3, c[3] * 1.45, 0.05, 10), '#d4d0f2', ps, rt), part(cyl(c[3], c[3], 0.06, 10), '#7a74b0', [ps[0] * 1.01, ps[1], ps[2] * 1.01], rt)); });
+    P.mesa = [part(cyl(0.62, 0.72, 0.3, 7), '#d9834a', [0, 0.15, 0]), part(cyl(0.52, 0.62, 0.22, 7), '#f0a565', [0.02, 0.41, 0], [0, 0.3, 0]), part(cyl(0.46, 0.5, 0.22, 7), '#d9834a', [-0.02, 0.63, 0], [0, 0.7, 0]),
+              part(cyl(0.34, 0.46, 0.2, 7), '#f7bd7e', [0, 0.84, 0], [0, 0.2, 0]), part(ico(0.24, 0), '#e39355', [0.68, 0.14, 0.22]), part(ico(0.16, 0), '#f0a565', [-0.66, 0.1, 0.34])];
+    Q = P.cactus = [part(cyl(0.15, 0.17, 0.95, 8), '#3fae5a', [0, 0.47, 0]), part(ico(0.15, 1), '#3fae5a', [0, 0.95, 0]), part(ico(0.075, 0), '#ff5f9a', [0, 1.11, 0], null, [1.2, 0.8, 1.2]), part(ico(0.035, 0), '#ffe14d', [0, 1.17, 0]),
+      part(cyl(0.085, 0.085, 0.26, 7), '#4fc06a', [0.24, 0.46, 0], [0, 0, hp]), part(cyl(0.085, 0.085, 0.34, 7), '#4fc06a', [0.35, 0.62, 0]), part(ico(0.085, 1), '#4fc06a', [0.35, 0.79, 0]), part(ico(0.085, 1), '#4fc06a', [0.35, 0.46, 0]),
+      part(cyl(0.075, 0.075, 0.24, 7), '#4fc06a', [-0.22, 0.6, 0], [0, 0, hp]), part(cyl(0.075, 0.075, 0.26, 7), '#4fc06a', [-0.32, 0.72, 0]), part(ico(0.075, 1), '#4fc06a', [-0.32, 0.85, 0]), part(ico(0.075, 1), '#4fc06a', [-0.32, 0.6, 0]), part(ico(0.05, 0), '#ff5f9a', [0.35, 0.89, 0])];
+    for (i = 0; i < 18; i++) { var ca = i * 2.4, cy0 = 0.14 + (i % 6) * 0.145; Q.push(part(cone(0.012, 0.07, 3), '#fff6d8', [Math.cos(ca) * 0.18, cy0, Math.sin(ca) * 0.18], along(Math.cos(ca), 0.2, Math.sin(ca)))); }
+    P.dry = [part(ico(0.09, 0), '#a8703c', [0, 0.05, 0])];
+    around(26, function (x, y, z, n) { if (y > -0.05) P.dry.push(part(cone(0.026, 0.42, 4), n % 2 ? '#c98b45' : '#e0ab62', [x * 0.2, 0.05 + y * 0.2, z * 0.2], along(x, y + 0.25, z)), part(ico(0.036, 0), '#f2c46a', [x * 0.4, 0.09 + y * 0.42, z * 0.4])); });
+    P.crystal = []; [[0, 0, 0.8, 0.15, '#7fe3ff'], [0.2, 0.35, 0.52, 0.11, '#b48cff'], [-0.2, -0.32, 0.56, 0.12, '#ff9be0'], [0.05, -0.1, 0.36, 0.1, '#b48cff']].forEach(function (c, n) {
+      var z = n === 3 ? 0.18 : (n - 1) * 0.06, r = [0, 0, -c[1]]; P.crystal.push(part(cyl(c[3], c[3] * 0.7, c[2] * 0.7, 6), c[4], [c[0], c[2] * 0.35, z], r), part(cone(c[3], c[2] * 0.34, 6), '#e8fbff', [c[0] + Math.sin(c[1]) * c[2] * 0.52, c[2] * 0.35 + Math.cos(c[1]) * c[2] * 0.52, z], r)); });
+    P.crater = [part(new T.TorusGeometry(0.4, 0.1, 5, 14), '#8f88c8', [0, 0.02, 0], [hp, 0, 0], [1, 1, 0.8]), part(cyl(0.36, 0.36, 0.03, 14), '#4d4787', [0, 0.02, 0])];
+
+    /* ═ зима, луг, деревня ═ */
+    Q = P.snowman = [part(ico(0.4, 1), '#ffffff', [0, 0.34, 0], null, [1, 0.9, 1]), part(ico(0.29, 1), '#ffffff', [0, 0.84, 0]), part(ico(0.25, 1), '#ffffff', [0, 1.24, 0]), part(cone(0.055, 0.3, 6), '#ff8a1f', [0.36, 1.21, 0], [0, 0, -hp]),
+      part(new T.TorusGeometry(0.22, 0.065, 6, 12), '#ff3f4a', [0, 1.04, 0], [hp, 0, 0]), part(box(0.07, 0.32, 0.12), '#ff3f4a', [0.27, 0.88, 0.13], [0, 0, 0.12]), part(cyl(0.3, 0.3, 0.045, 10), '#3f6fd6', [-0.02, 1.43, 0], [0, 0, 0.1]), part(cyl(0.18, 0.2, 0.26, 10), '#3f6fd6', [-0.03, 1.57, 0], [0, 0, 0.1]),
+      part(cyl(0.203, 0.208, 0.07, 10), '#ffd23d', [-0.025, 1.48, 0], [0, 0, 0.1]), smile(0.23, 1.17, 0.09)];
+    [[0.39, 0.42], [0.36, 0.56], [0.285, 0.82]].forEach(function (b) { Q.push(part(ico(0.045, 0), '#2b2140', [b[0], b[1], 0])); });
+    for (k = -1; k <= 1; k += 2) Q.push(part(cyl(0.025, 0.035, 0.5, 5), '#8a5a35', [0.02, 0.98, k * 0.46], [k * 1.0, 0, 0]), part(cyl(0.018, 0.02, 0.16, 4), '#8a5a35', [0.02, 1.16, k * 0.6], [k * 0.2, 0, 0]));
+    P.snowman = Q.concat(eyes(0.17, 1.31, 0.095, 0.08));
+
+    Q = P.mushroom = [part(cyl(0.13, 0.18, 0.42, 9), '#fff6e6', [0, 0.21, 0]), part(new T.SphereGeometry(0.44, 11, 5, 0, TAU, 0, hp), '#ff3b45', [0, 0.38, 0], null, [1, 0.9, 1]), part(cyl(0.44, 0.3, 0.05, 11), '#ffe3c4', [0, 0.365, 0]),
+      part(cyl(0.06, 0.08, 0.2, 7), '#fff6e6', [0.4, 0.1, 0.16]), part(new T.SphereGeometry(0.18, 9, 4, 0, TAU, 0, hp), '#ff3b45', [0.4, 0.18, 0.16]), part(ico(0.04, 0), '#ffffff', [0.44, 0.34, 0.24])];
+    around(26, function (x, y, z, n) { if (y > 0.12 && n % 2 === 0) Q.push(part(cyl(0.055 + (n % 3) * 0.018, 0.075 + (n % 3) * 0.018, 0.035, 8), '#ffffff', [x * 0.435, 0.38 + y * 0.392, z * 0.435], along(x, y, z))); });
+    for (i = 0; i < 6; i++) Q.push(part(cone(0.04, 0.18, 4), '#4ea84e', [Math.cos(i) * 0.27, 0.08, Math.sin(i) * 0.24], [0, 0, (hash(i) - 0.5) * 0.6]));
+
+    Q = P.mill = [part(cyl(0.4, 0.6, 1.5, 8), '#fff1d6', [0, 0.75, 0]), part(cyl(0.63, 0.66, 0.14, 8), '#c9a27a', [0, 0.07, 0]), part(cyl(0.45, 0.45, 0.08, 8), '#b5523f', [0, 1.5, 0]), part(cone(0.54, 0.56, 8), '#e8553f', [0, 1.82, 0]), part(cyl(0.05, 0.06, 0.34, 7), '#8a5a35', [0, 1.44, 0.5], [hp, 0, 0]),
+      part(box(0.3, 0.5, 0.1), '#8a5a35', [0, 0.32, 0.55], [-0.12, 0, 0]), part(cyl(0.15, 0.15, 0.1, 9), '#8a5a35', [0, 0.57, 0.52], [hp, 0, 0]), part(cyl(0.12, 0.12, 0.08, 8), '#8fd3ff', [0, 0.95, 0.46], [hp - 0.12, 0, 0])];
+    P.sail = [part(cyl(0.1, 0.1, 0.12, 8), '#e8553f', [0, 0, 0], [hp, 0, 0])];
+    for (i = 0; i < 4; i++) { var sa = i * hp + 0.4, sx = Math.sin(sa), sy = Math.cos(sa), ox = Math.cos(sa) * 0.1, oy = -Math.sin(sa) * 0.1;
+      P.sail.push(part(box(0.05, 1.0, 0.05), '#8a5a35', [sx * 0.52, sy * 0.52, 0], [0, 0, -sa]), part(box(0.24, 0.72, 0.03), '#ffffff', [sx * 0.66 + ox, sy * 0.66 + oy, 0], [0, 0, -sa]));
+      for (k = 0; k < 3; k++) P.sail.push(part(box(0.25, 0.05, 0.04), '#ff8a7a', [sx * (0.42 + k * 0.24) + ox, sy * (0.42 + k * 0.24) + oy, 0], [0, 0, -sa])); }
+
+    Q = P.master = [part(box(0.3, 0.34, 0.44), '#3f86e0', [0, 0.52, 0]), part(cyl(0.2, 0.22, 0.32, 9), '#ffc62e', [0, 0.74, 0]), part(box(0.1, 0.22, 0.26), '#3f86e0', [0.17, 0.74, 0]), part(ico(0.29, 1), '#ffd3ad', [0.02, 1.12, 0]), part(ico(0.05, 0), '#ffb08a', [0.32, 1.06, 0]),
+      part(ico(0.3, 1), '#7a4426', [-0.05, 1.16, 0], null, [0.95, 0.95, 1.04]), part(new T.SphereGeometry(0.31, 10, 4, 0, TAU, 0, hp), '#ff8a1f', [0, 1.24, 0]), part(cyl(0.2, 0.2, 0.04, 9), '#ff8a1f', [0.26, 1.26, 0], null, [1.1, 1, 1]), smile(0.29, 1.0, 0.07)];
+    for (k = -1; k <= 1; k += 2) Q.push(part(cyl(0.09, 0.09, 0.34, 7), '#3f86e0', [0, 0.23, k * 0.12]), part(box(0.28, 0.12, 0.17), '#8a5a35', [0.05, 0.06, k * 0.12]), part(cyl(0.065, 0.06, 0.32, 7), '#ffc62e', [0.08, 0.72, k * 0.28], [k * -0.5, 0, 0.5]), part(ico(0.075, 1), '#ffd3ad', [0.18, 0.58, k * 0.34]));
+    Q.push(part(cyl(0.028, 0.028, 0.34, 6), '#b5713a', [0.22, 0.74, 0.34]), part(box(0.05, 0.09, 0.16), '#c9d4e4', [0.22, 0.94, 0.34]), part(box(0.05, 0.14, 0.15), '#ff4a55', [0.22, 1.04, 0.34]));
+    P.master = Q.concat(eyes(0.23, 1.14, 0.115, 0.09));
+
+    Q = P.flower = [part(cyl(0.035, 0.04, 0.6, 6), '#3f9f45', [0, 0.3, 0]), part(ico(0.13, 1), '#ffd23d', [0, 0.7, 0.05], null, [1, 1, 0.6])];
+    for (i = 0; i < 6; i++) { var fl = i / 6 * TAU; Q.push(part(ico(0.135, 1), i % 2 ? '#ff7a3d' : '#ff9152', [Math.sin(fl) * 0.21, 0.7 + Math.cos(fl) * 0.21, 0], [0, 0, -fl], [0.9, 1.15, 0.4])); }
+    for (k = -1; k <= 1; k += 2) Q.push(part(ico(0.13, 1), '#55c25a', [k * 0.17, 0.17, 0.02], [0, 0, k * -1.0], [0.6, 1.6, 0.3]));
+
+    /* ═ ракета, стартовый стол, огонь ═ */
+    Q = P.rocket = [part(lathe([[0, 0.24], [0.24, 0.24], [0.33, 0.55], [0.36, 0.95], [0.32, 1.35], [0.24, 1.62], [0.13, 1.85], [0, 2.0]], 12), '#ffffff', null, null, null, function (x, y) { return y > 1.44 ? '#ff3f4a' : y < 0.4 ? '#c9d4e4' : '#ffffff'; }),
+      part(cyl(0.16, 0.22, 0.14, 10), '#6b7488', [0, 0.19, 0]), part(new T.TorusGeometry(0.17, 0.045, 6, 14), '#ff3f4a', [0, 1.06, 0.33], [0.02, 0, 0]), part(ico(0.165, 1), '#4fc3f7', [0, 1.06, 0.31], null, [1, 1, 0.4]), part(ico(0.04, 0), '#ffffff', [-0.05, 1.12, 0.38]),
+      part(cyl(0.355, 0.35, 0.08, 12), '#ffd23d', [0, 0.66, 0])];
+    for (i = 0; i < 4; i++) Q.push(part(prof([[0.26, 0.72], [0.46, 0.5], [0.6, 0.06], [0.5, 0], [0.24, 0.32]], 0.09, 0.02), '#ff3f4a', null, [0, i * hp + hp / 2, 0]));
+    Q = P.pad = [part(cyl(0.95, 1.05, 0.14, 12), '#c3cad8', [0, 0.07, 0]), part(cyl(0.6, 0.6, 0.02, 12), '#ffd23d', [0, 0.15, 0]), part(cyl(0.5, 0.5, 0.025, 12), '#8d97ab', [0, 0.15, 0])];
+    [[-0.92, -0.14], [-0.92, 0.14], [-0.66, -0.14], [-0.66, 0.14]].forEach(function (c) { Q.push(part(box(0.06, 1.9, 0.06), '#ff6a3d', [c[0], 1.0, c[1]])); });
+    for (i = 0; i < 5; i++) Q.push(part(box(0.32, 0.05, 0.34), '#ffb21f', [-0.79, 0.4 + i * 0.36, 0]), part(box(0.04, 0.42, 0.04), '#ffd98a', [-0.79, 0.4 + i * 0.36 - 0.17, 0.14], [0, 0, i % 2 ? 0.65 : -0.65]));
+    Q.push(part(box(0.4, 0.07, 0.12), '#ff6a3d', [-0.5, 1.3, 0]), part(ico(0.07, 0), '#ff3f4a', [-0.79, 2.0, 0]));
+    P.flame = [part(cone(0.2, 0.8, 8), '#ff8a1f', [0, -0.4, 0], [Math.PI, 0, 0]), part(cone(0.13, 0.5, 8), '#ffe14d', [0, -0.24, 0.09], [Math.PI, 0, 0])];
+
+    /* ═ предметы над дорогой ═ */
+    P.apple = [part(lathe([[0, 0.08], [0.16, 0], [0.34, 0.12], [0.45, 0.4], [0.42, 0.66], [0.27, 0.8], [0.1, 0.77], [0, 0.68]], 14), '#ff3340', null, null, null, function (x, y) { return y < 0.14 ? '#d9202f' : '#ff3340'; }), part(cyl(0.025, 0.035, 0.3, 6), '#7a4a2a', [0.02, 0.86, 0], [0, 0, -0.2]),
+               part(ico(0.13, 1), '#55c94f', [0.2, 0.94, 0], [0, 0, -1.1], [0.62, 1.5, 0.3]), part(ico(0.07, 1), '#ffb3b8', [-0.22, 0.58, 0.33], null, [0.8, 1.3, 0.5])];
+    var cst = new T.ExtrudeGeometry(starShape(0.27, 0.12), { depth: 0.15, bevelEnabled: false }); cst.translate(0, 0, -0.075);
+    P.coin = [part(cyl(0.44, 0.44, 0.09, 20), '#ffc61a', [0, 0.5, 0], [hp, 0, 0]), part(new T.TorusGeometry(0.44, 0.065, 6, 20), '#ffab0f', [0, 0.5, 0]), part(cst, '#fff0a0', [0, 0.5, 0])];
+    P.bucket = [part(cyl(0.42, 0.31, 0.62, 14), '#b9cbe8', [0, 0.31, 0]), part(new T.TorusGeometry(0.42, 0.035, 6, 16), '#e6eefa', [0, 0.62, 0], [hp, 0, 0]), part(cyl(0.345, 0.335, 0.05, 14), '#8fa6cc', [0, 0.12, 0]),
+                part(new T.TorusGeometry(0.44, 0.022, 5, 14, Math.PI), '#6b7c9e', [0, 0.6, 0], [0.75, 0, 0]), part(cyl(0.035, 0.03, 0.5, 6), '#e8944a', [-0.26, 0.86, -0.06], [0, 0, 0.5]), part(ico(0.05, 0), '#e8944a', [-0.38, 1.08, -0.06])];
+    P.paint = [part(cyl(0.39, 0.39, 0.04, 14), '#ffffff', [0, 0.63, 0]), part(ico(0.2, 1), '#ffffff', [0, 1.18, 0], null, [1, 0.95, 1]), part(cone(0.155, 0.32, 9), '#ffffff', [0, 1.42, 0])];
+    [[-0.6, 0.3], [-0.2, 0.44], [0.15, 0.22], [0.5, 0.36]].forEach(function (d) { var x = Math.sin(d[0]) * 0.41, z = Math.cos(d[0]) * 0.41;
+      P.paint.push(part(ico(0.075, 1), '#ffffff', [x, 0.61, z], null, [1.2, 0.7, 0.7]), part(cyl(0.055, 0.055, d[1], 7), '#ffffff', [x * 0.96, 0.62 - d[1] / 2, z * 0.96], [0.17, 0, 0]), part(ico(0.068, 1), '#ffffff', [x * 0.91, 0.62 - d[1], z * 0.91])); });
+
+    /* радуга-финиш: дуги, облачка у опор, флажки */
+    Q = P.arch = [];
+    ['#ff4a55', '#ff9a2e', '#ffe14d', '#55cf5f', '#3fa8ff', '#9a6bff'].forEach(function (c, n) { var r = 1.0 - n * 0.082; Q.push(part(new T.TorusGeometry(r, 0.045, 5, 22, Math.PI), c, [0, 0.36, 0], null, [1, 1, 2.2]));
+      for (var s = -1; s <= 1; s += 2) Q.push(part(box(0.082, 0.38, 0.19), c, [s * r, 0.18, 0])); });
+    for (k = -1; k <= 1; k += 2) for (i = 0; i < 4; i++) Q.push(part(ico([0.19, 0.16, 0.15, 0.13][i], 1), i % 2 ? '#eaf4ff' : '#ffffff', [k * 0.8 + [0, 0.2, -0.2, 0.06][i], [0.12, 0.08, 0.08, 0.24][i], 0.1]));
+    for (i = 0; i < 5; i++) { var ga = Math.PI * (0.14 + i * 0.18), gx = Math.cos(ga) * 1.05, gy = 0.36 + Math.sin(ga) * 1.05; Q.push(part(cyl(0.012, 0.012, 0.22, 5), '#8a5a35', [gx, gy + 0.08, 0]), part(cone(0.07, 0.17, 3), i % 2 ? '#ffd23d' : '#ff6f91', [gx + 0.085, gy + 0.13, 0], [0, 0, -hp], [1, 1, 0.3])); }
   }
   /* поставить объёмный реквизит: kind — ключ модели, h — высота в единицах */
-  function p3(kind, x, z, h, sway, ry, y) {
+  function p3(kind, x, z, h, sway, ry, y, col) {
     var im = M.p3[kind]; if (!im || n3[kind] >= P3N[kind]) return 0;
     var sc = h / BH[kind];
+    if (col) { _c.set(col); im.setColorAt(n3[kind], _c); }
     put(im, n3[kind]++, x, y || 0, z, sc, sc, sc, sway || 0, ry || 0);
+    if (kind === 'mill') p3('sail', x + Math.sin(ry || 0) * 0.68 * sc, z + Math.cos(ry || 0) * 0.68 * sc, sc, -T * 0.7 , ry, 1.44 * sc);   // крылья крутятся
     return sc;
   }
+  /* то же с креном вокруг своей продольной оси: сначала rx, потом rz, потом разворот ry */
+  function p3turn(kind, x, y, z, h, rx, ry, rz) {
+    var im = M.p3[kind]; if (!im || n3[kind] >= P3N[kind]) return;
+    var sc = h / BH[kind];
+    _e.set(rx, ry, rz, 'YZX'); _q.setFromEuler(_e); _e.order = 'XYZ';
+    im.setMatrixAt(n3[kind]++, _m.compose(_p.set(x, y, z), _q, _s.set(sc, sc, sc)));
+  }
+  function p3fly(kind, x, y, z, h, ry, rz, a) {      // летун с двумя крыльями: a — подъём крыла, рад
+    p3turn(kind, x, y, z, h, 0, ry, rz);
+    p3turn(kind + 'W', x, y, z, h, -a, ry, rz); p3turn(kind + 'W', x, y, z, h, a - Math.PI, ry, rz);
+  }
+  var TOWER = ['#ffffff', '#ffe9a8', '#d6e6ff', '#ffd3dc', '#d2f5d8'];   // дома-башни: оттенок по номеру места
   function p3done() { for (var k in M.p3) { done(M.p3[k], n3[k] || 0); n3[k] = 0; } }
   function p3fence(x, z, h, n) {          // забор — сквозные секции встык, без щелей
     var sc = h / BH.fence;
@@ -5015,55 +5361,56 @@ var Plat3D = (function () {
         var ew = 0.8 * (1 + rise * 0.6);
         bbTex(bite > 0 ? ctex.eyesA : ctex.eyes, x, -0.5 + rise * 0.9 + Math.sin((o.ph || 0) * 2.2) * 0.04, 0.9, ew, ew * 0.875, false);
       } else if (t === 'bird') {
-        bb(frameOf('bird', o.ph), x, Y(o.y + Math.sin((o.ph || 0) * 7) * 8 * S), -1, 78 * S * u, withMove('bird', o.ph, 78 * S, { mid: true }));
+        p3fly('bird', x, Y(o.y + Math.sin((o.ph || 0) * 7) * 8 * S), -1, 0.88, FLY_RY, 0.1, 0.72 + Math.sin(T * 9 + (o.ph || 0)) * 0.45);
       } else if (t === 'plane') {
-        bb('plane', x, Y(o.y + Math.sin((o.ph || 0) * 1.6) * 7 * S), -2, 96 * S * u, { mid: true, sx: -1 });
+        var ply = Y(o.y + Math.sin((o.ph || 0) * 1.6) * 7 * S), nose = 0.8 * 1.05;
+        p3turn('plane', x, ply, -2, 1.05, 0.22, FLY_RY, 0.06);
+        p3turn('planeW', x + Math.cos(FLY_RY) * nose, ply + 0.05, -2 - Math.sin(FLY_RY) * nose, 1.05, T * 14, FLY_RY, 0.06);
       } else if (t === 'flower') {
-        bb(frameOf('flower', o.ph), x, 0, Zd(roadTop() - 8 * S), 60 * S * u, withMove('flower', o.ph, 60 * S, {}));
+        p3('flower', x, Zd(roadTop() - 8 * S), 82 * S * u, Math.sin(T * 1.7 + (o.ph || 0)) * 0.06, Math.sin(T * 0.8) * 0.15);
       } else if (t === 'apple') {
-        bb('apple', x, (o.y - 30 * S + Math.sin((o.ph || 0) * 2.4 + T * 2) * 8 * S) * u, zO, 58 * S * u);
+        p3('apple', x, zO, 66 * S * u, 0, Math.sin(T * 1.5 + (o.ph || 0)) * 0.5, (o.y - 30 * S + Math.sin((o.ph || 0) * 2.4 + T * 2) * 8 * S) * u);
+        blob(x, zO, 0.24, 0.12);
       } else if (t === 'coin') {
         if (o.got) continue;
-        bb(frameOf('coin', o.ph), x, (o.y - 30 * S + Math.sin((o.ph || 0) * 2.2 + T * 2.4) * 7 * S) * u, zO, 52 * S * u, withMove('coin', o.ph, 52 * S, {}));
+        p3('coin', x, zO, 60 * S * u, 0, T * 2.4 + (o.ph || 0), (o.y - 30 * S + Math.sin((o.ph || 0) * 2.2 + T * 2.4) * 7 * S) * u);
+        blob(x, zO, 0.22, 0.12);
       } else if (t === 'ball') {
         var bh = ballH(o), bk = clamp(1 - bh / (70 * S), 0.35, 1);
         blob(x, zO, 0.26 * bk, 0.14 * bk);
         p3('ball3', x, zO, 58 * S * u, -T * 3, 0.4, (bh + 25 * S) * u);
       } else if (t === 'hedgehog') {
-        var zh = Zd(roadTop() - 6 * S); blob(x, zh, 0.22, 0.1);
-        bb(frameOf('hedgehog', o.ph), x, 0, zh, 58 * S * u, withMove('hedgehog', o.ph, 58 * S, {}));
+        var zh = Zd(roadTop() - 6 * S); blob(x, zh, 0.42, 0.18);              // идёт влево: туда и нос
+        p3('hedgehog', x, zh, 72 * S * u, Math.sin(T * 7 + (o.ph || 0)) * 0.04, P3.zooYaw - 0.1, Math.abs(Math.sin(T * 7 + (o.ph || 0))) * 0.03);
       } else if (t === 'butterfly') {
-        bb(frameOf('butterfly', o.ph), x, Y(o.y + Math.sin(T * 5) * 12 * S), -0.8, 56 * S * u, withMove('butterfly', o.ph, 56 * S, { mid: true }));
+        p3fly('fly', x, Y(o.y + Math.sin(T * 5) * 12 * S), -0.8, 0.82, FLY_RY, 0.35, 0.75 + Math.sin(T * 8 + (o.ph || 0)) * 0.45);
       } else if (t === 'rocket') {
         var zr = Zd(roadTop() - 6 * S) - 0.6;
-        if (!o.gone) bb('launchpad', x + 34 * S * u, 0, zr - 0.05, 150 * S * u);
-        bb('loc_rocket', x, (o.h || 0) * u, zr, 178 * S * u, { rot: (o.h || 0) > 0 ? 0.06 : 0 });
-        if ((o.h || 0) > 0) glow(x, (o.h || 0) * u, zr + 0.05, 0.6, 0.9);
+        var rsc = 178 * S * u / BH.rocket, ry0 = (o.h || 0) * u + 0.15 * rsc;      // ракета стоит на столе, а не в нём
+        if (!o.gone) { p3turn('pad', x, 0, zr, rsc * BH.pad, 0, 0.15, 0); blob(x, zr, 1.15 * rsc, 0.5); }
+        p3('rocket', x, zr, 178 * S * u, (o.h || 0) > 0 ? -0.06 : 0, 0.15, ry0);
+        if ((o.h || 0) > 0) { p3('flame', x, zr, rsc * (1 + Math.sin(T * 14) * 0.12), -0.06, 0, ry0 + 0.15 * rsc); glow(x, ry0 - 0.2, zr + 0.05, 0.9, 0.8); }
       } else if (t === 'rail') {
         nRl = rail(o, x, nRl);
       } else if (t === 'prop') {
         var zp = Zd(roadTop() - 10 * S) - 0.2, phh = (PROP_H[o.kind] || 130) * S * u;
         if (o.kind === 'fence') { p3fence(x, zp, phh * 1.6, 4); continue; }
-        var k3d = P3K[o.kind];
-        if (k3d) {                                    // объёмная версия: крупнее спрайта, покачивается
-          var sc3 = ZOO[k3d] ? p3(k3d, x, zp, phh * 1.5, Math.sin(T * 1.6 + (o.ph || 0)) * 0.03, P3.zooYaw)
-                             : p3(k3d, x, zp, phh * (k3d === 'daisy' ? 2.2 : 1.45), Math.sin(T * 1.3 + (o.ph || 0)) * (k3d === 'house' || k3d === 'hay' ? 0 : 0.025));
-          if (k3d !== 'daisy') blob(x, zp, BH[k3d] * sc3 * 0.45, 0.32);
-          continue;
-        }
-        var pw2 = bb(frameOf(o.kind, o.ph), x, 0, zp, phh * 1.2, withMove(o.kind, o.ph, phh * 1.2 / u, { sy: 1 + Math.sin(T * 1.3 + (o.ph || 0)) * 0.010 }));
-        blob(x, zp, pw2 * 0.4, 0.25);
+        var k3d = k3of(o.kind) || 'bush', sd = o.ph || 0;       // объёмная версия: крупнее спрайта, живое покачивается
+        var sc3 = p3(k3d, x, zp, phh * (k3d === 'bunny' ? 2 : k3d === 'master' ? 1.12 : ZOO[k3d] ? 1.5 : k3d === 'daisy' ? 2.2 : AUTO[k3d] ? 1.25 : 1.45),
+                     STILL[k3d] || AUTO[k3d] ? 0 : Math.sin(T * (ZOO[k3d] ? 1.6 : 1.3) + sd) * (ZOO[k3d] ? 0.03 : 0.025),
+                     ZOO[k3d] ? P3.zooYaw : yaw3(k3d, Math.round(sd * 100)), 0, k3d === 'tower' ? TOWER[Math.floor(sd * 7) % 5] : null);
+        if (k3d !== 'daisy') blob(x, zp, BR3(k3d) * sc3, 0.32);
       } else if (t === 'traffic') {
-        if (!ok(imgOf(o.kind))) { lazyImg(o.kind); continue; }
-        var zt = Zd(roadTop() + 30 * S), thh = (PROP_H[o.kind] || 118) * S * 0.9 * u;
-        var tw = bb(frameOf(o.kind, o.ph), x, Math.sin(T * 6 + (o.ph || 0)) * 1.6 * S * u, zt, thh, withMove(o.kind, o.ph, thh / u, {}));
-        blob(x, zt, tw * 0.45, 0.3);
+        var zt = Zd(roadTop() + 30 * S), kT = AUTO[o.kind] ? o.kind : 'car_red', thh = (PROP_H[kT] || 118) * S * (kT === 'car_red' ? 1.2 : 1.0) * u;
+        var tsc = p3(kT, x, zt, thh, Math.sin(T * 6 + (o.ph || 0)) * 0.008, AUTO_RY, Math.abs(Math.sin(T * 6 + (o.ph || 0))) * 1.6 * S * u);
+        blob(x, zt, BR[kT] * tsc * 0.95, 0.3);
       } else if (t === 'cloudy') {
         bb('cloud', x, Y(o.y), -3, 110 * S * u, { mid: true });
       } else if (t === 'bucket') {
         var b2 = Math.sin((o.ph || 0) * 2.4) * 7 * S;
-        bb('paint', x, (b2 - 6 * S) * u, zO, 84 * S * u);
-        lamp(x, (96 * S + b2) * u, zO, 26 * S * u, o.col.c);
+        var bsc = 66 * S * u / 0.66, bry = Math.sin(T * 1.2) * 0.25;                // ведро и краска цвета, в который перекрасит
+        p3turn('bucket', x, (b2 + 8 * S) * u, zO, bsc * BH.bucket, 0, bry, 0);
+        p3('paint', x, zO, bsc, 0, bry, (b2 + 8 * S) * u, o.col.c);
         blob(x, zO, 0.35, 0.16);
       } else if (t === 'mon') {
         var hop2 = Math.abs(Math.sin((o.ph || 0) * 5)) * 10 * S;
@@ -5076,16 +5423,18 @@ var Plat3D = (function () {
         blob(x, -1.0, 0.18, 0.1);
       } else if (t === 'sheep') {
         var hop = Math.abs(Math.sin((o.ph || 0) * (o.run ? 9 : 2.2))) * (o.run ? 30 : 5) * S;
-        blob(x, -0.3, 0.32, 0.14);
-        bb(frameOf('sheep', o.ph), x, (hop - 4 * S) * u, -0.3, 82 * S * u, o.run ? { rot: Math.sin(o.ph * 9) * 0.12 } : withMove('sheep', o.ph, 82 * S, {}));
+        blob(x, -0.3, 0.42, 0.16);
+        p3('sheep', x, -0.3, 100 * S * u, o.run ? Math.sin(o.ph * 9) * 0.12 : 0, o.run ? -0.6 : P3.zooYaw, hop * u);      // убегает вправо — туда и мордой
       } else if (t === 'arch') {
-        bb('arch', x, -4 * S * u, -0.6, o.h * u);
+        p3('arch', x, -0.6, o.h * u);
       }
     }
     done(M.star, nS); done(M.ramp, nR); done(M.plat, nP); done(M.post, nPo);
     done(M.pitTop, nPt); done(M.pudRim, nPd); done(M.pud, nPd); done(M.rail, nRl);
   }
   function Y(y2d) { return (GY - y2d) * u; }
+  function BR3(k) { return ZOO[k] || AUTO[k] || STILL[k] ? BR[k] * 0.9 : BR[k] * 0.6; }      // крона шире ствола — тень уже
+  var FLY_RY = 3.7, TRAIN_K = 92;                 // летуны летят влево, лицом чуть к зрителю; масштаб поезда
 
   /* Переезд: рельсы наискось через всю дорогу, состав идёт по ним из глубины на зрителя. */
   function railPt(x, p) { return [x + (0.78 - 1.82 * p) * 100 * S * u, -2.6 + 6.2 * p]; }
@@ -5109,9 +5458,9 @@ var Plat3D = (function () {
       var segs = trainSegs(o);
       for (var j = segs.length - 1; j >= 0; j--) {
         var p = segs[j]; if (p < -0.03 || p > 1.15) continue;
-        var pt = railPt(x, p), nm = (j > 0 && ok(IMG.wagon)) ? 'wagon' : 'train';
-        bb(nm, pt[0], 0.04, pt[1], 150 * S * u * 0.95, { rot: Math.sin(T * 22 + j) * 0.012 });
-        blob(pt[0], pt[1], 0.8, 0.35);
+        var pt = railPt(x, p), nm = j > 0 ? 'wagon' : 'train';
+        p3(nm, pt[0], pt[1], TRAIN_K * S * u * BH[nm], Math.sin(T * 22 + j) * 0.008, ang, 0.06);      // длинной стороной — вдоль рельсов
+        blob(pt[0], pt[1], 0.7, 0.6);
       }
     }
     return n;
@@ -5192,8 +5541,8 @@ var Plat3D = (function () {
     }
     done(M.dash, n);
     n = 0;                                          // пучки травы на ближней и дальней обочине (на тротуаре города — нет)
-    var paved = !!(thRef && thRef.props && thRef.props.indexOf('loc_tower') >= 0);
-    for (i = Math.floor((xw - 30) / 0.6); i <= Math.floor((xw + 60) / 0.6) && n < 160; i++) {
+    var paved = !!(thRef && thRef.props && thRef.props.indexOf('loc_tower') >= 0), space = inSpace();
+    for (i = Math.floor((xw - 30) / 0.6); i <= Math.floor((xw + 60) / 0.6) && n < 160 && !space; i++) {      // в космосе трава не растёт
       var hx = hash(i);
       if (hx < 0.4) continue;
       var tx = i * 0.6 - xw + hx * 0.4, front = hash(i * 1.7) > 0.5;
@@ -5204,8 +5553,8 @@ var Plat3D = (function () {
     }
     done(M.tuft, n);
     var pr0 = thRef && thRef.props || [], green = /^(house|tree|bush|daisies|fence)$/;   // цветы — только в зелёных темах
-    var flowers = pr0.some(function (k) { return green.test(k); });
-    var nearK = pr0.indexOf('loc_palm') >= 0 ? 'beach' : pr0.indexOf('loc_tower') >= 0 ? 'city' : pr0.indexOf('loc_fir') >= 0 ? 'winter' : '';
+    var flowers = !inDesert() && pr0.some(function (k) { return green.test(k); });
+    var nearK = pr0.indexOf('loc_palm') >= 0 ? 'beach' : pr0.indexOf('loc_tower') >= 0 ? 'city' : pr0.indexOf('loc_fir') >= 0 ? 'winter' : space ? 'space' : inDesert() ? 'desert' : '';
     if (nearK) nearProps(nearK, xw);
     if (flowers) for (i = Math.floor((xw - 20) / 1.1); i <= Math.floor((xw + 40) / 1.1); i++) {   // ромашки на ближней обочине
       if (hash(i * 8.3) < 0.45) continue;
@@ -5241,6 +5590,14 @@ var Plat3D = (function () {
         if (r < 0.7) p3('hydrant', vx, vz, 0.42, 0, ry, GT);
         else if (r < 0.88) p3('bench', vx, vz - 0.2, 0.42, 0, ry * 0.3, GT);
         else p3('lamp', vx, vz - 0.4, 0.85, 0, 0, GT);
+      } else if (k === 'space') {
+        if (r < 0.4) p3('crater', vx, vz, 0.05 + hash(i) * 0.03, 0, 0, GT);
+        else if (r < 0.75) p3('crystal', vx, vz - 0.2, 0.4 + hash(i) * 0.18, 0, ry, GT);
+        else p3('moon', vx, vz, 0.26 + hash(i) * 0.1, 0, ry * 3, GT);
+      } else if (k === 'desert') {
+        if (r < 0.45) p3('cactus', vx, vz - 0.3, 0.5 + hash(i) * 0.2, 0, ry * 0.6, GT);
+        else if (r < 0.8) p3('dry', vx, vz - 0.1, 0.3 + hash(i) * 0.1, Math.sin(T * 1.8 + i) * 0.05, ry, GT);
+        else p3('mesa', vx, vz - 0.1, 0.3 + hash(i) * 0.1, 0, ry * 3, GT);
       } else {
         if (r < 0.5) p3('drift', vx, vz, 0.22 + hash(i) * 0.1, 0, ry, GT);
         else if (r < 0.8) p3('fir', vx, vz - 0.3, 0.55 + hash(i) * 0.2, Math.sin(T * 1.2 + i) * 0.03, ry, GT);
@@ -5264,33 +5621,30 @@ var Plat3D = (function () {
     }
   }
 
-  /* дальний ряд спрайтов-реквизита (дома, деревья, коровы) и кусты у обочины — те же картинки, что в 2D */
+  /* дальний ряд реквизита темы (дома, деревья, коровы) и низкий ряд у обочины — растения и камни по теме */
   function updProps(xw) {
     var th = thRef, pr = th.props || ['house', 'tree'], i, sp = 4.6, zf = -4.2;
     /* высоты ряда в единицах: объёмные — в масштабе деревьев дальнего плана, спрайты — ×1,3 к 2D */
-    var H3 = { house: 2.1, tree: 2.7, bush: 0.85, hay: 1.15, fence: 0.75, daisy: 0.5, fir: 2.9, cow: 1.25, horse: 1.45, chicken: 0.5, cat: 0.6 };
+    var H3 = { house: 2.1, tree: 2.7, bush: 0.85, hay: 1.15, fence: 0.75, daisy: 0.5, fir: 2.9, cow: 1.25, horse: 1.45, chicken: 0.5, cat: 0.6,
+               dog: 0.95, bunny: 1.2, monkey: 1.15, mill: 3.1, mushroom: 0.85, tower: 3.7, shop: 1.95, palm: 2.9, umbrella: 1.75, jtree: 3.2, moon: 1.1, mesa: 1.25, rocket: 2.7, snowman: 1.5 };
     for (i = Math.floor((xw - 34) / sp); i <= Math.floor((xw + 54) / sp); i++) {
       var nm = pr[((i % pr.length) + pr.length) % pr.length];
       var x = i * sp - xw + hash(i) * 1.2, z = zf - hash(i * 1.3) * 1.4;
       if (propBusy3(x)) continue;
-      var k3 = P3K[nm], hv = 0.9 + hash(i * 2.1) * 0.25;
+      var k3 = k3of(nm) || 'bush', hv = 0.9 + hash(i * 2.1) * 0.25;
       if (nm === 'fence') { p3fence(x, z + 0.6, H3.fence, 3); continue; }
-      if (k3) {
-        var s3 = p3(k3, x, z, H3[k3] * hv, k3 === 'tree' || k3 === 'fir' ? Math.sin(T * 1.1 + i) * 0.02 : 0, k3 === 'house' ? (hash(i * 7) - 0.5) * 0.5 : ZOO[k3] ? P3.zooYaw + (hash(i * 3) - 0.5) * 0.8 : hash(i) * 6);
-        if (k3 !== 'daisy') blob(x, z, BH[k3] * s3 * 0.5, 0.4);
-        continue;
-      }
-      var hh = (PROP_H[nm] || 150) * 0.86 * 1.15 * 1.3 / 100;
-      var w = bb(frameOf(nm, i), x, 0, z, hh, withMove(nm, i, hh * 100 * S, { alpha: 0.96 }));
-      if (w) blob(x, z, w * 0.4, 0.35);
+      var s3 = p3(k3, x, z, (H3[k3] || 1.2) * hv, STILL[k3] ? 0 : Math.sin(T * 1.1 + i) * 0.02, yaw3(k3, i), 0, k3 === 'tower' ? TOWER[((i % 5) + 5) % 5] : null);
+      if (k3 !== 'daisy') blob(x, z, BR3(k3) * s3, 0.4);
     }
     sp = 2.7;
-    var bush3 = !th.props || th.props.indexOf('loc_fir') < 0 ? 'bush' : 'fir';
+    var low = inSpace() ? ['crystal', 'crater', 'moon'] : inDesert() ? ['cactus', 'dry', 'cactus'] : pr.indexOf('loc_fir') >= 0 ? ['fir'] : pr.indexOf('loc_palm') >= 0 ? ['palmlet'] : ['bush'];
+    var LOWH = { crystal: 0.8, crater: 0.09, moon: 0.45, cactus: 1.05, dry: 0.5, fir: 1.1, palmlet: 0.85, bush: 0.78 };
     for (i = Math.floor((xw - 20) / sp); i <= Math.floor((xw + 34) / sp); i++) {
       if (hash(i * 5.1) < 0.4) continue;
       var bx = i * sp - xw + hash(i * 2.9) * 0.8, bz = -2.25 - hash(i * 4.4) * 0.6;
       if (Math.abs(bx) < 1.4 || propBusy3(bx)) continue;
-      p3(bush3, bx, bz, (bush3 === 'fir' ? 1.1 : 0.78) * (0.85 + hash(i) * 0.3), Math.sin(T * 1.4 + i) * 0.03, hash(i * 3) * 6);
+      var lk = low[Math.floor(hash(i * 7.7) * low.length)];
+      p3(lk, bx, bz, LOWH[lk] * (0.85 + hash(i) * 0.3), STILL[lk] || lk === 'cactus' ? 0 : Math.sin(T * 1.4 + i) * 0.03, lk === 'cactus' ? (hash(i * 3) - 0.5) * 0.9 : hash(i * 3) * 6);
     }
   }
   function propBusy3(x) {
@@ -5462,7 +5816,7 @@ var Plat3D = (function () {
     if (lit) glow(_v.x + 0.05, _v.y, _v.z + 0.02, 0.45, 0.9 * night);
     /* настоящая тень от машинки: свет сбоку-сверху-спереди, теневая камера едет за ней */
     sun.position.set(3.4, 9, 5.2); sun.target.position.set(0, carY * u * 0.3, 0);
-    sun.intensity = P3.sun * (1 - night * 0.85); hemi.intensity = P3.hemi * (1 - night * 0.7);
+    mats.toy.emissive.setScalar(0.42 * (1 - night * 0.85)); sun.intensity = P3.sun * (1 - night * 0.85); hemi.intensity = P3.hemi * (1 - night * 0.7);
   }
 
   function updRobot() {
