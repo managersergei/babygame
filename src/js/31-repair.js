@@ -172,8 +172,8 @@ function updateRepair(dt) {
     }
     /* Без микрофона экран ждал ответа вечно: напоминаем посчитать, потом называем сами. */
     if (!rep.listening && !A.talking()) {
-      if (rep.t > 20) answerRepair();
-      else if (!rep.hinted && rep.t > 8) { rep.hinted = 1; A.say('Посчитай, сколько колёс на экране!'); }
+      if (rep.t > 8) answerRepair();
+      else if (!rep.hinted && rep.t > 4) { rep.hinted = 1; A.say('Посчитай, сколько колёс на экране!'); }
     }
   }
   else if (rep.phase === 'answer') {

@@ -82,7 +82,7 @@ function updateLesson(dt) {
        Один раз за попытку переспрашиваем; таймер слушания при этом не тратится
        (Mic.step замораживает его, пока диктор говорит). */
     if (!les.hint && les.t > 3.5 && !A.talking() && Mic.ready() && Voice.on) { les.hint = 1; A.say(LESSONS[les.key].ask); }
-    if ((!Mic.ready() || !Voice.on) && les.t > 1.0) lessonStep(false);   // микрофон выключили посреди урока — не ждём вечно
+    if ((!Mic.ready() || !Voice.on) && les.t > 3.0 && !A.talking()) lessonStep(false);   // микрофон выключили посреди урока — не ждём вечно
   } else if (les.phase === 'good') {
     if (les.t > (les.got >= repsFor(les.key) ? 1.6 : 0.35) && !A.talking()) {
       if (les.got >= repsFor(les.key)) applyLesson();
