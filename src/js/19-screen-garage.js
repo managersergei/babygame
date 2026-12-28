@@ -101,7 +101,7 @@ function drawGarage(dt) {
   g.fillStyle = 'rgba(255,255,255,.94)'; roundRect(W / 2 - nw / 2, ny - nh / 2, nw, nh, 20 * S); g.fill();
   g.lineWidth = 5 * S; g.strokeStyle = '#ffb703'; roundRect(W / 2 - nw / 2, ny - nh / 2, nw, nh, 20 * S); g.stroke();
   g.restore();
-  outText(CARS[sel].name, W / 2, ny + 12 * S, 38 * S, '#e0691f', '#fff');
+  outText(CARS[sel].name, W / 2, ny + 2 * S, 38 * S, '#e0691f', '#fff');
   tapZone(W / 2, ny, nw, nh, function () { keyDown('space'); });
   g.save(); g.globalAlpha = 0.8 + Math.sin(garageT * 4) * 0.2;
   outText(KEYW('ДАЛЬШЕ ▶'), W / 2, 84 * S, 28 * S, '#fff', '#e0691f');

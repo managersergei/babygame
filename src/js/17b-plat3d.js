@@ -149,6 +149,16 @@ var Plat3D = (function () {
     c.fillStyle = gx; c.beginPath(); c.moveTo(w, 0); c.lineTo(w * 0.66, h * 0.22); c.lineTo(w * 0.66, h); c.lineTo(w, h); c.closePath(); c.fill();
     c.fillStyle = '#b07a48'; c.fillRect(0, 0, w, 5); c.fillRect(w - 4, 0, 4, h);
   }
+  /* пятно фар на асфальте: расходится от бампера и гаснет ко всем краям — ни торца, ни кромки */
+  function poolTex(c, w, h) {
+    var im = c.createImageData(w, h), d = im.data, x, y;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var a = x / w, v = (y / h * 2 - 1) / (0.34 + 0.42 * a), q = (y * w + x) * 4, edge = 1 - Math.pow(Math.abs(y / h * 2 - 1), 4);
+      d[q] = d[q + 1] = d[q + 2] = 255;
+      d[q + 3] = 255 * Math.min(1, a / 0.22) * Math.pow(1 - a, 1.5) * Math.exp(-2.2 * v * v) * edge;
+    }
+    c.putImageData(im, 0, 0);
+  }
   function discTex(c, w) {
     c.fillStyle = '#fff'; c.beginPath(); c.arc(w / 2, w / 2, w / 2 - 1, 0, TAU); c.fill();
   }
@@ -163,6 +173,20 @@ var Plat3D = (function () {
     return t;
   }
 
+  function temps() {
+    var T = TT;
+    _m = new T.Matrix4(); _q = new T.Quaternion(); _e = new T.Euler(); _p = new T.Vector3(); _s = new T.Vector3();
+    _c = new T.Color(); _c2 = new T.Color(); _v = new T.Vector3();
+  }
+  /* «Игрушечный» материал: тот же свет, но цвет детали чуть светится сам — тень не уводит жёлтый в болотный, а белый в серый. */
+  function toyMat(k) {
+    var m = new TT.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0xffffff, emissiveIntensity: k });
+    m.onBeforeCompile = function (sh) {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;');
+    };
+    return m;
+  }
+
   /* ════════ Постройка сцены (один раз) ════════ */
   var ZB = -1.5, ZF = 2.6, ZC = 2.85, ZE = 5.4;     // дальний край асфальта, ближний, бордюр, срез земли
   /* ZE — край ближней обочины. Широкая травяная полоса с цветами занимает низ кадра, а срез земли
@@ -170,42 +194,39 @@ var Plat3D = (function () {
   var XL = -40, XR = 90;                            // полотно от камеры назад/вперёд, единиц
   function build() {
     var T = TT;
-    _m = new T.Matrix4(); _q = new T.Quaternion(); _e = new T.Euler(); _p = new T.Vector3(); _s = new T.Vector3();
-    _c = new T.Color(); _c2 = new T.Color(); _v = new T.Vector3();
+    temps();
     scene = new T.Scene();
     fog = new T.Fog(0xffffff, 26, 120); scene.fog = fog;
     cam = new T.PerspectiveCamera(P3.fov, 1, 0.5, 600);
-    hemi = new T.HemisphereLight(0xffffff, 0x88aa66, P3.hemi); scene.add(hemi);
+    hemi = new T.HemisphereLight(0xffffff, 0xc8b8a4, P3.hemi); scene.add(hemi);
     sun = new T.DirectionalLight(0xfff4e0, P3.sun);
     sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);       // тень только от машинки: 1024², больше не надо
     var sc = sun.shadow.camera; sc.left = -3.5; sc.right = 3.5; sc.top = 3.5; sc.bottom = -3.5; sc.near = 0.5; sc.far = 30;
     sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.02;
     scene.add(sun); scene.add(sun.target);
-    spot = new T.SpotLight(0xfff2c0, 0, 16, 0.42, 0.6, 1.2);          // фары: светят только ночью
+    spot = new T.SpotLight(0xfff2c0, 0, 14, 0.5, 1, 1.2);          // фары: светят только ночью
     scene.add(spot); scene.add(spot.target);
 
     mats.v = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    /* «Игрушечный» материал реквизита: тот же свет, но цвет детали чуть светится сам — тень не уводит
-       жёлтый в болотный, а белый в серый. Сила свечения — mats.toy.emissive, ночью гаснет (updCar). */
-    mats.toy = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0xffffff });
-    mats.toy.onBeforeCompile = function (sh) {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;');
-    };
+    mats.toy = toyMat(1);                                          // сила свечения — mats.toy.emissive, ночью гаснет (updCar)
     mats.flat = new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
     mats.road = new T.MeshLambertMaterial({ color: 0x5d6472 });
     mats.grass = new T.MeshLambertMaterial({ color: 0x6ab04c });
     mats.grassF = new T.MeshLambertMaterial({ color: 0x6ab04c });
     mats.sea = new T.MeshLambertMaterial({ color: 0x3cc0e0 });
     mats.cloud = new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.25 });
-    mats.star = new T.MeshLambertMaterial({ color: 0xffd23d, emissive: 0x8a5a00, emissiveIntensity: 0.9, flatShading: true });
+    /* Звезда светится своим цветом: ярко-жёлтое лицо и тёмно-янтарная кромка видны и на небе, и на траве, и у забора. */
+    mats.star = toyMat(0.55);
     mats.blob = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false,
                                           polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     mats.puddleRim = new T.MeshBasicMaterial({ color: 0x14283c, transparent: true, opacity: 0.35, depthWrite: false,
                                                polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     mats.puddle = new T.MeshLambertMaterial({ color: 0x2f8cc4, emissive: 0x1c6ea4, emissiveIntensity: 0.35,
                                               polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    mats.beam = new T.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0, depthWrite: false,
-                                          blending: T.AdditiveBlending, side: T.DoubleSide });
+    ctex.pool = canvasTex(256, 128, poolTex);
+    mats.beam = new T.MeshBasicMaterial({ map: ctex.pool, color: 0xffe9b0, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending });
+    mats.moon = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, fog: false });
+    mats.stars = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, fog: false });
     mats.sun = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false });
     mats.lamp = new T.MeshBasicMaterial({ color: 0xff3b3b });
 
@@ -277,8 +298,23 @@ var Plat3D = (function () {
     M.cloud = inst(12, merge(cl), mats.cloud);
     M.sun = mesh(new TT.PlaneGeometry(1, 1), mats.sun); M.sun.renderOrder = -1;
     M.halo = mesh(new TT.PlaneGeometry(1, 1), mats.halo); M.halo.renderOrder = -2;
+    /* ночное небо: гранёная луна с кратерами и россыпь звёзд — один InstancedMesh, стоит в кадре неподвижно */
+    M.sky = new TT.Group(); scene.add(M.sky);
+    M.moon = mesh(merge([part(ico(1, 2), '#fff', null, null, null, function (x, y, z) {
+      var pit = [[0.3, 0.35, 0.28], [-0.35, 0.05, 0.22], [0.1, -0.45, 0.2], [-0.2, 0.6, 0.15]].some(function (c) { return z > 0 && Math.hypot(x - c[0], y - c[1]) < c[2]; });
+      return mix('#8d8fb8', pit ? '#dcc68c' : '#fff8dc', clamp(0.62 + 0.5 * (-0.55 * x + 0.5 * y + 0.35 * z), 0, 1));
+    })]), mats.moon); M.moon.renderOrder = -1;
+    M.stars = inst(STARN, new TT.OctahedronGeometry(1, 0), mats.stars); M.stars.renderOrder = -2;
+    M.sky.add(M.stars); M.sky.add(M.moon);
+    for (k = 0; k < STARN; k++) {
+      var sr = 0.0021 + Math.pow(hash(k * 3.3), 3) * 0.0034;
+      put(M.stars, k, -0.9 + hash(k * 1.7) * 3.4, 0.09 + hash(k * 2.9) * 0.62, 0, sr, sr * 1.25, sr);
+      _c.set(['#ffffff', '#ffe9a8', '#cfe0ff'][k % 3]); M.stars.setColorAt(k, _c);
+    }
+    done(M.stars, STARN);
     buildProps3();
   }
+  var STARN = 150, SUN_AT = [0.72, 0.12], sunAt = SUN_AT;       // солнце в кадре: доли ширины и высоты
 
   /* ── объёмный реквизит обочины в стиле деревьев дальнего плана: дом, дерево, куст, стог,
         забор, ромашки, ёлка, звери, транспорт, реквизит тем. Каждый вид — один InstancedMesh (один вызов,
@@ -311,7 +347,7 @@ var Plat3D = (function () {
               shell: 40, starfish: 30, palmlet: 30, hydrant: 20, bench: 24, lamp: 24, drift: 50, snowlump: 20,
               tower: 14, shop: 14, palm: 14, umbrella: 14, jtree: 14, monkey: 14, moon: 30, mesa: 30, rocket: 14, snowman: 12, bunny: 12, dog: 12, mushroom: 14,
               cactus: 40, dry: 40, crystal: 40, crater: 40 }, n3 = {};      // остальные — по 6
-  function buildProps3() {
+  function propParts() {                     // все модели реквизита списком деталей: сцене — экземплярами, снимкам — поштучно
     var T = TT, i, P = {};
     P.tree = [part(cyl(0.05, 0.08, 0.44, 6), '#8a5a35', [0, 0.22, 0]),
               part(ico(0.3, 0), '#5cb85c', [0, 0.62, 0]), part(ico(0.24, 0), '#6cc66a', [0.22, 0.52, 0.06]),
@@ -328,9 +364,9 @@ var Plat3D = (function () {
                part(box(0.2, 0.16, 0.03), '#8fd3ff', [-0.2, 0.36, 0.46]), part(box(1.04, 0.05, 0.94), '#d9c7a6', [0, 0.025, 0])];
     P.hay = [part(cyl(0.48, 0.52, 0.42, 10), '#e9c46a', [0, 0.21, 0]), part(ico(0.49, 1), '#f2d27a', [0, 0.42, 0], null, [1, 0.58, 1]),
              part(cyl(0.53, 0.53, 0.06, 10), '#c99a3a', [0, 0.3, 0])];
-    P.fence = [part(box(1.0, 0.07, 0.04), '#b97a45', [0, 0.16, -0.04]), part(box(1.0, 0.07, 0.04), '#b97a45', [0, 0.38, -0.04])];
-    for (i = 0; i < 4; i++) P.fence.push(part(box(0.1, 0.5, 0.05), '#e0a868', [-0.375 + i * 0.25, 0.25, 0]),
-                                         part(cone(0.072, 0.1, 4), '#e0a868', [-0.375 + i * 0.25, 0.55, 0], [0, Math.PI / 4, 0]));
+    P.fence = [part(box(1.0, 0.07, 0.04), '#b9ae9c', [0, 0.16, -0.04]), part(box(1.0, 0.07, 0.04), '#b9ae9c', [0, 0.38, -0.04])];   // светлый, серый: рыжий сливался со звёздами
+    for (i = 0; i < 4; i++) P.fence.push(part(box(0.1, 0.5, 0.05), '#e6dfd1', [-0.375 + i * 0.25, 0.25, 0]),
+                                         part(cone(0.072, 0.1, 4), '#e6dfd1', [-0.375 + i * 0.25, 0.55, 0], [0, Math.PI / 4, 0]));
     P.daisy = [part(cone(0.13, 0.16, 5), '#4ea84e', [0, 0.08, 0])];
     for (i = 0; i < 5; i++) {
       var dx = (i - 2) * 0.09 + hash(i) * 0.03, dh = 0.17 + hash(i + 7) * 0.1, dz = hash(i + 2) * 0.08 - 0.04;
@@ -367,8 +403,8 @@ var Plat3D = (function () {
     P.bench = [part(box(0.8, 0.04, 0.24), '#c9853f', [0, 0.22, 0]), part(box(0.8, 0.12, 0.03), '#b87638', [0, 0.36, -0.12], [-0.2, 0, 0]),
                part(box(0.04, 0.22, 0.2), '#4a4f5a', [-0.32, 0.11, 0]), part(box(0.04, 0.22, 0.2), '#4a4f5a', [0.32, 0.11, 0]),
                part(box(0.03, 0.2, 0.03), '#4a4f5a', [-0.32, 0.3, -0.12]), part(box(0.03, 0.2, 0.03), '#4a4f5a', [0.32, 0.3, -0.12])];
-    P.lamp = [part(cyl(0.07, 0.09, 0.08, 6), '#3b414c', [0, 0.04, 0]), part(cyl(0.03, 0.035, 0.7, 6), '#4a5260', [0, 0.42, 0]),
-              part(cyl(0.05, 0.09, 0.08, 6), '#3b414c', [0, 0.8, 0]), part(ico(0.075, 1), '#fff2b0', [0, 0.84, 0], null, [1, 0.8, 1])];
+    P.lamp = [part(cyl(0.035, 0.05, 0.07, 6), '#3b414c', [0, 0.035, 0]), part(cyl(0.013, 0.017, 0.74, 6), '#4a5260', [0, 0.42, 0]),
+              part(cyl(0.05, 0.022, 0.05, 6), '#3b414c', [0, 0.785, 0]), part(cyl(0.062, 0.045, 0.085, 6), '#fff2b0', [0, 0.845, 0]), part(cone(0.078, 0.04, 6), '#3b414c', [0, 0.905, 0])];
     P.drift = [part(ico(0.3, 1), '#f4f9ff', [0, 0, 0], null, [1.7, 0.85, 1]), part(ico(0.2, 1), '#e6f0fa', [0.38, 0, 0.05], null, [1.4, 0.8, 1]),
                part(ico(0.16, 1), '#ffffff', [-0.36, 0, -0.02], null, [1.3, 0.75, 1])];
     P.snowlump = [part(ico(0.22, 1), '#f4f9ff', [0, 0.18, 0], null, [1, 0.85, 1]), part(ico(0.15, 1), '#ffffff', [0.02, 0.45, 0]),
@@ -454,6 +490,10 @@ var Plat3D = (function () {
     P.ball3 = [part(ico(0.5, 1), '#ffffff', [0, 0, 0], null, null, function (x, y, z) {
       return Math.abs(y) > 0.43 ? '#ffffff' : BALL[Math.floor((Math.atan2(z, x) + Math.PI) / TAU * 6) % 6]; })];
     buildMore(P, eye, quad);
+    return P;
+  }
+  function buildProps3() {
+    var P = psP || propParts();
     M.p3 = {};
     for (var k in P) {
       var geo = merge(P[k]); geo.computeBoundingBox();
@@ -463,6 +503,79 @@ var Plat3D = (function () {
       M.p3[k] = inst(P3N[k], geo, mats.toy, true);
     }
   }
+  /* Снимок реквизита для шкал и карточек: та же канистра и та же звезда, что на дороге. Рисует временный рендерер героя
+     (32c-hero3d.js), общий 3D-контекст не занят. Снимок один на вид, дальше это обычная картинка. */
+  var PS = {}, PSQ = ['star', 'can', 'bird', 'bird_b', 'chest', 'canSad', 'house', 'bush', 'master'], psP = null;
+  var POSE = { star: [-0.3, 0], can: [-Math.PI / 2 + 0.4, 0], canSad: [-Math.PI / 2 + 0.4, -0.16], chest: [-0.45, 0],
+               house: [-0.35, 0], bush: [0, 0], master: [-Math.PI / 2 - 0.35, 0], bucket: [0.3, 0], bird: [Math.PI + 0.45, 0], bird_b: [Math.PI + 0.45, 0] };   // птица — клювом влево, как её картинка (FACE)
+  function wings(up) {
+    function wing(a) { return psP.birdW.map(function (p) { var g2 = p.g.clone(); g2.applyMatrix4(new TT.Matrix4().makeRotationX(a)); return { g: g2, c: p.c, fn: p.fn }; }); }
+    return psP.bird.concat(wing(-up), wing(up - Math.PI));
+  }
+  function prop(kind, col) {
+    var key = kind + (col || '');
+    if (PS[key] !== undefined) return PS[key];
+    if ((Hero3D.state() !== 2 || !R3D.ready())) return null;                         // модели героя ещё едут: снимать рано, рисуется картинка
+    PS[key] = null;
+    try {
+      if (st !== 2) { TT = R3D.T(); temps(); }
+      psP = psP || propParts();
+      var P = kind === 'star' ? starParts() : kind === 'canSad' ? psP.can.map(function (p) {      // бензин кончился: та же канистра, улыбка перевёрнута
+        if (p.c !== '#6b0d19') return p;
+        return part(new TT.TorusGeometry(0.1, 0.026, 5, 10, Math.PI), p.c, [0.155, 0.22, 0], [0, Math.PI / 2, 0]);
+      }) : kind === 'bird' ? wings(0.75) : kind === 'bird_b' ? wings(-0.25)
+        : kind === 'bucket' ? psP.bucket.concat(psP.paint.map(function (p) { return { g: p.g, c: col, fn: p.fn }; })) : psP[kind];
+      var geo = merge(P), mt = toyMat(0.42), obj = new TT.Group();
+      obj.add(new TT.Mesh(geo, mt)); obj.rotation.set(0, POSE[kind][0], POSE[kind][1]);
+      PS[key] = Hero3D.pose(obj, kind === 'house' || kind === 'master' ? 448 : 256, kind === 'house' || kind === 'master' ? 448 : 256);
+      geo.dispose(); mt.dispose();
+    } catch (e) { PS[key] = null; }
+    return PS[key];
+  }
+
+  /* Фон 2D-экранов (гараж, выбор режима, знакомство, покраска, ремонт): пустая сцена той же местности, снятая один раз
+     временным рендерером. Гранёная машинка больше не стоит среди плоских деревьев-леденцов. Сцена тут же разбирается;
+     помним два последних места. Новый размер окна — новый снимок, но только когда размер устоялся. */
+  var BD = [], bdKey = '', bdT = 0, bdDead = false, bdMs = 0, BD_X = 11;
+  function backdrop() {
+    var th = TH(), i, b = null, now = performance.now();
+    for (i = 0; i < BD.length; i++) if (BD[i].name === th.name) b = BD[i];
+    var k = Math.min(DPR || 1, 1.5), w = Math.round(W * k), h = Math.round(H * k), key = th.name + w + 'x' + h + '@' + Math.round(GY);
+    if (b && b.key === key) return b;
+    if (key !== bdKey) { bdKey = key; bdT = now; }
+    if (!bdDead && st === 0 && Hero3D.state() === 2 && R3D.ready() && PS.bird_b !== undefined && now - bdT > (b ? 400 : 0)) {
+      var c = shootScene(w, h); bdMs = Math.round(performance.now() - now);
+      if (c) { b = { name: th.name, key: key, c: c, t0: b ? 0 : now }; BD = BD.filter(function (x) { return x.name !== th.name; }).slice(-1); BD.push(b); }
+    }
+    return b;
+  }
+  function shootScene(w, h) {
+    var o0 = objs, n0 = night, c = null;
+    try {
+      objs = []; night = 0; noFace = true; TT = R3D.T(); u = 1 / (100 * S);
+      build(); st = 2;
+      bbN = glN = miN = nB = 0; pitN = 0; decor = {}; for (var k in P3N) n3[k] = 0;
+      sunAt = H < 500 ? SUN_AT : [0.89, 0.135];                      // правее, чем в поездке: сверху по центру — заголовок и реплика
+      updTheme();
+      var D0 = H / (200 * S * Math.tan(P3.fov * Math.PI / 360));
+      cam.fov = P3.fov; cam.aspect = W / H; cam.position.set(0, D0 * Math.sin(P3.pitch), D0 * Math.cos(P3.pitch)); cam.rotation.set(-P3.pitch, 0, 0);
+      cam.setViewOffset(W, H, W / 2 - CARX, H / 2 - GY, W, H); cam.updateProjectionMatrix();
+      updGround(BD_X); updFar(BD_X); updProps(BD_X, 0); updObjs(); updPts(0);
+      car3.g.visible = M.beam.visible = false; sun.castShadow = false;
+      sun.position.set(3.4, 9, 5.2); mats.toy.emissive.setScalar(0.42);
+      done(M.blob, nB); p3done();
+      c = Hero3D.frame(scene, cam, w, h);
+    } catch (e) { bdDead = true; }
+    objs = o0; night = n0; decor = {}; sunAt = SUN_AT; noFace = false;
+    if (st === 2) release(); else { scene = null; st = 0; }
+    return c;
+  }
+  function warm() {                                               // в гараже — по одному снимку за кадр, чтобы первый кадр поездки не ждал
+    if ((Hero3D.state() !== 2 || !R3D.ready())) return;
+    for (var i = 0; i < PSQ.length; i++) if (PS[PSQ[i]] === undefined) { prop(PSQ[i]); return; }
+    psP = null;
+  }
+
   /* ── помощники форм: боковой силуэт с фаской, сужающийся ящик, точки по шару, поворот «вдоль направления» ── */
   function prof(pts, depth, bev) {
     var s = new TT.Shape(), b = bev == null ? 0.04 : bev, i;
@@ -785,6 +898,16 @@ var Plat3D = (function () {
     for (var k = 0; k < n; k++) p3('fence', x + (k - (n - 1) / 2) * sc * 0.99, z, h);
   }
 
+  /* Звезда-награда: гранёная жёлтая на тёмно-янтарной подложке чуть больше неё — кромка держит силуэт на любом фоне. */
+  function starParts() {
+    function star(R1, r1, depth, bev) {
+      var s = new TT.Shape(), i, a, r;
+      for (i = 0; i < 10; i++) { a = Math.PI / 2 + i * Math.PI / 5; r = i % 2 ? r1 : R1; if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+      return new TT.ExtrudeGeometry(s, { depth: depth, bevelEnabled: true, bevelThickness: bev, bevelSize: 0.035, bevelSegments: 1 });
+    }
+    return [part(star(0.38, 0.185, 0.07, 0.02), '#a85a00', [0, 0, -0.09]), part(star(0.31, 0.145, 0.06, 0.07), '#ffd92e', [0, 0, 0])];
+  }
+
   /* ── предметы на дороге: трамплины, платформы, звёзды, ямы, лужи, тени; пулы спрайтов ── */
   var bbGeoB, bbGeoM;
   function buildObjs() {
@@ -813,14 +936,7 @@ var Plat3D = (function () {
     M.plat = inst(6, merge(pl), mats.v, true);
     M.post = inst(24, merge([part(cyl(0.07, 0.08, 1, 6), '#8a5a28', [0, 0.5, 0])]), mats.v);
     /* Звезда — главная награда: настоящая объёмная, золотая, крутится. */
-    var ss = new T.Shape();
-    for (i = 0; i < 10; i++) {
-      var a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.14 : 0.33;
-      if (i) ss.lineTo(Math.cos(a) * r, Math.sin(a) * r); else ss.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    var sg = new T.ExtrudeGeometry(ss, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.035, bevelSegments: 1 });
-    sg.translate(0, 0, -0.05);
-    M.star = inst(28, sg, mats.star);
+    M.star = inst(28, merge(starParts()), mats.star);
     var cg = new T.CircleGeometry(1, 18); cg.rotateX(-Math.PI / 2);
     M.blob = inst(64, cg, mats.blob); M.blob.renderOrder = 1;
     M.pudRim = inst(6, cg, mats.puddleRim); M.pud = inst(6, cg, mats.puddle);
@@ -864,7 +980,7 @@ var Plat3D = (function () {
     car3.g = new TT.Group(); scene.add(car3.g);
     car3.body = carPlane(0.03); car3.t1 = carPlane(0); car3.t2 = carPlane(0);
     car3.g.add(car3.body); car3.g.add(car3.t1); car3.g.add(car3.t2);
-    var bg = new TT.ConeGeometry(1, 1, 16, 1, true); bg.translate(0, -0.5, 0); bg.rotateZ(Math.PI / 2);
+    var bg = new TT.PlaneGeometry(1, 1); bg.translate(0.5, 0, 0); bg.rotateX(-Math.PI / 2);
     M.beam = mesh(bg, mats.beam); M.beam.renderOrder = 3;
   }
   function setMap(mesh0, im) {
@@ -935,14 +1051,14 @@ var Plat3D = (function () {
       } else if (t === 'star') {
         var sb = Math.sin(o.ph * 2.4) * 10 * S;
         if (nS < 28) put(M.star, nS++, x, (o.y + sb) * u, zO, 1.05 * S * u * 100, 1.05 * S * u * 100, 1.05 * S * u * 100,
-                         Math.sin(o.ph * 1.7) * 0.22, T * 2.6 + (o.ph || 0));
+                         Math.sin(o.ph * 1.7) * 0.12, Math.sin(T * 1.8 + (o.ph || 0)) * 0.61);      // лицом к зрителю, ±35°: полный оборот ребром читался жёлтым столбиком
         blob(x, zO, 0.22, 0.12);
         o.__p3 = frameId; trackStar(o, x, (o.y + sb) * u);
       } else if (t === 'fuel') {
         var fy = o.y + Math.sin(o.ph * 2.2) * 8 * S;
-        glow(x, (fy - 20 * S) * u, zO - 0.05, (66 * S + Math.sin(o.ph * 3) * 5 * S) * u, 0.55);
-        p3('can', x, zO, 96 * S * u, Math.sin(o.ph * 1.4) * 0.08, -Math.PI / 2 + Math.sin(o.ph * 0.9) * 0.25, (fy - 48 * S) * u);
-        blob(x, zO, 0.35, 0.18);
+        glow(x, (fy - 12 * S) * u, zO - 0.05, (54 * S + Math.sin(o.ph * 3) * 4 * S) * u, 0.55);
+        p3('can', x, zO, 0.42 * TRUCK, Math.sin(o.ph * 1.4) * 0.08, -Math.PI / 2 + Math.sin(o.ph * 0.9) * 0.25, (fy - 46 * S) * u);      // только вид: зона сбора — в 13-physics
+        blob(x, zO, 0.28, 0.15);
       } else if (t === 'balloon') {
         var by = o.y + Math.sin(o.ph * 1.6) * 16 * S;
         p3('balloon3', x, zO, 84 * S * u, Math.sin(o.ph * 1.1) * 0.12, o.ph, (by - 42 * S) * u);
@@ -979,8 +1095,8 @@ var Plat3D = (function () {
         blob(x, zO, 0.26 * bk, 0.14 * bk);
         p3('ball3', x, zO, 58 * S * u, -T * 3, 0.4, (bh + 25 * S) * u);
       } else if (t === 'hedgehog') {
-        var zh = Zd(roadTop() - 6 * S); blob(x, zh, 0.42, 0.18);              // идёт влево: туда и нос
-        p3('hedgehog', x, zh, 72 * S * u, Math.sin(T * 7 + (o.ph || 0)) * 0.04, P3.zooYaw - 0.1, Math.abs(Math.sin(T * 7 + (o.ph || 0))) * 0.03);
+        var zh = Zd(roadTop() - 6 * S); blob(x, zh, 0.3, 0.14);              // идёт влево: туда и нос
+        p3('hedgehog', x, zh, 52 * S * u, Math.sin(T * 7 + (o.ph || 0)) * 0.04, P3.zooYaw - 0.1, Math.abs(Math.sin(T * 7 + (o.ph || 0))) * 0.03);
       } else if (t === 'butterfly') {
         p3fly('fly', x, Y(o.y + Math.sin(T * 5) * 12 * S), -0.8, 0.82, FLY_RY, 0.35, 0.75 + Math.sin(T * 8 + (o.ph || 0)) * 0.45);
       } else if (t === 'rocket') {
@@ -994,8 +1110,10 @@ var Plat3D = (function () {
       } else if (t === 'prop') {
         var zp = Zd(roadTop() - 10 * S) - 0.2, phh = (PROP_H[o.kind] || 130) * S * u;
         if (o.kind === 'fence') { p3fence(x, zp, phh * 1.6, 4); continue; }
-        var k3d = k3of(o.kind) || 'bush', sd = o.ph || 0;       // объёмная версия: крупнее спрайта, живое покачивается
-        var sc3 = p3(k3d, x, zp, phh * (k3d === 'bunny' ? 2 : k3d === 'master' ? 1.12 : ZOO[k3d] ? 1.5 : k3d === 'daisy' ? 2.2 : AUTO[k3d] ? 1.25 : 1.45),
+        var k3d = k3of(o.kind) || 'bush', sd = o.ph || 0;
+        if (faced(k3d)) x += shift3(o, x, zp, 0.6);
+              // объёмная версия: крупнее спрайта, живое покачивается
+        var sc3 = p3(k3d, x, zp, VIEW3[k3d] ? VIEW3[k3d] * TRUCK * depthK(zp) : phh * (k3d === 'daisy' ? 2.2 : AUTO[k3d] ? 1.25 : 1.45),
                      STILL[k3d] || AUTO[k3d] ? 0 : Math.sin(T * (ZOO[k3d] ? 1.6 : 1.3) + sd) * (ZOO[k3d] ? 0.03 : 0.025),
                      ZOO[k3d] ? P3.zooYaw : yaw3(k3d, Math.round(sd * 100)), 0, k3d === 'tower' ? TOWER[Math.floor(sd * 7) % 5] : null);
         if (k3d !== 'daisy') blob(x, zp, BR3(k3d) * sc3, 0.32);
@@ -1023,7 +1141,7 @@ var Plat3D = (function () {
       } else if (t === 'sheep') {
         var hop = Math.abs(Math.sin((o.ph || 0) * (o.run ? 9 : 2.2))) * (o.run ? 30 : 5) * S;
         blob(x, -0.3, 0.42, 0.16);
-        p3('sheep', x, -0.3, 100 * S * u, o.run ? Math.sin(o.ph * 9) * 0.12 : 0, o.run ? -0.6 : P3.zooYaw, hop * u);      // убегает вправо — туда и мордой
+        p3('sheep', x, -0.3, VIEW3.sheep * TRUCK, o.run ? Math.sin(o.ph * 9) * 0.12 : 0, o.run ? -0.6 : P3.zooYaw, hop * u);      // убегает вправо — туда и мордой
       } else if (t === 'arch') {
         p3('arch', x, -0.6, o.h * u);
       }
@@ -1031,6 +1149,8 @@ var Plat3D = (function () {
     done(M.star, nS); done(M.ramp, nR); done(M.plat, nP); done(M.post, nPo);
     done(M.pitTop, nPt); done(M.pudRim, nPd); done(M.pud, nPd); done(M.rail, nRl);
   }
+  /* во сколько раз поднять предмет на глубине z, чтобы на экране он был в долях трака */
+  function depthK(z) { var D = cam.position.z || 12; return (D - z) / D; }
   function Y(y2d) { return (GY - y2d) * u; }
   function BR3(k) { return ZOO[k] || AUTO[k] || STILL[k] ? BR[k] * 0.9 : BR[k] * 0.6; }      // крона шире ствола — тень уже
   var FLY_RY = 3.7, TRAIN_K = 92;                 // летуны летят влево, лицом чуть к зрителю; масштаб поезда
@@ -1181,14 +1301,14 @@ var Plat3D = (function () {
       if (hash(i * 8.3) < (k === 'beach' ? 0.285 : 0.45)) continue;
       var vx = i * 1.1 - xw + hash(i * 1.9) * 0.7, vz = ZC + 1.6 + hash(i * 6.1) * (ZE - ZC - 1.9), r = hash(i * 4.4), ry = (hash(i) - 0.5) * 1.2;
       if (k === 'beach') {
-        if (r < 0.35) p3('shell', vx, vz, (0.16 + hash(i) * 0.06) * 1.8, 0, ry * 2, GT);
-        else if (r < 0.6) p3('starfish', vx, vz, 0.09 * 1.8, 0, ry * 3, GT);
+        if (r < 0.35) p3('shell', vx, vz, (0.075 + hash(i) * 0.025) * 0.95, 0, ry * 2, GT);
+        else if (r < 0.6) p3('starfish', vx, vz, 0.054, 0, ry * 3, GT);
         else p3('palmlet', vx, vz - 0.3, 0.55 + hash(i) * 0.15, Math.sin(T * 1.4 + i) * 0.04, ry, GT);
       } else if (k === 'city') {
         if (r < 0.5) continue;                       // в городе реже: тротуар не свалка
         if (r < 0.7) p3('hydrant', vx, vz, 0.42, 0, ry, GT);
         else if (r < 0.88) p3('bench', vx, vz - 0.2, 0.42, 0, ry * 0.3, GT);
-        else p3('lamp', vx, vz - 0.4, 0.85, 0, 0, GT);
+        // фонари — в ряд по дальней кромке, см. ниже: у зрителя столб в рост дома перекрывал бы дорогу
       } else if (k === 'space') {
         if (r < 0.4) p3('crater', vx, vz, 0.05 + hash(i) * 0.03, 0, 0, GT);
         else if (r < 0.75) p3('crystal', vx, vz - 0.2, 0.4 + hash(i) * 0.18, 0, ry, GT);
@@ -1204,6 +1324,7 @@ var Plat3D = (function () {
       }
     }
     if (k === 'city') {
+      for (i = Math.floor((xw - 24) / 5.2); i <= Math.floor((xw + 40) / 5.2); i++) p3('lamp', i * 5.2 - xw, -2.05, 1.75 * TRUCK * depthK(-2.05), 0, 0, 0);
       for (i = Math.floor((xw - 30) / 0.9); i <= Math.floor((xw + 60) / 0.9) && n < 110; i++)
         put(M.seam, n++, i * 0.9 - xw, 0.065, (ZC + ZE) / 2, 0.035, 0.01, ZE - ZC);
       for (i = 1; i < 3; i++) put(M.seam, n++, 15, 0.065, ZC + i * (ZE - ZC) / 3, 90, 0.01, 0.035);
@@ -1220,38 +1341,71 @@ var Plat3D = (function () {
     }
   }
 
+  /* ЕДИНАЯ ТАБЛИЦА РОСТА. Мера — трак (TRUCK = 1,68 ед. в плоскости игры). H3 — рост в дальнем ряду (z ≈ −5): перспектива
+     ужимает его до 0,72, поэтому на экране дом = 1,5 трака, корова 0,65, собака 0,35. Для «слов» у дороги (t: 'prop') — VIEW3. */
+  var H3 = { house: 2.95, tree: 3.7, bush: 0.95, hay: 1.4, fence: 0.85, daisy: 0.5, fir: 3.7, cow: 1.55, horse: 1.8, chicken: 0.62, cat: 0.66,
+             dog: 0.72, bunny: 0.95, monkey: 1.0, mill: 4.7, mushroom: 0.85, tower: 5.2, shop: 3.0, palm: 3.9, umbrella: 2.1, jtree: 4.1, moon: 1.2, mesa: 1.4, rocket: 4.0, snowman: 1.6 };
+  var TRUCK = 1.68, VIEW3 = { house: 1.5, cow: 0.65, horse: 0.76, chicken: 0.27, cat: 0.29, dog: 0.36, bunny: 0.32, monkey: 0.44, sheep: 0.5, hay: 0.6, mill: 2.1, shop: 1.35, tower: 2.3,
+                              tree: 1.65, bush: 0.42, mushroom: 0.42, palm: 1.75, umbrella: 0.95, jtree: 1.8, moon: 0.55, mesa: 0.62, rocket: 1.8, fir: 1.65, snowman: 0.72, master: 0.8, chest: 0.36 };
   /* дальний ряд реквизита темы (дома, деревья, коровы) и низкий ряд у обочины — растения и камни по теме */
-  function updProps(xw) {
+  function updProps(xw, dt) {
+    if (xw < decorXw - 5) decor = {};                 // новый заезд — номера мест пошли сначала
+    decorXw = xw;
     var th = thRef, pr = th.props || ['house', 'tree'], i, sp = 4.6, zf = -4.2;
-    /* высоты ряда в единицах: объёмные — в масштабе деревьев дальнего плана, спрайты — ×1,3 к 2D */
-    var H3 = { house: 2.1, tree: 2.7, bush: 0.85, hay: 1.15, fence: 0.75, daisy: 0.5, fir: 2.9, cow: 1.25, horse: 1.45, chicken: 0.5, cat: 0.6,
-               dog: 0.95, bunny: 1.2, monkey: 1.15, mill: 3.1, mushroom: 0.85, tower: 3.7, shop: 1.95, palm: 2.9, umbrella: 1.75, jtree: 3.2, moon: 1.1, mesa: 1.25, rocket: 2.7, snowman: 1.5 };
+    var low = inSpace() ? ['crystal', 'crater', 'moon'] : inDesert() ? ['cactus', 'dry', 'cactus'] : pr.indexOf('loc_fir') >= 0 ? ['fir'] : pr.indexOf('loc_palm') >= 0 ? ['palmlet'] : ['bush'];
+    var LOWH = { crystal: 0.8, crater: 0.09, moon: 0.45, cactus: 1.05, dry: 0.5, fir: 1.1, palmlet: 0.85, bush: 0.78 };
     for (i = Math.floor((xw - 34) / sp); i <= Math.floor((xw + 54) / sp); i++) {
       var nm = pr[((i % pr.length) + pr.length) % pr.length];
       var x = i * sp - xw + hash(i) * 1.2, z = zf - hash(i * 1.3) * 1.4;
-      if (propBusy3(x)) continue;
-      var k3 = k3of(nm) || 'bush', hv = 0.9 + hash(i * 2.1) * 0.25;
+      var k3 = k3of(nm) || 'bush', hv = 0.9 + hash(i * 2.1) * 0.25, pl = place3('a' + i, x, z, faced(k3), (BR[k3] || 0.5) * (H3[k3] || 1.2) / BH[k3], dt);
+      if (!pl) continue;
+      if (noFace && faced(k3)) pl.swap = true;
+      if (pl.swap) { nm = k3 = low[0]; } else if (pl.k <= 0) continue; else hv *= pl.k;      // вместо зверя у канистры — куст или ёлка
       if (nm === 'fence') { p3fence(x, z + 0.6, H3.fence, 3); continue; }
-      var s3 = p3(k3, x, z, (H3[k3] || 1.2) * hv, STILL[k3] ? 0 : Math.sin(T * 1.1 + i) * 0.02, yaw3(k3, i), 0, k3 === 'tower' ? TOWER[((i % 5) + 5) % 5] : null);
+      var s3 = p3(k3, x, z, (H3[k3] || LOWH[k3] || 1.2) * hv, STILL[k3] ? 0 : Math.sin(T * 1.1 + i) * 0.02, yaw3(k3, i), 0, k3 === 'tower' ? TOWER[((i % 5) + 5) % 5] : null);
       if (k3 !== 'daisy') blob(x, z, BR3(k3) * s3, 0.4);
     }
     sp = 2.7;
-    var low = inSpace() ? ['crystal', 'crater', 'moon'] : inDesert() ? ['cactus', 'dry', 'cactus'] : pr.indexOf('loc_fir') >= 0 ? ['fir'] : pr.indexOf('loc_palm') >= 0 ? ['palmlet'] : ['bush'];
-    var LOWH = { crystal: 0.8, crater: 0.09, moon: 0.45, cactus: 1.05, dry: 0.5, fir: 1.1, palmlet: 0.85, bush: 0.78 };
     for (i = Math.floor((xw - 20) / sp); i <= Math.floor((xw + 34) / sp); i++) {
       if (hash(i * 5.1) < 0.4) continue;
       var bx = i * sp - xw + hash(i * 2.9) * 0.8, bz = -2.25 - hash(i * 4.4) * 0.6;
-      if (Math.abs(bx) < 1.4 || propBusy3(bx)) continue;
-      var lk = low[Math.floor(hash(i * 7.7) * low.length)];
-      p3(lk, bx, bz, LOWH[lk] * (0.85 + hash(i) * 0.3), STILL[lk] || lk === 'cactus' ? 0 : Math.sin(T * 1.4 + i) * 0.03, lk === 'cactus' ? (hash(i * 3) - 0.5) * 0.9 : hash(i * 3) * 6);
+      var lk = low[Math.floor(hash(i * 7.7) * low.length)], lp = place3('b' + i, bx, bz, false, 0.4, dt);
+      if (!lp || lp.k <= 0) continue;
+      p3(lk, bx, bz, LOWH[lk] * (0.85 + hash(i) * 0.3) * lp.k, STILL[lk] || lk === 'cactus' ? 0 : Math.sin(T * 1.4 + i) * 0.03, lk === 'cactus' ? (hash(i * 3) - 0.5) * 0.9 : hash(i * 3) * 6);
     }
   }
-  function propBusy3(x) {
-    for (var i = 0; i < objs.length; i++) {
-      var o = objs[i]; if (o.t !== 'prop' && o.t !== 'traffic' && o.t !== 'rocket' && o.t !== 'rail') continue;
-      if (Math.abs(X(o.x) - x) < 1.6) return true;
+  /* Место в ряду занято? Лицо обочины (зверь, снеговик, техника) не стоит ближе полутора канистр к канистре, попутке
+     и «слову» у дороги: на экране два лица слипались в одно. Ряд дальше от камеры и ползёт медленнее дороги, поэтому
+     с канистрой сравниваем не точку, а весь путь до машинки. Решение принимается за кадром и до ухода из кадра не меняется;
+     если занято уже на глазах (подъехала попутка) — k плавно уходит в ноль, а не мигает. */
+  var noFace = false;                       // фон 2D-экранов — без зверей: лицо в кадре одно, у героя
+  var FACES = { snowman: 1, master: 1 }, decor = {}, decorXw = 0, CAN_W = 0.36 * 1.68;
+  function faced(k) { return !!(ZOO[k] || AUTO[k] || FACES[k]); }
+  function fuelSpan(s, half) { var l = 1.5 * CAN_W + half * s; return [-l / s, ((1 - s) * (W - CARX) * u + l) / s]; }
+  function place3(key, x, z, face, half, dt) {
+    var s = 1 / depthK(z), sx = x * s, off = sx > (W - CARX) * u + half * s, e = decor[key], bad = false, sp = face ? fuelSpan(s, half) : null;
+    if (sx < -CARX * u - 2) { delete decor[key]; return null; }
+    if (!e || off) e = decor[key] = { k: 1, bad: false, swap: false };
+    if (!e.bad) for (var i = 0; i < objs.length && !bad; i++) {
+      var o = objs[i], d = x - X(o.x);
+      if (o.t === 'prop' || o.t === 'rocket' || o.t === 'rail') bad = Math.abs(d) < 1.6;
+      else if (face && o.t === 'fuel') bad = off ? d > sp[0] && d < sp[1] : Math.abs(sx - X(o.x)) < 1.5 * CAN_W + half * s;
+      else if (face && o.t === 'traffic') bad = Math.abs(sx - X(o.x)) < 1.3 + half * s;
+      if (bad && off && o.t === 'fuel') e.swap = true;
     }
-    return false;
+    if (bad) { e.bad = true; if (off) e.k = 0; }
+    if (e.bad && e.k > 0) e.k = Math.max(0, e.k - dt * 2.5);
+    return e;
+  }
+  /* «Слово» у дороги с лицом отодвигается от канистры в сторону; сдвиг считается за кадром и дальше не меняется. */
+  function shift3(o, x, z, half) {
+    var s = 1 / depthK(z);
+    if (o.__dx !== undefined && x * s < (W - CARX) * u + 1) return o.__dx;
+    var sp = fuelSpan(s, half), dx = 0;
+    for (var i = 0; i < objs.length; i++) if (objs[i].t === 'fuel') {
+      var d = x - X(objs[i].x); if (d > sp[0] && d < sp[1]) dx = d - sp[0] < sp[1] - d ? sp[0] - d : sp[1] - d;
+    }
+    return (o.__dx = clamp(dx, -1.7, 1.7));
   }
 
   function updFar(xw) {
@@ -1312,13 +1466,24 @@ var Plat3D = (function () {
          (ось камеры приходит в (CARX, GY) — см. updCam). */
       cam.updateMatrixWorld();
       var d = 150, kk2 = 2 * d * Math.tan(cam.fov * Math.PI / 360) / H, sh2 = H * 0.17 * kk2;
-      _v.set((W * 0.72 - CARX) * kk2, (GY - H * 0.12) * kk2, -d); cam.localToWorld(_v);
+      _v.set((W * sunAt[0] - CARX) * kk2, (GY - H * sunAt[1]) * kk2, -d); cam.localToWorld(_v);
       M.sun.position.copy(_v); M.sun.quaternion.copy(cam.quaternion);
       M.sun.scale.set(sh2 * iw(sunIm) / ih(sunIm), sh2, 1); mats.sun.opacity = 1 - night;
       M.halo.position.copy(_v).addScaledVector(_v.sub(cam.position).normalize(), 2); M.halo.quaternion.copy(cam.quaternion);
       M.halo.scale.set(sh2 * 3, sh2 * 3, 1); mats.halo.opacity = 0.9 * (1 - night);
     }
     M.halo.visible = M.sun.visible;
+    /* Луна — там же, где днём солнце; звёзды — ночью и в космосе. Координаты группы — доли высоты кадра от точки (CARX, GY). */
+    var spc = inSpace(), mo = th.sun ? clamp(night * 2 - 1, 0, 1) : 0, so = spc ? 1 : clamp(night * 1.6 - 0.6, 0, 1);
+    M.sky.visible = so > 0;
+    if (so > 0) {
+      cam.updateMatrixWorld();
+      var ds = 200, ks = 2 * ds * Math.tan(cam.fov * Math.PI / 360);
+      _v.set(0, 0, -ds); cam.localToWorld(_v);
+      M.sky.position.copy(_v); M.sky.quaternion.copy(cam.quaternion); M.sky.scale.setScalar(ks);
+      M.moon.visible = mo > 0; M.moon.position.set((W * 0.72 - CARX) / H, (GY - H * 0.15) / H, 0.05); M.moon.scale.setScalar(0.062);
+      mats.moon.opacity = mo; mats.stars.opacity = so * 0.9;
+    }
   }
 
   /* ── палитра: небо, туман, свет, трава, асфальт — от TH(); он уже плавно смешивает темы ── */
@@ -1333,7 +1498,7 @@ var Plat3D = (function () {
     fog.color.set(mix(th.sky[2], NB, nk));
     mats.road.color.set(th.road[0]);
     mats.grass.color.set(mix(th.grass, th.sky[2], 0.12)); mats.grassF.color.set(th.grass); mats.lip.color.set(mix(th.grass, '#000000', 0.22));
-    hemi.color.set(th.sky[1]); hemi.groundColor.set(th.grass);
+    hemi.color.set(mix(th.sky[1], '#ffffff', 0.3)); hemi.groundColor.set(mix(th.grass, '#e2cdb4', 0.65));      // снизу — тёплый полутон: чистая трава красила жёлтое в болотный
     tint = 1 - nk * 0.72; tintB = 1 - nk * 0.55;
   }
 
@@ -1347,11 +1512,9 @@ var Plat3D = (function () {
     /* Модель героя (32c-hero3d.js) вместо плоской картинки: та же машинка, что в «руле». Догружается сама;
        пока её нет, и для машинок без модели, рисуется картинка, как раньше. */
     Hero3D.load();
-    /* На ходу героя не меняем: если модель не успела к началу заезда (2 с), картинка едет до его конца. */
-    if (carX < (car3.lastX || 0) - 50 * S || car3.cid !== car.id) car3.picT0 = T;
-    car3.lastX = carX; car3.cid = car.id;
-    var late = !car3.hero && state === 'play' && T - (car3.picT0 || 0) > 2;
-    var hkey = Hero3D.has(car.id) && !late ? car.id + '/' + (carPaint || '') + '/' + Math.round(h) + '/' + P3.heroK + '/' + P3.heroYaw : '';
+    /* Прямой вход (?s=play) и медленная сеть: модель встаёт, как только загрузилась, подмену закрывает хлопок искр.
+       Раньше опоздавшая модель ждала конца заезда, и весь заезд ехала старая картинка (вето арт-директора 28.12). */
+    var hkey = Hero3D.has(car.id) ? car.id + '/' + (carPaint || '') + '/' + Math.round(h) + '/' + P3.heroK + '/' + P3.heroYaw : '';
     if (hkey !== (car3.hkey || '')) {
       if (car3.hero) { g0.remove(car3.hero.holder); car3.hero.dispose(); car3.hero = null; }
       if (hkey) {
@@ -1359,7 +1522,8 @@ var Plat3D = (function () {
         car3.hero.g.rotation.y = Math.PI / 2 - P3.heroYaw;      // нос вправо, лицо чуть к зрителю
         g0.add(car3.hero.holder);
       }
-      car3.hkey = hkey;
+      if (hkey && car3.pic) burst(0, h * u * 0.5, 0.6, 16, '#ffffff', 2.4, 0.5);
+      car3.hkey = hkey; car3.pic = 0;
     }
     if (car3.hero) {
       var H3 = car3.hero;
@@ -1396,7 +1560,7 @@ var Plat3D = (function () {
       var cy = bodyDy * u + hh * 0.5;                 // 2D: поворот на −bodyPitch, потом спрайт низом на −bodyDy
       b.position.set(-Math.sin(bodyPitch) * cy, Math.cos(bodyPitch) * cy, 0.03);
     }
-    if (!car3.hero) b.visible = true;
+    if (!car3.hero) { b.visible = !Hero3D.wait(car.id); if (b.visible) car3.pic = 1; }
     var cs = tint; b.material.color.setRGB(cs, cs, tintB); car3.t1.material.color.setRGB(cs, cs, tintB); car3.t2.material.color.setRGB(cs, cs, tintB);
     /* мигалка: 2,5 смены в секунду — правило проекта «не чаще трёх» */
     if (sirenT > 0 && car.siren) {
@@ -1405,13 +1569,13 @@ var Plat3D = (function () {
       lamp(_v.x, _v.y, _v.z, 0.12, on ? '#ff2d55' : '#2d7dff');
       glow(_v.x, _v.y, _v.z + 0.05, 0.6, 0.45);
     }
-    /* фары ночью: настоящий конус света вместо 2D-заливки */
+    /* фары ночью: мягкое пятно на асфальте (сам луч не видно — стеклянный колпак убран) и свет на том, что впереди */
     var lit = lights && night > 0.01, fx = vehW(car.id, h) * u * 0.42, fyy = h * u * 0.42;
     _v.set(fx, fyy, 0.05); g0.localToWorld(_v);
-    spot.intensity = lit ? 60 * night : 0;
+    spot.intensity = lit ? 34 * night : 0;
     spot.position.copy(_v); spot.target.position.set(_v.x + 8, 0, 0.4);
     M.beam.visible = lit;
-    if (lit) { M.beam.position.copy(_v); M.beam.scale.set(6.5, 1.5, 0.9); M.beam.rotation.set(0, 0, -0.06 - tilt); mats.beam.opacity = 0.1 * night; }
+    if (lit) { M.beam.position.set(_v.x - 0.9, 0.03, 0.55); M.beam.scale.set(7.5, 1, 4); mats.beam.opacity = 0.42 * night * clamp(1.3 - carY * u * 0.4, 0.2, 1); }
     if (lit) glow(_v.x + 0.05, _v.y, _v.z + 0.02, 0.45, 0.9 * night);
     /* настоящая тень от машинки: свет сбоку-сверху-спереди, теневая камера едет за ней */
     sun.position.set(3.4, 9, 5.2); sun.target.position.set(0, carY * u * 0.3, 0);
@@ -1461,7 +1625,7 @@ var Plat3D = (function () {
       updCam(dt);
       updGround(xw);
       updFar(xw);
-      updProps(xw);
+      updProps(xw, dt);
       updObjs();
       checkStars(dt);
       drawPops(dt, M.star.count);
@@ -1506,14 +1670,16 @@ var Plat3D = (function () {
        где её рисуют: иначе в гараже она собиралась и отдавалась каждый кадр. Там лишь грузим three.js. */
     on: function () {
       if (st === -1 || !R3D.want(P3.on)) return false;
-      if (st !== 2 && (!HERE[state] || (state === 'lesson' && les.from === 'lane'))) { R3D.load(); Hero3D.load(); return false; }   // модель героя — заранее, ещё в гараже
+      if (st !== 2 && (!HERE[state] || (state === 'lesson' && les.from === 'lane'))) { R3D.load(); Hero3D.load(); warm(); return false; }   // модель героя — заранее, ещё в гараже
       return ensure();
     },
     render: render,
+    backdrop: backdrop,                                         // фон 2D-экранов: { c: холст, t0 } или null
+    prop: prop,                                                 // снимок модели реквизита: 'star', 'can', 'canSad', 'chest'
     dy: function () { return dyPx; },
     stats: function () {
       return R && st === 2 ? { st: st, calls: R.info.render.calls, tris: R.info.render.triangles, ms: +ms.toFixed(2), dpr: R3D.dpr(), bb: bbN }
-                           : { st: st, err: window.__p3err || null };
+                           : { st: st, err: window.__p3err || null, bdMs: bdMs, bdDead: bdDead };
     }
   };
 })();

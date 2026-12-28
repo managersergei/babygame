@@ -98,6 +98,7 @@ function drawVehicle(id, x, y, h, o) {
       g.restore();
       return;
     }
+    if (Hero3D.wait(id)) return;
   }
   /* Ригованная машинка собирается из частей — так у неё крутятся колёса. */
   if (car && car.id === id && car.rig && !carPaint && damage === 0) {
@@ -109,6 +110,14 @@ function drawVehicle(id, x, y, h, o) {
   g.beginPath(); g.rect(x - h * 2, y - h * 3, h * 4, h * 3 + band * 0.35); g.clip();
   spr(id, x, y + band, h, o || {});
   g.restore();
+}
+
+/* Машинка сзади — карточка режима «руль»: снимок той же модели; в 2D — прежний рисунок кодом. */
+function drawVehicleRear(x, y, h) {
+  var hs = typeof Hero3D !== 'undefined' && R3D.want(P3.on) ? Hero3D.shot(car.id, carPaint, 0, 'back') : null;
+  if (!hs) { drawRearCar(x, y - 4 * S, h * 1.44, h * 0.78, 0, false); return; }
+  var hh = h * HERO_2D, hw = hs.width * hh / hs.height;
+  g.drawImage(hs, x - hw / 2, y - hh, hw, hh);
 }
 
 /* Скрытые пункты меню остаются в коде: ?all=1 показывает их снова (владелец, 09.09.2026). */

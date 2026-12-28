@@ -545,7 +545,7 @@ var Lane3D = (function () {
        низ = цвет тумана, так дорога уходит в дымку без шва; солнце не отдельный меш, а пятно в шейдере. */
     mats.sky = new T.ShaderMaterial({
       uniforms: { uTop: { value: new T.Color() }, uMid: { value: new T.Color() }, uLow: { value: new T.Color() },
-                  uSunDir: { value: new T.Vector3(-260, 120, -640).normalize() }, uSunCol: { value: new T.Color(0xfff3b8) },
+                  uSunDir: { value: new T.Vector3(-185, 120, -640).normalize() }, uSunCol: { value: new T.Color(0xfff3b8) },
                   uSunK: { value: 1 }, uHalo: { value: L3.sunHalo } },
       vertexShader: 'varying vec3 vDir;\nvoid main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uLow; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uSunK; uniform float uHalo;\n' +
@@ -553,7 +553,6 @@ var Lane3D = (function () {
         ' vec3 col = mix(uLow, uMid, smoothstep(0.0, 0.25, y)); col = mix(col, uTop, pow(smoothstep(0.25, 0.8, y), 0.75));\n' +
         ' float sd = max(dot(d, uSunDir), 0.0);\n' +
         ' col += uSunCol * uSunK * uHalo * (pow(sd, 60.0) + pow(sd, 6.0) * 0.27);\n' +
-        ' col = mix(col, uSunCol, uSunK * smoothstep(0.9993, 0.9996, sd));\n' +
         ' gl_FragColor = vec4(min(col, vec3(1.0)), 1.0);\n#include <colorspace_fragment>\n}',
       side: T.BackSide, depthWrite: false, fog: false, toneMapped: false });
     mats.far = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false });
@@ -630,6 +629,9 @@ var Lane3D = (function () {
     var T = T3;
     road.sky = new T.Mesh(new T.SphereGeometry(800, 32, 16), mats.sky); road.sky.frustumCulled = false; road.sky.renderOrder = -2;
     scene.add(road.sky);
+    /* Солнце с лицом — то же, что в поездке; ореол вокруг него рисует шейдер неба. */
+    mats.sun = new T.SpriteMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false });
+    road.sun = new T.Sprite(mats.sun); road.sun.renderOrder = -1; road.sun.visible = false; road.sky.add(road.sun);
     /* Дальние горы — три гряды друг за другом, у каждой пика плечи и шапка. Дальняя гряда
        выше и глубже в дымке — так горизонт читается слоями, а не одним рядом пирамид.
        Цвет — по темам в updTheme(): на грань хранится гряда и «шапка ли это». */
@@ -779,9 +781,9 @@ var Lane3D = (function () {
     R.setClearColor(fog.color);
     mats.road.color.set(th.road[0]);
     mats.grass.color.set(th.grass);
-    hemi.color.set(th.sky[1]); hemi.groundColor.set(th.grass);
+    hemi.color.set(th.sky[1]); hemi.groundColor.set(mix(th.grass, '#e2cdb4', 0.5));
     var low = _cL.set(th.sky[2]), su = mats.sky.uniforms, i;
-    su.uTop.value.set(th.sky[0]); su.uMid.value.set(th.sky[1]); su.uLow.value.copy(low); su.uSunK.value = th.sun ? 1 : 0;
+    su.uTop.value.set(th.sky[0]); su.uMid.value.set(th.sky[1]); su.uLow.value.copy(low); su.uSunK.value = th.sun ? 1 : 0; sunOn = !!th.sun;
     /* обочина — между травой и асфальтом темы, чуть светлее: гравий, а не продолжение газона */
     shC = shC || new T.Color(); shC.set(th.grass).lerp(_c2.set(th.road[0]), 0.45).lerp(_c2.set('#e8dcc0'), 0.3);
     /* Горы: ближняя гряда — цвет склона темы, дальние светлее и глубже в дымке горизонта;
@@ -870,7 +872,7 @@ var Lane3D = (function () {
       m.position.set(x, y, z);
       m.rotation.set(0, RA.yaw, o.fly ? (o.frotA || 0) : 0);
       if (key === 'star') {
-        m.position.y += 0.95 + Math.sin(T * 3 + o.ph) * 0.12; m.rotation.y += T * 2.4; sc *= 1.3;
+        m.position.y += 0.95 + Math.sin(T * 3 + o.ph) * 0.12; m.rotation.y += Math.sin(T * 1.8 + o.ph) * 0.61; sc *= 1.3;
         if (nHalo < HALO_N) {                                // сияние: дышит раз в ~1,3 с, не мигает
           var hs = sc * (2.3 + 0.25 * Math.sin(T * 4.8 + o.ph));
           _sm.compose(_p.set(x, m.position.y, z), cam.quaternion, _s.set(hs, hs, hs));
@@ -1089,6 +1091,13 @@ var Lane3D = (function () {
     if (rr) cam.rotateZ(rr);
     var cb = dist / D;
     road.sky.position.copy(cam.position);
+    road.sun.visible = sunOn && ok(IMG.sun);
+    if (road.sun.visible && !mats.sun.map) {
+      var stx = new T3.Texture(IMG.sun); stx.colorSpace = T3.SRGBColorSpace; stx.needsUpdate = true;
+      mats.sun.map = stx; mats.sun.needsUpdate = true;
+      road.sun.position.copy(mats.sky.uniforms.uSunDir.value).multiplyScalar(640);
+      road.sun.scale.set(118 * iw(IMG.sun) / ih(IMG.sun), 118, 1);
+    }
     road.hills.position.set(cam.position.x, rY(0.6) * 0.3, cam.position.z);
     road.clouds.position.set(cam.position.x, 0, cam.position.z);
     fog.near = cb * D + L3.fogNear * D; fog.far = cb * D + L3.fogFar * D;
@@ -1104,7 +1113,7 @@ var Lane3D = (function () {
     cam.updateProjectionMatrix();
     vw = W; vh = H; vdpr = dpr; vhz = L3.horizon; vfov = CS.fov; vliftWas = vlift;
   }
-  var vhz = 0, vfov = 0;
+  var vhz = 0, vfov = 0, sunOn = false;
   /* На телефоне лёжа экранные кнопки занимают нижнюю пятую часть кадра, и машинка уезжала под
      «ПРЫЖОК». Если кнопки отнимают больше 11 % высоты — весь вид поднимается на эту разницу. */
   var vlift = 0, vliftWas = 0, vliftT = -1;
@@ -1144,6 +1153,7 @@ var Lane3D = (function () {
     if (st !== 2) return;
     try {
       scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
+      if (mats.sun && mats.sun.map) mats.sun.map.dispose();
       for (var k in mats) mats[k].dispose();
     } catch (e) {}
     CS.on = false;

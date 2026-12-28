@@ -190,9 +190,23 @@ var FACE = { bird:-1, butterfly:-1, hedgehog:-1, train:-1, sheep:-1, cow:-1, hor
 function faceTo(name, dir) { return (FACE[name] || 1) * (dir < 0 ? -1 : 1); }
 var PROBE = null;                 // журнал отрисовки для tools/facing-test.mjs; заполняется только при ?test=1
 
+/* В 3D-игре картинка, у которой есть модель, рисуется снимком этой модели: пожарная на мойке, звезда и канистра
+   в шкалах, колесо в ремонте. Одна точка на все экраны — глянцевая картинка рядом с гранёной больше не встаёт. */
+var PROP3 = { star: 'star', fuel: 'can', fuel_empty: 'canSad', chest: 'chest', house: 'house', bush: 'bush', master: 'master', bird: 'bird', bird_b: 'bird_b', bird_c: 'bird_b' };
+function shot3(name) {
+  if (typeof Hero3D === 'undefined' || !R3D.want(P3.on)) return null;
+  if (name === 'wheel') return car ? Hero3D.wheelShot(car.id) : null;
+  if (name === 'paint') return Plat3D.prop('bucket', paintColor());
+  if (PROP3[name]) return Plat3D.prop(PROP3[name]);
+  return Hero3D.has(name) ? Hero3D.shot(name, car && car.id === name ? carPaint : null, 0) : null;
+}
+
+function heroLate(name) { return typeof Hero3D !== 'undefined' && R3D.want(P3.on) && Hero3D.wait(name); }
+
 /** Спрайт. Якорь — низ-центр (или центр, если o.mid). */
 function spr(name, x, y, h, o) {
-  var im = imgOf(name); if (!ok(im)) return 0;
+  var im = shot3(name) || imgOf(name); if (!ok(im)) return 0;
+  if (heroLate(name)) return 0;
   o = o || {};
   if (PROBE && PROBE.length < 4000) PROBE.push({ n: name, x: x, y: y, sx: o.sx || 1, rot: o.rot || 0, carX: carX, st: state });
   var k = h / ih(im), w = iw(im) * k;

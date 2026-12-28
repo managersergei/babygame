@@ -67,7 +67,24 @@ function grd(name, make) {
   return GRD[name] || (GRD[name] = make(t));
 }
 
+/* В 3D-игре под гаражом, выбором режима, знакомством, покраской, ремонтом и мойкой лежит снимок самой 3D-местности
+   (Plat3D.backdrop). Он заменяет сразу все слои: небо рисует его целиком, остальные слои молчат. Первый показ проявляется
+   за 0,4 с поверх 2D-фона, а не щёлкает. */
+var BG3 = { garage: 1, gamemode: 1, mode: 1, name: 1, intro: 1, paint: 1, repair: 1, wash: 1, lesson: 1 }, bg3Raw = false, bg3On = false;
+function bg3() {
+  if (bg3Raw || !BG3[state] || (state === 'lesson' && les.from === 'lane') || typeof Plat3D === 'undefined' || !R3D.want(P3.on)) return null;
+  return Plat3D.backdrop();
+}
+/* Решает только небо, раз в кадр: иначе снимок, готовый посреди кадра, гасил дорогу под уже нарисованным 2D-небом. */
+function bg3Ready() { return bg3On && !bg3Raw; }
+function drawBg3(b) {
+  var a = b.t0 ? clamp((performance.now() - b.t0) / 400, 0, 1) : 1;
+  if (a < 1) { bg3Raw = true; drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps(); bg3Raw = false; }
+  g.save(); g.globalAlpha = a; g.drawImage(b.c, 0, 0, W, H); g.restore();
+}
+
 function drawSky() {
+  if (!bg3Raw) { var b3 = bg3(); bg3On = !!b3; if (b3) { drawBg3(b3); return; } }
   var t = TH();
   var sky = grd('sky', function (th) {
     var q = g.createLinearGradient(0, 0, 0, roadTop());
@@ -256,6 +273,7 @@ function seaBand() {                                    // море у гори�
   g.restore();
 }
 function drawFar() {
+  if (bg3Ready()) return;
   var kind = TH().far || 'hills';
   if (kind === 'city') {                                 // город: два ряда домов, ближний — с окнами
     cityBand(0.13, 340 * S, 0.42, '#aebbcc', 200, 0);   // дальняя дымка — одним тоном
@@ -466,6 +484,7 @@ function rowSlot(row, i, cx, still) {
 function rowPrune(row) { for (var k in ROW[row]) if (ROW[row][k].seen !== T) delete ROW[row][k]; }
 
 function drawProps() {
+  if (bg3Ready()) return;
   var pb = grassTop() + 46 * S;              // дальний ряд — по верхней трети травы
   var still = !!STILL[state], key = W + 'x' + H + '|' + S + '|' + still + '|' + rowEpoch + '|' + thForce;
   if (key !== rowKey) { rowKey = key; ROW.far = {}; ROW.near = {}; }   // новая сцена — ряды с чистого листа
@@ -499,6 +518,7 @@ function drawProps() {
   rowPrune('far'); rowPrune('near');
 }
 function drawClouds() {
+  if (bg3Ready()) return;
   /* Собственный ветер: слой облаков раньше двигался только вместе с машинкой,
      и на всех стартовых экранах мир стоял стоп-кадром. ~11*S px/с — это дрейф,
      облако пересекает кадр примерно за две минуты. */
@@ -519,6 +539,7 @@ var GRASS_H = 104;
 function grassTop() { return roadTop() - (GRASS_H - 2) * S; }
 
 function drawRoad() {
+  if (bg3Ready()) return;
   var top = roadTop(), t = TH(), gt = grassTop();
   g.fillStyle = grd('grass', function (th) {                               // трава светлее у горизонта
     var q = g.createLinearGradient(0, gt, 0, top + 2 * S);

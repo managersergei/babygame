@@ -29,8 +29,8 @@ function drawGameMode(dt) {
        чем режимы отличаются: как видно машинку — сбоку или сзади. И именно ту,
        которую ребёнок только что выбрал. */
     g.save(); g.globalAlpha = isSel ? 1 : 0.55;
-    if (m.id === 'lane') drawRearCar(cw / 2, 96 * S, 104 * S, 56 * S, 0, false);
-    else spr(car.id, cw / 2, 96 * S, 58 * S, {});
+    if (m.id === 'lane') drawVehicleRear(cw / 2, 100 * S, 72 * S);
+    else drawVehicle(car.id, cw / 2, 100 * S, 72 * S, {});
     g.restore();
     outText(m.title, cw / 2, 128 * S, 34 * S, isSel ? '#e0691f' : '#5a6472', '#fff');
     outText(m.sub, cw / 2, 172 * S, Math.max(14, 20 * S), '#5a6472', 'rgba(255,255,255,.9)');

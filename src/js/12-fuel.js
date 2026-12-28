@@ -17,7 +17,7 @@ function drawFuelBar() {
   var w = tankMul > 1 ? Math.min(w0 * tankMul, W * 0.34) : w0;
   /* Мало бензина ребёнок узнаёт не по надписи (он её не читает), а по тому,
      что канистра начинает подпрыгивать. Движение объекта возрасту разрешено, мигание — нет. */
-  spr('fuel', ix, y + h + 18 * S, 84 * S,
+  spr('fuel', ix, y + h + 16 * S, 76 * S,
       (fuel < 0.25 && !outOfFuel) ? { dy: -Math.abs(Math.sin(T * 4)) * 10 * S } : {});
   var bx = x + 76 * S;
   g.save();
