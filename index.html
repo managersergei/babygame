@@ -76,6 +76,14 @@
     15% { transform:translateY(-9px) rotate(-2.5deg) scale(1.05); }
     30% { transform:translateY(-3px) rotate(2.5deg) scale(1.06); box-shadow:0 9px 0 #9aa8bd, 0 14px 24px rgba(0,0,0,.28), 0 0 0 11px rgba(255,143,31,.6); }
     45% { transform:translateY(-6px) rotate(-1.5deg) scale(1.03); } }
+  /* «Прыгать — вот здесь»: та же стрелка, что в ремонте. 6 с и гаснет сама. */
+  #kS.here { position:relative; }
+  #kS.here.low { animation:low .75s ease-in-out 8; }              /* в «руле» над кнопкой машинка: дышит сама кнопка */
+  @keyframes low { 50% { transform:scale(1.04); filter:brightness(1.12); } }
+  #kS.here:not(.low)::before { content:""; position:absolute; left:50%; bottom:100%; width:62px; height:58px;
+    margin:0 0 12px -31px; pointer-events:none; opacity:0; animation:here .75s ease-in-out 8;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 62 58'%3E%3Cpath d='M31 53 6 28h14V5h22v23h14z' fill='%23ffd93d' stroke='%23e0691f' stroke-width='6' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+  @keyframes here { 0%,100% { transform:none; opacity:1; } 50% { transform:translateY(-14px) scale(1.08); opacity:1; } }
 
   /* Кнопка для взрослого — держим вверху, чтобы не лезла в игровые карточки. */
   #micAsk { position:fixed; z-index:10; left:12px; top:23vh;   /* слева под шкалой бензина: героя, заголовок и кнопки не закрывает */
@@ -294,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-d49813eff6';
+var BUILD_ID = 'src-e7f61cdce3';
 
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -6502,8 +6510,9 @@ function nameHeard(sample) {
   nameStep(!!sample);
 }
 
-function nameStep(good) {
-  nm.got++; nm.phase = 'good'; nm.t = 0;
+
+function nameStep(good, last) {
+  nm.got = last ? 3 : nm.got + 1; nm.phase = 'good'; nm.t = 0;
   if (good) {
     A.coin(nm.got * 3);
     for (var i = 0; i < 24; i++)
@@ -6522,8 +6531,7 @@ function nameSpace() {
   if (nm.age < 0.25 || Mic.hearing()) return;
   A.hush();
   if (nm.phase === 'good') nameNext();
-  else if (nm.phase === 'ask' && Mic.ready() && Voice.on) nm.t = 1;
-  else { Mic.cancel(); nameStep(false); }
+  else { Mic.cancel(); nameStep(false, true); }
 }
 function nameNext() {
   if (nm.got >= 3) { Kid.setMet(); startStage(); }
@@ -6539,7 +6547,7 @@ function updateName(dt) {
       if (Mic.ready()) Mic.listen(6, nameHeard);
     }
   } else if (nm.phase === 'listen') {
-    if ((!Mic.ready() || !Voice.on) && nm.t > 1.2) nameStep(false);
+    if ((!Mic.ready() || !Voice.on) && nm.t > 1.2) nameStep(false, true);
   } else if (nm.phase === 'good') {
     if (nm.t > (nm.got >= 3 ? 1.4 : 0.35) && !A.talking()) nameNext();
   }
@@ -6574,18 +6582,48 @@ function drawName() {
 
 
 
-var cam = { z: 1, tz: 1, fx: 0, fy: 0, t: 0 };
+var cam = { z: 1, tz: 1, fx: 0, fy: 0, t: 0, box: null };
 
-function camTo(fx, fy, z) { cam.fx = fx; cam.fy = fy; cam.tz = z || 1.75; cam.z = 1.02; cam.t = 0; }
-function camStep(dt) { cam.t += dt; cam.z += (cam.tz - cam.z) * Math.min(1, dt * 1.1); }
+function camTo(fx, fy, z, box) { cam.fx = fx; cam.fy = fy; cam.tz = z || 1.75; cam.z = 1.04; cam.t = 0; cam.box = box || null; }
+function camStep(dt) { cam.t += dt; cam.z += (camFit() - cam.z) * Math.min(1, dt * 1.1); }
+
+
+function lessonBand() {
+  var pad = document.getElementById('pad').getBoundingClientRect();
+  var s = lessonSign(), top = Math.max(lessonDotsY() + 20 * S, s.y + s.r) + 28 * S;
+  return { l: W * 0.03, r: W * 0.97, t: les.low ? 10 : top, b: (pad.height > 20 ? pad.top : H) - 8 };
+}
+function camFit() {
+  var b = cam.box;
+  if (!b) return cam.tz;
+  var v = lessonBand();
+  return clamp(Math.min((v.r - v.l) / (b.r - b.l), (v.b - v.t) / (b.b - b.t)), 1.04, cam.tz);
+}
+
+function camKeep(f, a, z, lo, hi, from, to) {
+  return Math.min(Math.max(f, hi - (to - a) / z), lo + (a - from) / z);
+}
+
+
+
+
 
 function withCam(fn) {
-  var dx = Math.sin(cam.t * 0.55) * 16 * S, dy = Math.cos(cam.t * 0.42) * 9 * S;
-  var z = Math.max(1.001, cam.z);
-  var fx = clamp(cam.fx, W * 0.3, W * 0.7);
-  var fy = clamp(cam.fy, H * 0.44 / z, H - (H - H * 0.44) / z);
+  var ax = W / 2 + Math.sin(cam.t * 0.55) * 16 * S, ay = H * 0.44 + Math.cos(cam.t * 0.42) * 9 * S;
+  var m = g.getTransform(), k = m.a > 0 ? m.a : DPR;
+  var L = Math.min(0, -m.e / k), R = Math.max(W, (W * DPR - m.e) / k),
+      U = Math.min(0, -m.f / k), D = Math.max(H, (H * DPR - m.f) / k);
+  var z = Math.max((R - L) / W, (D - U) / H, cam.z);
+  var fx = cam.fx, fy = cam.fy;
+  if (cam.box) {
+    var v = lessonBand();
+    fx = camKeep(fx, ax, z, cam.box.l, cam.box.r, v.l, v.r);
+    fy = camKeep(fy, ay, z, cam.box.t, cam.box.b, v.t, v.b);
+  }
+  fx = clamp(fx, (ax - L) / z, W - (R - ax) / z);
+  fy = clamp(fy, (ay - U) / z, H - (D - ay) / z);
   g.save();
-  g.translate(W / 2 + dx, H * 0.44 + dy);
+  g.translate(ax, ay);
   g.scale(z, z);
   g.translate(-fx, -fy);
   fn();
@@ -6609,6 +6647,46 @@ function findObj(t) {
 function scr(o) { return (o.x - carX) + CARX; }
 
 
+function lane3d() { return les.from === 'lane' && typeof Lane3D !== 'undefined' && Lane3D.on(); }
+function lessonBg() {
+  var b = LESSONS[les.key].bg;
+  return les.from === 'lane' ? 'lane' : b === 'repair' || b === 'paint' || b === 'wash' ? b : 'play';
+}
+
+
+function lessonHero() {
+  var bg = lessonBg(), x = CARX, k = 1, y = GY;
+  if (bg === 'lane') {
+    var n = laneProj(0), w = LN.carW * S * 0.62;
+    x = n.cx + ln.x * n.half * LN.laneK; y = H * LN.carY;
+    return { l: x - w, r: x + w, t: y - LN.carW * S * 1.05, b: y + 14 * S };
+  }
+  if (bg === 'repair') { x = W * 0.30; k = 1.25; }
+  else if (bg === 'paint') { x = W * 0.33; k = 1.15; }
+  else if (bg === 'wash') { x = W * 0.38; k = 1.2; }
+  else y = GY - carY + (typeof Plat3D !== 'undefined' && Plat3D.on() ? Plat3D.dy() : 0);
+  var d3 = bg === 'play' && typeof Plat3D !== 'undefined' && Plat3D.on();
+  var h = car.h * S * k, hw = vehW(car.id, h) * (d3 ? 0.64 : 0.54);
+  return { l: x - hw, r: x + hw, t: y - h * (d3 ? 1.4 : 1.1), b: y + 14 * S };
+}
+function lessonBox(f) {
+  var b = lessonHero(), q = 60 * S, fly = les.obj && (les.obj.t === 'bird' || les.obj.t === 'plane');
+  if (LESSONS[les.key].key) return b;
+  if (lessonBg() === 'repair')
+    b.r = Math.max(b.r, W * 0.56 + (rep.wheels.length - 1) / 2 * 175 * S + 66 * S);
+  return { l: Math.min(b.l, f[0] - q), r: Math.max(b.r, f[0] + q), t: Math.min(b.t, f[1] - q * (fly ? 2.2 : 1.4)), b: Math.max(b.b, f[1] + q) };
+}
+
+
+
+function lessonLow(f, b) {
+  if (LESSONS[les.key].key || !les.obj || (lessonBg() !== 'play' && lessonBg() !== 'lane')) return false;
+  if (lane3d()) return f[1] - 24 * S < lessonDotsY() + lessonDotR();
+  var v = lessonBand(), low = lessonDotsY() + lessonDotR();
+  return (b.b - b.t) * 1.04 > v.b - v.t || (f[1] - 60 * S) * camFit() < low;
+}
+
+
 function lessonFocus(key) {
   var o;
   if (les.from === 'lane') {
@@ -6618,7 +6696,8 @@ function lessonFocus(key) {
     }
     if (les.obj) {
       var lo = les.obj, lp = laneProj(lo.z);
-      return [W / 2 + lo.lane * lp.half * LN.laneK, lp.y - laneH(lo, lp.k) * 0.55];
+      return [lp.cx + lo.lane * lp.half * LN.laneK + (lo.fx || 0) * lp.k,
+              lp.y - (lo.sky ? (180 + (lo.ph % 1) * 90) * S : lo.air ? lo.air * S : 0) * lp.k - laneH(lo, lp.k) * 0.5];
     }
     var nr = laneProj(0);
     return [W / 2 + ln.x * nr.half * LN.laneK, H * LN.carY - 90 * S];
@@ -6644,7 +6723,7 @@ function lessonFocus(key) {
   if (key === 'gas')   return [CARX - 220 * S, GY - 100 * S];
   if (key === 'fuel')  return [CARX + 40 * S, GY - 110 * S];
   if (key === 'light') return [CARX + 60 * S, GY - 110 * S];
-  if (key === 'one' || key === 'two' || key === 'three') return [W * 0.70, GY - 70 * S];
+  if (key === 'one' || key === 'two' || key === 'three') return [W * 0.56, GY - 55 * S];
   if (key === 'black' || key === 'red' || key === 'blue') return [W * 0.5, GY - 110 * S];
   if (key === 'water') return [W * 0.42, GY - 100 * S];
   return [CARX, GY - 90 * S];
@@ -6658,14 +6737,16 @@ var les = { key: '', got: 0, said: 0, phase: '', t: 0, obj: null, from: 'play' }
 
 function toLesson(key, obj) {
   EV('lesson', key); rideLes++; les.from = state; state = 'lesson'; les.key = key; les.got = 0; les.said = 0; les.phase = 'ask'; les.t = 0; les.obj = obj || null;
-  var f = lessonFocus(key);
-  camTo(f[0], f[1], key === 'one' || key === 'two' || key === 'three' ? 1.5 : key === 'el_robot' ? 1.35 : 1.8);
+  les.low = false;
+  setPad();
+  var f = lessonFocus(key), box = lessonBox(f);
+  camTo(f[0], f[1], key === 'one' || key === 'two' || key === 'three' ? 1.5 : key === 'el_robot' ? 1.35 : 1.8, box);
+  les.low = lessonLow(f, box);
   Mic.disarm(); Mic.cancel();
   A.engine(0, 1, false);
   A.clunk();
   var LA = LESSONS[key];
   A.say(LA.keySay && !TOUCH ? [LA.ask, LA.keySay] : LA.ask);
-  setPad();
 }
 
 function lessonHeard(sample) {
@@ -6673,6 +6754,10 @@ function lessonHeard(sample) {
   if (sample) { les.said++; Voice.add(cmdKey(les.key), sample); lessonStep(true); }
   else lessonStep(false);
 }
+
+
+
+function lessonTip(L) { return TOUCH && L.key === '⎵' ? '' : L.tip; }
 
 function lessonStep(good) {
   les.got++; les.phase = 'good'; les.t = 0; les.ok = !!good;
@@ -6689,9 +6774,10 @@ function lessonStep(good) {
     var L2 = LESSONS[les.key];
 
 
-    if (les.said) A.say(L2.tip ? ['Молодец! Ты выучил слово ' + L2.say + '!', L2.tip]
-                               : 'Молодец! Ты выучил слово ' + L2.say + '!');
-    else if (L2.tip) A.say(L2.tip);
+    var tip = lessonTip(L2);
+    if (les.said) A.say(tip ? ['Молодец! Ты выучил слово ' + L2.say + '!', tip]
+                            : 'Молодец! Ты выучил слово ' + L2.say + '!');
+    else if (tip) A.say(tip);
   }
   else A.say(good ? [pick(JUMP_PRAISE), les.got === 1 ? 'Ещё раз!' : 'И ещё разок!']
                   : (les.got === 1 ? 'Ещё раз!' : 'И ещё разок!'));
@@ -6741,10 +6827,11 @@ function applyLesson() {
   wordArmed = false; rollWord(); EV('learned', key);
   flash = 0.12;
   A.fanfare(stars);
-  if (les.from === 'lane') { state = 'lane'; setPad(); return; }
-  if (L.after) L.after();
+  if (les.from === 'lane') state = 'lane';
+  else if (L.after) L.after();
   else { state = 'play'; armCommands(); }
   setPad();
+  if (key === 'el_jump0') padHint(true);
 }
 
 function finishLine() { objs.push({ t: 'arch', x: carX + 2200 * S, h: 340 * S, used: false }); }
@@ -6817,7 +6904,8 @@ LESSONS.water.after = function () { doWash(); };
 
 
 function drawKeyHint(kind, cx, cy) {
-  var kw = (kind === '⎵' ? 230 : 130) * S, kh = 96 * S;
+  var up = kind === '⎵' && TOUCH;
+  var kw = (kind === '⎵' && !up ? 230 : 130) * S, kh = 96 * S;
   var x = cx - kw / 2, y = cy - kh / 2;
   g.save();
   g.globalAlpha = 0.5 + Math.abs(Math.sin(T * 3)) * 0.5;
@@ -6829,7 +6917,14 @@ function drawKeyHint(kind, cx, cy) {
   kg.addColorStop(0, '#ffffff'); kg.addColorStop(1, '#d7e0ec');
   g.fillStyle = kg; roundRect(x, y, kw, kh, 18 * S); g.fill();
   g.lineWidth = 5 * S; g.strokeStyle = '#2b2140'; roundRect(x, y, kw, kh, 18 * S); g.stroke();
-  if (kind === '⎵') {
+  if (up) {
+    var a = 30 * S;
+    g.fillStyle = '#2b2140';
+    g.beginPath();
+    g.moveTo(cx, cy - a); g.lineTo(cx + a, cy); g.lineTo(cx + a * 0.4, cy); g.lineTo(cx + a * 0.4, cy + a);
+    g.lineTo(cx - a * 0.4, cy + a); g.lineTo(cx - a * 0.4, cy); g.lineTo(cx - a, cy);
+    g.closePath(); g.fill();
+  } else if (kind === '⎵') {
     g.fillStyle = '#2b2140';
     roundRect(cx - kw * 0.34, cy - 7 * S, kw * 0.68, 14 * S, 7 * S); g.fill();
   } else {
@@ -6841,9 +6936,68 @@ function drawKeyHint(kind, cx, cy) {
   g.restore();
 }
 
+
+function lessonDotsY() { return H * 0.19 + 39 * S + lessonDotR() + Math.max(10 * S, 7); }
+function lessonDotR() { return Math.max(22 * S, 11); }
+
+
+function drawEar(cx, cy, r) {
+  g.save();
+  g.translate(cx + r * 0.18, cy); g.scale(r, r);
+  g.lineCap = g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(-0.46, -0.22);
+  g.bezierCurveTo(-0.44, -1.18, 0.72, -1.18, 0.72, -0.2);
+  g.bezierCurveTo(0.72, 0.36, 0.3, 0.36, 0.22, 0.74);
+  g.bezierCurveTo(0.1, 1.2, -0.52, 1.06, -0.44, 0.5);
+  g.bezierCurveTo(-0.4, 0.26, -0.47, 0.06, -0.46, -0.22);
+  g.closePath();
+  g.fillStyle = '#ffc99a'; g.fill();
+  g.lineWidth = 0.13; g.strokeStyle = '#7a4326'; g.stroke();
+  g.beginPath();
+  g.moveTo(-0.16, -0.3);
+  g.bezierCurveTo(-0.12, -0.78, 0.42, -0.74, 0.4, -0.24);
+  g.bezierCurveTo(0.38, 0.08, 0.04, 0.0, 0.02, 0.36);
+  g.stroke();
+  g.strokeStyle = '#ff8f1f'; g.lineWidth = 0.15;
+  for (var i = 0; i < 2; i++) {
+    g.globalAlpha = 0.35 + 0.65 * Math.max(0, Math.sin(T * 5 + i * 1.3));
+    g.beginPath(); g.arc(-0.2, 0, 0.66 + (1 - i) * 0.3, Math.PI - 0.5, Math.PI + 0.5); g.stroke();
+  }
+  g.restore();
+}
+
+
+
+function lessonSign() {
+  var r = clamp(H * 0.115, 42, 84);
+  return { r: r, x: Math.max(24, W * 0.03) + r, y: Math.max(H * 0.19, r + 14) };
+}
+function drawLessonSign() {
+  var q = lessonSign(), r = q.r, x = q.x, y = q.y;
+  var say = les.phase === 'listen' && Voice.on && Mic.ready(), won = les.phase === 'good' && les.ok;
+  var p = say ? 1 + Math.sin(T * 6) * 0.04 : 1;
+  g.save();
+  g.translate(x, y); g.scale(p, p);
+  g.fillStyle = 'rgba(20,30,60,.28)'; g.beginPath(); g.arc(3, 6, r, 0, TAU); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+  g.lineWidth = r * 0.12; g.strokeStyle = say || won ? '#4ade80' : '#ffb703'; g.stroke();
+  if (won) { if (!spr('star', 0, 0, r * 1.35, { mid: true })) outText('⭐', 0, 0, r, '#ffd93d', '#7a4b00'); }
+  else if (say) {
+    outText('🎤', 0, r * 0.05, r * 1.05, '#2b2140', 'rgba(255,255,255,0)');
+    var lv = clamp(Mic.level(), 0, 1);
+    if (lv > 0.02) {
+      g.lineWidth = r * 0.2; g.strokeStyle = '#22c55e'; g.lineCap = 'round';
+      g.beginPath(); g.arc(0, 0, r * 1.12, Math.PI / 2 - Math.PI * lv, Math.PI / 2 + Math.PI * lv); g.stroke();
+    }
+  } else drawEar(0, 0, r * 0.62);
+  g.restore();
+}
+
 function drawLesson() {
-  var L = LESSONS[les.key], bg = les.from === 'lane' ? 'lane' : L.bg;
-  withCam(function () {
+  var L = LESSONS[les.key], bg = lessonBg(), own = lane3d(), f = own && lessonFocus(les.key);
+  if (f) { cam.fx = f[0]; cam.fy = f[1]; }
+  function scene() {
     if (bg === 'lane') Lane.scene();
     else if (bg === 'repair') drawRepair();
     else if (bg === 'paint') drawPaintScene();
@@ -6851,43 +7005,42 @@ function drawLesson() {
     else drawPlayScene();
 
     if (!L.key) {
+      var z = own ? 1 : cam.z;
       g.save();
       g.globalAlpha = 0.35 + Math.abs(Math.sin(cam.t * 2.2)) * 0.35;
-      g.strokeStyle = '#ffd93d'; g.lineWidth = 6 / cam.z;
-      g.beginPath(); g.arc(cam.fx, cam.fy, (110 + Math.sin(cam.t * 2.2) * 10) * S / cam.z, 0, TAU); g.stroke();
+      g.strokeStyle = '#ffd93d'; g.lineWidth = 6 / z;
+      g.beginPath(); g.arc(cam.fx, cam.fy, (own ? 60 : 110 + Math.sin(cam.t * 2.2) * 10) * S / z, 0, TAU); g.stroke();
       g.restore();
     }
-  });
+  }
+  if (own) scene(); else withCam(scene);
   spotlight(clamp(cam.t * 2.2, 0, 1));
 
 
 
   var sn = les.key.indexOf('el_') === 0 ? les.key.slice(3) : '';
-  var sw = sn ? spr(sn, W / 2 - (L.word.length * 22 + 60) * S, H * 0.19 + 34 * S, 76 * S) : 0;
-  outText(sw > 0 ? L.word : L.icon + '  ' + L.word + '  ' + L.icon, W / 2, H * 0.19, 78 * S, '#ffd93d', '#7a4b00');
+  var tx = W / 2, ty = H * 0.19, q = 1;
+  if (les.low) {
+    tx = W * (bg === 'lane' ? 0.80 : 0.72); ty = H * 0.56;
+    q = Math.min(1, W * 0.34 / ((L.word.length * 54 + 90) * S)); tx += 34 * S * q;
+  }
+  var sw = sn ? spr(sn, tx - (L.word.length * 22 + 60) * S * q, ty + 34 * S * q, 76 * S * q) : 0;
+  outText(sw > 0 ? L.word : L.icon + '  ' + L.word + '  ' + L.icon, tx, ty, 78 * S * q, '#ffd93d', '#7a4b00');
 
   if (L.key) drawKeyHint(L.key, W * 0.82, H * 0.40);
+  drawLessonSign();
 
 
-  var mby = Math.min(H * 0.79, H - 98 - 48 * S);
-  drawMicBubble(W / 2, mby,
-    les.phase === 'listen' ? '🎤 ГОВОРИ!' : les.phase === 'good' ? (les.ok ? 'МОЛОДЕЦ!' : 'СЛУШАЙ…') : 'СЛУШАЙ…',
-    L.key ? '' : L.word, les.phase === 'listen');
-
-  var need = repsFor(les.key);
+  var need = repsFor(les.key), r = lessonDotR();
   for (var i = 0; i < need; i++) {
-
-
-    var x = W / 2 + (i - (need - 1) / 2) * 62 * S, y = mby - 82 * S;
     g.save();
     g.fillStyle = i < les.got ? '#4ade80' : 'rgba(255,255,255,.45)';
-    g.beginPath(); g.arc(x, y, 24 * S, 0, TAU); g.fill();
-    g.lineWidth = 4 * S; g.strokeStyle = '#fff'; g.stroke();
+    g.beginPath(); g.arc(tx + (i - (need - 1) / 2) * r * 2.7, lessonDotsY() + ty - H * 0.19, r, 0, TAU); g.fill();
+    g.lineWidth = r * 0.17; g.strokeStyle = '#fff'; g.stroke();
     g.restore();
   }
   drawParts(false);
 }
-
 
 
 var best = (function () { try { return +localStorage.getItem('babygame.best') || 0; } catch (e) { return 0; } })();
@@ -7282,7 +7435,8 @@ function startStage() {
   state = 'intro';
   parts.length = 0; texts.length = 0;
   Mic.disarm(); A.engine(0, 1, false);
-  A.whoosh(); A.say(info.say);
+  A.whoosh();
+  A.say(TOUCH && !story ? ['Поехали!', 'Собирай звёздочки!'] : info.say);
   setPad();
 }
 
@@ -7328,7 +7482,7 @@ function drawIntro() {
 function beginStage() {
   if (!story) {
     state = 'play'; finishing = false; levelStars = stars; row = 0; resetRhythm();
-    armCommands(); setPad();
+    armCommands(); setPad(); padHint(true);
     return;
   }
   var st = curStage();
@@ -7675,9 +7829,10 @@ function toFix(afterLesson) {
   rep.phase = 'fix'; rep.t = 0; rep.idle = 0; rep.nudge = 0;
   fixSay(afterLesson);
 }
+var FIX_FIRST = 9, FIX_NEXT = 5.5, FIX_HINT = 6;
 function fixSay(afterLesson) {
   if (!TOUCH) A.say(afterLesson ? 'А теперь нажимай пробел — ставим колёса!' : 'Нажимай пробел! Ставим колёса!');
-  else if (rep.n - rep.fixed === 1) A.say('Его надо поставить на место!');
+  else { hopWheel(nextWheel()); A.say('Его надо поставить на место!'); }
 }
 function nextWheel() {
   for (var i = 0; i < rep.wheels.length; i++)
@@ -7768,7 +7923,7 @@ function updateRepair(dt) {
     if (rep.t > 3.0 && !A.talking()) {
       if (!metEl.wheel && repairsDone >= 1 && Stats.canTeach('КОЛЕСО')) {
         metEl.wheel = 1;
-        toLesson('el_wheel', { x: carX + (W * 0.70 - CARX), h: 70 * S });
+        toLesson('el_wheel', { x: carX + (W * 0.56 + rep.wheels[0].dx - CARX), h: 70 * S });
         return;
       }
       askRepair();
@@ -7804,8 +7959,8 @@ function updateRepair(dt) {
 
     rep.idle += dt;
     if (!A.talking() && !rep.echoPhase) {
-      if (rep.idle > 20) repairSpace();
-      else if (rep.idle > 8 * (rep.nudge + 1)) { rep.nudge++; hopWheel(nextWheel()); fixSay(); }
+      if (rep.idle > (rep.fixed ? FIX_NEXT : FIX_FIRST)) repairSpace();
+      else if (rep.idle > FIX_HINT * (rep.nudge + 1)) { rep.nudge++; hopWheel(nextWheel()); fixSay(); }
     }
   }
   else if (rep.phase === 'done')   {
@@ -7921,9 +8076,9 @@ function drawRepair() {
     outText(wheelsWord(rep.n).toUpperCase(), W / 2, 250 * S, 34 * S, '#fff', '#2b6cb0');
   } else if (rep.phase === 'fix') {
     outText('СТАВИМ КОЛЁСА!', W / 2, 76 * S, 44 * S, '#fff', '#2b6cb0');
-    if (rep.echoPhase)
+    if (rep.echoPhase && Voice.on && Mic.ready())
       drawMicBubble(W / 2, 320 * S,
-                    rep.echoPhase === 'listen' ? '🎤 ГОВОРИ!' : Mic.ready() ? 'СЛУШАЙ…' : 'ВКЛЮЧАЮ МИКРОФОН…',
+                    rep.echoPhase === 'listen' ? '🎤 ГОВОРИ!' : 'СЛУШАЙ…',
                     (rep.echoWord || '').toUpperCase(), rep.echoPhase === 'listen');
 
 
@@ -10212,8 +10367,17 @@ var TG = {
 
 
 
+
+
+
+function padHint(on) {
+  var c = document.getElementById('kS').classList;
+  c.remove('here', 'low');
+  if (on && TOUCH && (state === 'play' || state === 'lane')) { c.add('here'); if (state === 'lane') c.add('low'); }
+}
 function setPad() {
   idleReset();
+  padHint(false);
   var big = document.getElementById('kS').querySelector('.big');
   var cap = document.getElementById('kSCap');
   if (cap && TOUCH) cap.textContent = '';
@@ -10333,6 +10497,7 @@ function keyDown(k) {
   A.init(); A.music(); idleReset();
   if (Voice.on) { Mic.request(true); Mic.resume(); }
   if (k === 'space') {
+    padHint(false);
 
 
     if (state === 'gamemode' || state === 'mode') { if ((state === 'mode' ? modeT : gmT) < 0.25) return; A.hush(); }

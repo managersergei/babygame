@@ -1,5 +1,5 @@
 /* ═══════════════ 17bb. ЗНАКОМСТВО — ПЕРВАЯ КАЛИБРОВКА ═══════════════
-   «Как тебя зовут?» три раза. Ребёнок привыкает, что игра слушает,
+   «Как тебя зовут?» три раза, пока слушает микрофон; без него или по нажатию — один. Ребёнок привыкает, что игра слушает,
    а игра снимает базовый уровень его голоса и шума в комнате.        */
 var nm = { got: 0, phase: '', t: 0, age: 0 };           // age — сколько открыт экран
 
@@ -45,8 +45,9 @@ function nameHeard(sample) {
   nameStep(!!sample);
 }
 
-function nameStep(good) {
-  nm.got++; nm.phase = 'good'; nm.t = 0;
+/* last — сразу прощаемся: ребёнок нажал сам или слушать некому. Переспрашивать без микрофона незачем. */
+function nameStep(good, last) {
+  nm.got = last ? 3 : nm.got + 1; nm.phase = 'good'; nm.t = 0;
   if (good) {
     A.coin(nm.got * 3);
     for (var i = 0; i < 24; i++)
@@ -58,15 +59,14 @@ function nameStep(good) {
                     : (nm.got === 1 ? 'Как-как? Ещё раз!' : 'И ещё разок!'));
 }
 
-/* Большая кнопка или касание экрана: реплика обрывается, и знакомство идёт дальше. С микрофоном первое
-   нажатие сразу открывает «ГОВОРИ!», следующее пропускает ответ; если ребёнок уже говорит — дослушиваем.
+/* Большая кнопка или касание экрана: реплика обрывается, и знакомство заканчивается — «Очень приятно!».
+   Второе нажатие обрывает и прощание. Если ребёнок в этот момент говорит — дослушиваем.
    Первые 0,25 с не слушаем: сюда попадает двойное нажатие с прошлого экрана. */
 function nameSpace() {
   if (nm.age < 0.25 || Mic.hearing()) return;
   A.hush();
   if (nm.phase === 'good') nameNext();
-  else if (nm.phase === 'ask' && Mic.ready() && Voice.on) nm.t = 1;
-  else { Mic.cancel(); nameStep(false); }
+  else { Mic.cancel(); nameStep(false, true); }
 }
 function nameNext() {
   if (nm.got >= 3) { Kid.setMet(); startStage(); }
@@ -82,7 +82,7 @@ function updateName(dt) {
       if (Mic.ready()) Mic.listen(6, nameHeard);
     }
   } else if (nm.phase === 'listen') {
-    if ((!Mic.ready() || !Voice.on) && nm.t > 1.2) nameStep(false);   // без микрофона (или его выключили) просто идём дальше
+    if ((!Mic.ready() || !Voice.on) && nm.t > 1.2) nameStep(false, true);   // без микрофона (или его выключили) не переспрашиваем
   } else if (nm.phase === 'good') {
     if (nm.t > (nm.got >= 3 ? 1.4 : 0.35) && !A.talking()) nameNext();
   }

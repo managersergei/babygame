@@ -1,6 +1,15 @@
 /* ═══════════════ 18. ПЕРЕХОДЫ ═══════════════ */
+/* Стрелка над «ПРЫЖОК» вместо слов «жми пробел»: на касании пробела нет, а записанной фразы про кнопку
+   тоже нет. Живёт до первого нажатия, смены экрана или конца анимации (index.template.html, .here).
+   В «руле» над кнопкой едет сама машинка — там стрелки нет, пульсирует только кнопка. */
+function padHint(on) {
+  var c = document.getElementById('kS').classList;
+  c.remove('here', 'low');
+  if (on && TOUCH && (state === 'play' || state === 'lane')) { c.add('here'); if (state === 'lane') c.add('low'); }
+}
 function setPad() {
   idleReset();                                   // новый экран — отсчёт бездействия заново
+  padHint(false);
   var big = document.getElementById('kS').querySelector('.big');
   var cap = document.getElementById('kSCap');
   if (cap && TOUCH) cap.textContent = '';        // подпись «ПРОБЕЛ» на планшете указывает в пустоту

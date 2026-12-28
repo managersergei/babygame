@@ -7,6 +7,7 @@ function keyDown(k) {
   A.init(); A.music(); idleReset();
   if (Voice.on) { Mic.request(true); Mic.resume(); }
   if (k === 'space') {
+    padHint(false);                                // нажал — подсказка сработала
     /* В меню пробел перебивает диктора: он называет машинку, и первое нажатие пропадало без отклика.
        Первые 0,25 с экрана не слушаем — иначе двойное нажатие в гараже проскочит выбор режима. */
     if (state === 'gamemode' || state === 'mode') { if ((state === 'mode' ? modeT : gmT) < 0.25) return; A.hush(); }

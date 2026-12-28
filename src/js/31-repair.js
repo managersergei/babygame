@@ -49,15 +49,16 @@ function answerRepair() {
 }
 
 /* «Ставим колёса». На касании пробела нет, а записанной фразы «нажимай кнопку» тоже нет.
-   Единственная подходящая — «Его надо поставить на место!», и она верна, только когда колесо
-   одно. В остальных случаях молчим: зовут прыгающее колесо и стрелка над кнопкой. */
+   Единственная подходящая — «Его надо поставить на место!». Она про одно колесо, поэтому вместе с ней
+   всегда подпрыгивает то, которое встанет следующим: «его» — вот это. И стрелка над кнопкой. */
 function toFix(afterLesson) {
   rep.phase = 'fix'; rep.t = 0; rep.idle = 0; rep.nudge = 0;
   fixSay(afterLesson);
 }
+var FIX_FIRST = 9, FIX_NEXT = 5.5, FIX_HINT = 6;   // с без нажатий: первое колесо само, каждое следующее, подсказка голосом
 function fixSay(afterLesson) {
   if (!TOUCH) A.say(afterLesson ? 'А теперь нажимай пробел — ставим колёса!' : 'Нажимай пробел! Ставим колёса!');
-  else if (rep.n - rep.fixed === 1) A.say('Его надо поставить на место!');
+  else { hopWheel(nextWheel()); A.say('Его надо поставить на место!'); }
 }
 function nextWheel() {
   for (var i = 0; i < rep.wheels.length; i++)
@@ -148,7 +149,7 @@ function updateRepair(dt) {
     if (rep.t > 3.0 && !A.talking()) {
       if (!metEl.wheel && repairsDone >= 1 && Stats.canTeach('КОЛЕСО')) {   // на второй починке, вне очереди
         metEl.wheel = 1;
-        toLesson('el_wheel', { x: carX + (W * 0.70 - CARX), h: 70 * S });
+        toLesson('el_wheel', { x: carX + (W * 0.56 + rep.wheels[0].dx - CARX), h: 70 * S });
         return;
       }
       askRepair();
@@ -180,12 +181,12 @@ function updateRepair(dt) {
     }
   }
   else if (rep.phase === 'fix') {
-    /* Никто не нажимает: каждые 8 с зовём снова, после 20 с колесо встаёт само —
-       экран не должен стоять вечно. Повтор слова в микрофон не перебиваем. */
+    /* Никто не нажимает: раз в 6 с зовём голосом, первое колесо встаёт само через 9 с, дальше по одному
+       каждые 5,5 с — было 20 с на каждое, и ребёнок сидел в тишине. Повтор слова в микрофон не перебиваем. */
     rep.idle += dt;
     if (!A.talking() && !rep.echoPhase) {
-      if (rep.idle > 20) repairSpace();
-      else if (rep.idle > 8 * (rep.nudge + 1)) { rep.nudge++; hopWheel(nextWheel()); fixSay(); }
+      if (rep.idle > (rep.fixed ? FIX_NEXT : FIX_FIRST)) repairSpace();
+      else if (rep.idle > FIX_HINT * (rep.nudge + 1)) { rep.nudge++; hopWheel(nextWheel()); fixSay(); }
     }
   }
   else if (rep.phase === 'done')   {
@@ -301,9 +302,9 @@ function drawRepair() {
     outText(wheelsWord(rep.n).toUpperCase(), W / 2, 250 * S, 34 * S, '#fff', '#2b6cb0');
   } else if (rep.phase === 'fix') {
     outText('СТАВИМ КОЛЁСА!', W / 2, 76 * S, 44 * S, '#fff', '#2b6cb0');
-    if (rep.echoPhase)
+    if (rep.echoPhase && Voice.on && Mic.ready())    // без микрофона просить нечего: карточка только налезала на «НАЖИМАЙ КНОПКУ!»
       drawMicBubble(W / 2, 320 * S,
-                    rep.echoPhase === 'listen' ? '🎤 ГОВОРИ!' : Mic.ready() ? 'СЛУШАЙ…' : 'ВКЛЮЧАЮ МИКРОФОН…',
+                    rep.echoPhase === 'listen' ? '🎤 ГОВОРИ!' : 'СЛУШАЙ…',
                     (rep.echoWord || '').toUpperCase(), rep.echoPhase === 'listen');
     /* Было «2 / 4» — дробь. Ребёнок 2–4 лет не читает и дробей не знает: показываем
        ряд колёс, поставленные яркие, оставшиеся полупрозрачные. */

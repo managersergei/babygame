@@ -142,7 +142,8 @@ function startStage() {
   state = 'intro';
   parts.length = 0; texts.length = 0;
   Mic.disarm(); A.engine(0, 1, false);
-  A.whoosh(); A.say(info.say);
+  A.whoosh();
+  A.say(TOUCH && !story ? ['Поехали!', 'Собирай звёздочки!'] : info.say);   // на касании пробела нет: про прыжок покажет стрелка
   setPad();
 }
 
@@ -188,7 +189,7 @@ function drawIntro() {
 function beginStage() {
   if (!story) {                                   // бесконечный режим — просто едем
     state = 'play'; finishing = false; levelStars = stars; row = 0; resetRhythm();
-    armCommands(); setPad();
+    armCommands(); setPad(); padHint(true);
     return;
   }
   var st = curStage();
