@@ -281,9 +281,9 @@ var Plat3D = (function () {
   var P3K = { house: 'house', tree: 'tree', bush: 'bush', haystack: 'hay', fence: 'fence', daisies: 'daisy', loc_fir: 'fir',
               cow: 'cow', horse: 'horse', chicken: 'chicken', cat: 'cat' };
   var ZOO = { cow: 1, horse: 1, chicken: 1, cat: 1 };          // звери: стоят мордой к дороге, а не случайным боком
-  var BH = { house: 1.12, tree: 1.02, bush: 0.44, hay: 0.7, fence: 0.6, daisy: 0.3, fir: 1.22, cow: 1.3, horse: 1.5, chicken: 0.78, cat: 0.86,
+  var BH = { house: 1.12, tree: 1.02, bush: 0.44, hay: 0.7, fence: 0.6, daisy: 0.3, fir: 1.22, cow: 1.3, horse: 1.5, chicken: 0.78, cat: 0.86, can: 1.0, cone3: 0.66, balloon3: 1.0, ball3: 1.0,
             shell: 0.1, starfish: 0.06, palmlet: 0.56, hydrant: 0.44, bench: 0.42, lamp: 0.9, drift: 0.26, snowlump: 0.62 };
-  var P3N = { house: 16, tree: 30, bush: 40, hay: 16, fence: 48, daisy: 80, fir: 60, cow: 6, horse: 6, chicken: 8, cat: 6,
+  var P3N = { house: 16, tree: 30, bush: 40, hay: 16, fence: 48, daisy: 80, fir: 60, cow: 6, horse: 6, chicken: 8, cat: 6, can: 8, cone3: 12, balloon3: 8, ball3: 6,
               shell: 40, starfish: 30, palmlet: 30, hydrant: 20, bench: 24, lamp: 24, drift: 50, snowlump: 20 }, n3 = {};
   function buildProps3() {
     var T = TT, i, P = {};
@@ -407,6 +407,22 @@ var Plat3D = (function () {
                  part(cyl(0.025, 0.025, 0.16, 5), '#f5a623', [0.04, 0.08, 0.09]), part(cyl(0.025, 0.025, 0.16, 5), '#f5a623', [0.04, 0.08, -0.09]),
                  part(box(0.14, 0.025, 0.1), '#f5a623', [0.08, 0.012, 0.09]), part(box(0.14, 0.025, 0.1), '#f5a623', [0.08, 0.012, -0.09])]
                 .concat(eye(0.33, 0.7, 0.12, 0.085, 1), eye(0.33, 0.7, -0.12, 0.085, -1));
+    /* ── предметы дороги: те же гранёные формы вместо глянцевых картинок (арт-директор 28.12, AD-05). Лицо — в +x. ── */
+    P.can = [part(box(0.3, 0.7, 0.62), '#ff4a55', [0, 0.37, 0]), part(box(0.26, 0.1, 0.5), '#ff5d66', [0, 0.76, 0]),
+             part(box(0.32, 0.05, 0.64), '#b81f2c', [0, 0.04, 0]),
+             part(box(0.07, 0.16, 0.06), '#b81f2c', [0, 0.87, -0.2]), part(box(0.07, 0.16, 0.06), '#b81f2c', [0, 0.87, 0.04]),
+             part(box(0.08, 0.06, 0.32), '#b81f2c', [0, 0.96, -0.08]),                                       // ручка
+             part(cyl(0.06, 0.07, 0.14, 8), '#ffc83d', [0, 0.86, 0.22]),                                    // горлышко
+             part(new TT.TorusGeometry(0.1, 0.026, 5, 10, Math.PI), '#6b0d19', [0.155, 0.3, 0], [Math.PI, Math.PI / 2, 0]),   // улыбка
+             part(ico(0.045, 0), '#ff9aa8', [0.15, 0.36, -0.22]), part(ico(0.045, 0), '#ff9aa8', [0.15, 0.36, 0.22])]
+            .concat(eye(0.15, 0.52, -0.13, 0.115, -1), eye(0.15, 0.52, 0.13, 0.115, 1));
+    P.cone3 = [part(box(0.5, 0.05, 0.5), '#e25f10', [0, 0.025, 0]), part(cone(0.2, 0.6, 10), '#ff7a1a', [0, 0.35, 0]),
+               part(cyl(0.105, 0.145, 0.12, 10), '#ffffff', [0, 0.27, 0]), part(cyl(0.05, 0.085, 0.1, 10), '#ffffff', [0, 0.47, 0])];
+    P.balloon3 = [part(ico(0.34, 1), '#ff4d6d', [0, 0.62, 0], null, [1, 1.14, 1]), part(cone(0.05, 0.07, 6), '#e03a59', [0, 0.22, 0]),
+                  part(box(0.012, 0.22, 0.012), '#ffffff', [0, 0.1, 0]), part(ico(0.07, 0), '#ffd0d9', [0.12, 0.76, 0.24])];
+    var BALL = ['#ff4d4d', '#ffd83d', '#3d9bff', '#4ecb5f', '#ffffff', '#ff8a3d'];
+    P.ball3 = [part(ico(0.5, 1), '#ffffff', [0, 0, 0], null, null, function (x, y, z) {
+      return Math.abs(y) > 0.43 ? '#ffffff' : BALL[Math.floor((Math.atan2(z, x) + Math.PI) / TAU * 6) % 6]; })];
     M.p3 = {};
     for (var k in P) M.p3[k] = inst(P3N[k], merge(P[k]), mats.v, true);
   }
@@ -579,14 +595,14 @@ var Plat3D = (function () {
       } else if (t === 'fuel') {
         var fy = o.y + Math.sin(o.ph * 2.2) * 8 * S;
         glow(x, (fy - 20 * S) * u, zO - 0.05, (66 * S + Math.sin(o.ph * 3) * 5 * S) * u, 0.55);
-        bb('fuel', x, (fy - 48 * S) * u, zO, 90 * S * u, { rot: Math.sin(o.ph * 1.4) * 0.08 });
+        p3('can', x, zO, 96 * S * u, Math.sin(o.ph * 1.4) * 0.08, -Math.PI / 2 + Math.sin(o.ph * 0.9) * 0.25, (fy - 48 * S) * u);
         blob(x, zO, 0.35, 0.18);
       } else if (t === 'balloon') {
         var by = o.y + Math.sin(o.ph * 1.6) * 16 * S;
-        bb('balloon', x, (by - 42 * S) * u, zO, 84 * S * u, { rot: Math.sin(o.ph * 1.1) * 0.12 });
+        p3('balloon3', x, zO, 84 * S * u, Math.sin(o.ph * 1.1) * 0.12, o.ph, (by - 42 * S) * u);
       } else if (t === 'cone') {
         blob(x, zO, 0.22, 0.14);
-        bb('cone', x, (o.y || 0) * u, zO, 40 * S * u, { rot: o.rot || 0 });
+        p3('cone3', x, zO, 44 * S * u, o.rot || 0, 0.3, (o.y || 0) * u);
       } else if (t === 'puddle') {
         if (nPd < 6) { put(M.pudRim, nPd, x, 0.006, 0.45, o.w * 0.52 * u + 0.06, 1, 0.78); put(M.pud, nPd++, x, 0.01, 0.45, o.w * 0.52 * u, 1, 0.68); }
       } else if (t === 'pit') {
@@ -611,7 +627,7 @@ var Plat3D = (function () {
       } else if (t === 'ball') {
         var bh = ballH(o), bk = clamp(1 - bh / (70 * S), 0.35, 1);
         blob(x, zO, 0.26 * bk, 0.14 * bk);
-        bb('ball', x, (bh - 4 * S) * u, zO, 62 * S * u, { rot: T * 3 });
+        p3('ball3', x, zO, 58 * S * u, -T * 3, 0.4, (bh + 25 * S) * u);
       } else if (t === 'hedgehog') {
         var zh = Zd(roadTop() - 6 * S); blob(x, zh, 0.22, 0.1);
         bb(frameOf('hedgehog', o.ph), x, 0, zh, 58 * S * u, withMove('hedgehog', o.ph, 58 * S, {}));

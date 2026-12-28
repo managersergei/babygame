@@ -81,7 +81,24 @@ function drawRig(car0, x, y, h, o, miss) {
   return true;
 }
 
+var HERO_2D = 1.12;                         // рост снимка модели относительно картинки
 function drawVehicle(id, x, y, h, o) {
+  /* В 3D-игре на 2D-экранах стоит снимок той же модели, что едет: иначе в гараже одна машинка, а на дороге другая. */
+  if (typeof Hero3D !== 'undefined' && R3D.want(P3.on)) {
+    Hero3D.load();
+    var hs = Hero3D.shot(id, carPaint, noWheels ? Math.min(4, Math.max(1, missWheels)) : 0);
+    if (hs) {
+      var hh3 = h * HERO_2D, hw3 = hs.width * hh3 / hs.height; o = o || {};
+      if (PROBE && PROBE.length < 4000) PROBE.push({ n: id, x: x, y: y, sx: o.sx || 1, rot: o.rot || 0, carX: carX, st: state });
+      g.save(); g.translate(x, y + (o.dy || 0));
+      if (o.rot) g.rotate(o.rot);
+      if (o.sx || o.sy) g.scale(o.sx || 1, o.sy || 1);
+      if (o.alpha != null) g.globalAlpha = o.alpha;
+      g.drawImage(hs, -hw3 / 2, -hh3, hw3, hh3);
+      g.restore();
+      return;
+    }
+  }
   /* Ригованная машинка собирается из частей — так у неё крутятся колёса. */
   if (car && car.id === id && car.rig && !carPaint && damage === 0) {
     if (drawRig(car, x, y, h, o, noWheels ? Math.min(2, missWheels) : 0)) return;

@@ -210,5 +210,52 @@ var Hero3D = (function () {
     for (var i = 0; i < h.lids.length; i++) h.lids[i].rotation.x = -0.72 + c * 2.17;
   }
 
-  return { load: load, has: has, make: make, blink: blink, state: function () { return st; } };
+  /* Снимок модели для 2D-экранов (гараж, выбор режима, знакомство, покраска, ремонт): ребёнок выбирает ту же машинку,
+     на которой потом едет. Рисуется один раз на имя, покраску и число снятых колёс; дальше это обычная картинка. */
+  var SHOT = {}, SR = null, srT = 0;
+  /* Свой маленький рендерер только на время снимков: общий в гараже нарочно отдан (32b-r3d.js), будить его нельзя. */
+  function shotR() {
+    if (!SR) SR = new T3.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: false, alpha: true, powerPreference: 'default' });
+    clearTimeout(srT);
+    srT = setTimeout(function () { try { SR.dispose(); SR.forceContextLoss(); } catch (e) {} SR = null; }, 600);
+    return SR;
+  }
+  function shot(id, paint, miss) {
+    if (!has(id)) return null;
+    var key = id + '/' + (paint || '') + '/' + (miss || 0);
+    if (SHOT[key] !== undefined) return SHOT[key];
+    SHOT[key] = null;
+    try {
+      var R = shotR();
+      var W = 640, H = 480, rt = new T3.WebGLRenderTarget(W, H, { samples: 4 });
+      var sc = new T3.Scene(), h = make(id, 1, paint), i;
+      for (i = 0; i < (miss || 0) && i < 4; i++) h.wheels[i].visible = false;
+      for (i = 0; i < h.lids.length; i++) h.lids[i].rotation.x = -0.72;
+      h.g.rotation.y = Math.PI / 2 - 0.8; sc.add(h.holder);
+      sc.add(new T3.HemisphereLight('#ffffff', '#9fd08a', 1.7));
+      var d = new T3.DirectionalLight('#ffffff', 2.3); d.position.set(3.4, 9, 5.2); sc.add(d);
+      var bx = new T3.Box3().setFromObject(h.holder), c = bx.getCenter(new T3.Vector3()), z = bx.getSize(new T3.Vector3());
+      var hw = Math.max(z.x, z.z) * 0.9, cam = new T3.OrthographicCamera(-hw, hw, hw * H / W, -hw * H / W, 0.1, 50);
+      cam.position.set(c.x, c.y + Math.sin(0.21) * 12, c.z + Math.cos(0.21) * 12); cam.lookAt(c);
+      R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(sc, cam);
+      var px = new Uint8Array(W * H * 4); R.readRenderTargetPixels(rt, 0, 0, W, H, px);
+      R.setRenderTarget(null);
+      rt.dispose(); h.dispose();
+      var x0 = W, x1 = -1, y0 = H, y1 = -1, x, y, q;
+      for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) return null;
+      var cw = x1 - x0 + 1, ch = y1 - y0 + 1, cv2 = document.createElement('canvas'); cv2.width = cw; cv2.height = ch;
+      var g2 = cv2.getContext('2d'), im = g2.createImageData(cw, ch), o = im.data;
+      for (y = 0; y < ch; y++) for (x = 0; x < cw; x++) {             // буфер снизу вверх, линейный и умноженный на прозрачность
+        q = ((y1 - y) * W + x0 + x) * 4; var a = px[q + 3], t = (y * cw + x) * 4;
+        for (i = 0; i < 3; i++) { var v = a ? px[q + i] / a : 0; o[t + i] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); }
+        o[t + 3] = a;
+      }
+      g2.putImageData(im, 0, 0);
+      SHOT[key] = cv2;
+    } catch (e) { SHOT[key] = null; }
+    return SHOT[key];
+  }
+
+  return { load: load, has: has, make: make, blink: blink, shot: shot, state: function () { return st; } };
 })();
