@@ -965,7 +965,6 @@ var Lane3D = (function () {
     player.g.rotation.set(bodyP + (ln.pitch || 0) - ln.kick * 0.08, RA.yaw - steer * 0.22, -(ln.roll || 0), 'YXZ');
     var dw = ln.wz - lastWz; lastWz = ln.wz;
     if (dw > 0 && dw < 0.2) wheelA -= dw * L3.depth / player.r;
-    if (player.hero) Hero3D.blink(player.hero, T);
     for (var j = 0; j < 4; j++) player.wl[j].rotation.x = wheelA * (player.ws || 1);   // у модели героя оси развёрнуты
     if (player.ba) { var ph = Math.floor(T * 3) % 2; player.ba.visible = ph === 0; player.bb.visible = ph === 1; }
     /* удар: кузов подсвечивается 2,5 раза в секунду — как в 2D, в пределах правила о трёх */

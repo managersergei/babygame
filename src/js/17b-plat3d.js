@@ -19,6 +19,7 @@ var P3 = {
   camY: 0.7,                                // доля высоты платформы, на которую поднимается камера
   hemi: 1.7, sun: 2.3,                      // свет: небо/земля и солнце сбоку-сверху
   dpr: 1.5,                                 // потолок плотности пикселей
+  zooYaw: 3.8,                              // звери у дороги: разворот мордой навстречу герою и к зрителю, рад
   heroK: 1.15, heroYaw: 0.8                 // модель героя: рост относительно картинки и разворот лицом к зрителю, рад
 };
 CFG.reg('P3', P3, {
@@ -30,6 +31,7 @@ CFG.reg('P3', P3, {
   hemi:  [0.5,  3,    0.05, 'свет неба'],
   sun:   [0.5,  4,    0.05, 'свет солнца'],
   dpr:   [0.75, 2,    0.05, 'потолок плотности пикселей 3D'],
+  zooYaw:  [0,   6.3, 0.1,  'звери: разворот'],
   heroK:   [0.6, 1.6, 0.05, 'рост модели героя'],
   heroYaw: [0,   1.2, 0.05, 'модель героя: разворот к зрителю']
 });
@@ -276,10 +278,12 @@ var Plat3D = (function () {
         забор, ромашки, ёлка. Каждый вид — один InstancedMesh (один вызов), модель стоит на y = 0,
         BH — высота модели; масштаб экземпляра = нужная высота / BH. Спрайты остались у животных,
         машин и предметов, у которых нет объёмной версии. ── */
-  var P3K = { house: 'house', tree: 'tree', bush: 'bush', haystack: 'hay', fence: 'fence', daisies: 'daisy', loc_fir: 'fir' };
-  var BH = { house: 1.12, tree: 1.02, bush: 0.44, hay: 0.7, fence: 0.6, daisy: 0.3, fir: 1.22,
+  var P3K = { house: 'house', tree: 'tree', bush: 'bush', haystack: 'hay', fence: 'fence', daisies: 'daisy', loc_fir: 'fir',
+              cow: 'cow', horse: 'horse', chicken: 'chicken', cat: 'cat' };
+  var ZOO = { cow: 1, horse: 1, chicken: 1, cat: 1 };          // звери: стоят мордой к дороге, а не случайным боком
+  var BH = { house: 1.12, tree: 1.02, bush: 0.44, hay: 0.7, fence: 0.6, daisy: 0.3, fir: 1.22, cow: 1.3, horse: 1.5, chicken: 0.78, cat: 0.86,
             shell: 0.1, starfish: 0.06, palmlet: 0.56, hydrant: 0.44, bench: 0.42, lamp: 0.9, drift: 0.26, snowlump: 0.62 };
-  var P3N = { house: 16, tree: 30, bush: 40, hay: 16, fence: 48, daisy: 80, fir: 60,
+  var P3N = { house: 16, tree: 30, bush: 40, hay: 16, fence: 48, daisy: 80, fir: 60, cow: 6, horse: 6, chicken: 8, cat: 6,
               shell: 40, starfish: 30, palmlet: 30, hydrant: 20, bench: 24, lamp: 24, drift: 50, snowlump: 20 }, n3 = {};
   function buildProps3() {
     var T = TT, i, P = {};
@@ -344,6 +348,65 @@ var Plat3D = (function () {
     P.snowlump = [part(ico(0.22, 1), '#f4f9ff', [0, 0.18, 0], null, [1, 0.85, 1]), part(ico(0.15, 1), '#ffffff', [0.02, 0.45, 0]),
                   part(cone(0.03, 0.12, 5), '#ff8c2a', [0.04, 0.46, 0.17], [Math.PI / 2, 0, 0]),
                   part(ico(0.018, 0), '#2b2140', [-0.03, 0.5, 0.13]), part(ico(0.018, 0), '#2b2140', [0.08, 0.5, 0.12])];
+    /* ── звери: собраны из тех же гранёных форм, что деревья и дома, и с такими же большими глазами, как у героев.
+       Картинки зверей в 3D-мире были другой техникой (глянец, дыры в вырезке) — решение 28.12.2026. Нос в +x. ── */
+    function eye(x, y, z, r, zs) {                                  // zs: +1 — глаз на ближнем к зрителю боку
+      return [part(ico(r, 1), '#ffffff', [x, y, z]), part(ico(r * 0.58, 1), '#3a8ee6', [x + r * 0.55, y - r * 0.04, z + zs * r * 0.18]),
+              part(ico(r * 0.34, 1), '#1d1836', [x + r * 0.9, y - r * 0.06, z + zs * r * 0.26]),
+              part(ico(r * 0.16, 0), '#ffffff', [x + r * 1.1, y + r * 0.2, z + zs * r * 0.42])];
+    }
+    /* Пропорции игрушки: голова почти с туловище, ноги-тумбы, глаза в треть головы. */
+    function quad(o) {
+      var Q = [], L = o.len, by = o.legH + o.bodyH * 0.5, R = o.headR, hx = L * 0.5 + R * 0.35 + o.neck * 0.55, hY = by + o.bodyH * 0.22 + o.neck, i;
+      Q.push(part(ico(0.5, 1), o.body, [0, by, 0], null, [L, o.bodyH, o.wide], o.spots));
+      for (i = 0; i < 4; i++) {
+        var lx = (i < 2 ? -1 : 1) * L * 0.28, lz = (i % 2 ? 1 : -1) * o.wide * 0.24;
+        Q.push(part(cyl(o.leg, o.leg * 0.9, o.legH + 0.12, 7), o.legs || o.body, [lx, (o.legH + 0.12) / 2, lz]));
+        Q.push(part(cyl(o.leg * 1.1, o.leg * 1.1, o.legH * 0.3, 7), o.hoof, [lx, o.legH * 0.15, lz]));
+      }
+      if (o.neck > 0.1) Q.push(part(cyl(R * 0.62, R * 0.8, o.neck + 0.3, 7), o.body, [hx - R * 0.35 - o.neck * 0.3, hY - o.neck * 0.6, 0], [0, 0, -0.55]));
+      Q.push(part(ico(R, 1), o.head || o.body, [hx, hY, 0], null, [1, 0.95, 1], o.face));
+      Q.push(part(ico(R * 0.7, 1), o.muzzle, [hx + R * (0.6 + o.snout), hY - R * 0.36, 0], null, [0.9 + o.snout, 0.7, 1.08]));
+      Q.push(part(ico(R * 0.1, 0), o.nose, [hx + R * (1.22 + o.snout * 1.7), hY - R * 0.24, -R * 0.2]),
+             part(ico(R * 0.1, 0), o.nose, [hx + R * (1.22 + o.snout * 1.7), hY - R * 0.24, R * 0.2]));
+      Q = Q.concat(eye(hx + R * 0.66, hY + R * 0.26, -R * 0.44, R * 0.36, -1), eye(hx + R * 0.66, hY + R * 0.26, R * 0.44, R * 0.36, 1));
+      for (i = -1; i <= 1; i += 2) {                                 // уши и рога
+        if (o.ear === 'up') Q.push(part(cone(R * 0.36, R * 0.7, 4), o.head || o.body, [hx - R * 0.15, hY + R * 0.98, i * R * 0.52]),
+                                   part(cone(R * 0.2, R * 0.42, 4), o.inner, [hx - R * 0.06, hY + R * 0.92, i * R * 0.52]));
+        else Q.push(part(ico(R * 0.42, 0), o.inner, [hx - R * 0.3, hY + R * 0.34, i * R * 1.08], [i * 0.5, 0, 0], [0.45, 0.7, 1.3]));
+        if (o.horn) Q.push(part(cone(R * 0.2, R * 0.66, 6), o.horn, [hx - R * 0.22, hY + R * 1.0, i * R * 0.56], [i * 0.5, 0, 0.15]));
+      }
+      if (o.mane) {
+        for (i = 0; i < 5; i++) Q.push(part(ico(R * 0.36, 0), o.mane, [hx - R * 0.62 - i * o.neck * 0.22, hY + R * 0.7 - i * o.neck * 0.26, 0], null, [1, 1, 0.7]));
+        Q.push(part(ico(R * 0.36, 0), o.mane, [hx + R * 0.1, hY + R * 0.98, 0]));
+      }
+      if (o.tuft) Q.push(part(ico(R * 0.4, 0), o.tuft, [hx - R * 0.05, hY + R * 0.95, 0], null, [1.1, 0.6, 1]));
+      if (o.udder) Q.push(part(ico(0.12, 1), o.muzzle, [-L * 0.14, o.legH + 0.02, 0], null, [1.2, 0.8, 1]));
+      if (o.tail === 'rope') Q.push(part(cyl(0.025, 0.025, 0.44, 5), o.body, [-L * 0.5 - 0.04, by - 0.02, 0], [0, 0, -0.3]),
+                                    part(ico(0.08, 0), o.tuft || o.hoof, [-L * 0.5 - 0.1, by - 0.26, 0], null, [0.8, 1.4, 0.8]));
+      else if (o.tail === 'hair') Q.push(part(ico(0.15, 1), o.mane, [-L * 0.5 - 0.06, by - 0.1, 0], [0, 0, -0.35], [0.7, 2.2, 0.7]));
+      else if (o.tail === 'up') Q.push(part(cyl(0.045, 0.055, 0.5, 6), o.body, [-L * 0.5 + 0.02, by + 0.26, 0], [0, 0, 0.35]),
+                                      part(ico(0.065, 0), o.tip || o.body, [-L * 0.5 - 0.07, by + 0.52, 0]));
+      return Q;
+    }
+    P.cow = quad({ len: 1.05, bodyH: 0.74, wide: 0.72, legH: 0.24, leg: 0.105, neck: 0.04, headR: 0.36, snout: 0.1, body: '#ffffff', hoof: '#6b4634',
+                   muzzle: '#ffb3c4', nose: '#d9778d', inner: '#ffb3c4', horn: '#f6a93b', tuft: '#8a5236', udder: 1, tail: 'rope',
+                   spots: function (x, y, z) { return Math.sin(x * 5.2 + 0.8) + Math.sin(y * 6.1 + 2.1) + Math.sin(z * 4.3 + 0.4) > 1.0 ? '#8a5236' : '#ffffff'; } });
+    P.horse = quad({ len: 1.1, bodyH: 0.66, wide: 0.62, legH: 0.42, leg: 0.09, neck: 0.3, headR: 0.3, snout: 0.3, body: '#c97b3f', hoof: '#4a3226',
+                     muzzle: '#e8b98a', nose: '#6b432c', inner: '#9a5d34', ear: 'up', mane: '#5a3524', tail: 'hair' });
+    P.cat = quad({ len: 0.72, bodyH: 0.5, wide: 0.48, legH: 0.16, leg: 0.075, neck: 0.03, headR: 0.3, snout: -0.22, body: '#ff9f3d', hoof: '#ffffff',
+                   muzzle: '#fff6ea', nose: '#f47a94', inner: '#ffb3c4', ear: 'up', tail: 'up', tip: '#ffffff',
+                   spots: function (x, y, z) { return Math.sin(x * 10 + 1) > 0.5 && y > 0.4 ? '#e07a22' : '#ff9f3d'; } });
+    P.chicken = [part(ico(0.3, 1), '#ffffff', [0, 0.36, 0], null, [1.05, 0.95, 0.85]),
+                 part(ico(0.22, 1), '#ffffff', [0.2, 0.64, 0]),
+                 part(cone(0.16, 0.34, 5), '#f4f1ea', [-0.3, 0.5, 0], [0, 0, 0.9], [1, 1, 0.5]),                  // хвост
+                 part(ico(0.16, 0), '#ece6da', [-0.02, 0.38, 0.22], null, [1.2, 0.8, 0.35]), part(ico(0.16, 0), '#ece6da', [-0.02, 0.38, -0.22], null, [1.2, 0.8, 0.35]),
+                 part(cone(0.06, 0.15, 4), '#f5a623', [0.44, 0.62, 0], [0, 0, -Math.PI / 2]),                      // клюв
+                 part(ico(0.055, 0), '#e63946', [0.39, 0.5, 0], null, [0.7, 1.3, 0.7]),                             // серёжка
+                 part(ico(0.065, 0), '#e63946', [0.12, 0.87, 0]), part(ico(0.075, 0), '#e63946', [0.22, 0.89, 0]), part(ico(0.06, 0), '#e63946', [0.31, 0.84, 0]),
+                 part(cyl(0.025, 0.025, 0.16, 5), '#f5a623', [0.04, 0.08, 0.09]), part(cyl(0.025, 0.025, 0.16, 5), '#f5a623', [0.04, 0.08, -0.09]),
+                 part(box(0.14, 0.025, 0.1), '#f5a623', [0.08, 0.012, 0.09]), part(box(0.14, 0.025, 0.1), '#f5a623', [0.08, 0.012, -0.09])]
+                .concat(eye(0.33, 0.7, 0.12, 0.085, 1), eye(0.33, 0.7, -0.12, 0.085, -1));
     M.p3 = {};
     for (var k in P) M.p3[k] = inst(P3N[k], merge(P[k]), mats.v, true);
   }
@@ -566,7 +629,8 @@ var Plat3D = (function () {
         if (o.kind === 'fence') { p3fence(x, zp, phh * 1.6, 4); continue; }
         var k3d = P3K[o.kind];
         if (k3d) {                                    // объёмная версия: крупнее спрайта, покачивается
-          var sc3 = p3(k3d, x, zp, phh * (k3d === 'daisy' ? 2.2 : 1.45), Math.sin(T * 1.3 + (o.ph || 0)) * (k3d === 'house' || k3d === 'hay' ? 0 : 0.025));
+          var sc3 = ZOO[k3d] ? p3(k3d, x, zp, phh * 1.5, Math.sin(T * 1.6 + (o.ph || 0)) * 0.03, P3.zooYaw)
+                             : p3(k3d, x, zp, phh * (k3d === 'daisy' ? 2.2 : 1.45), Math.sin(T * 1.3 + (o.ph || 0)) * (k3d === 'house' || k3d === 'hay' ? 0 : 0.025));
           if (k3d !== 'daisy') blob(x, zp, BH[k3d] * sc3 * 0.45, 0.32);
           continue;
         }
@@ -787,7 +851,7 @@ var Plat3D = (function () {
   function updProps(xw) {
     var th = thRef, pr = th.props || ['house', 'tree'], i, sp = 4.6, zf = -4.2;
     /* высоты ряда в единицах: объёмные — в масштабе деревьев дальнего плана, спрайты — ×1,3 к 2D */
-    var H3 = { house: 2.1, tree: 2.7, bush: 0.85, hay: 1.15, fence: 0.75, daisy: 0.5, fir: 2.9 };
+    var H3 = { house: 2.1, tree: 2.7, bush: 0.85, hay: 1.15, fence: 0.75, daisy: 0.5, fir: 2.9, cow: 1.25, horse: 1.45, chicken: 0.5, cat: 0.6 };
     for (i = Math.floor((xw - 34) / sp); i <= Math.floor((xw + 54) / sp); i++) {
       var nm = pr[((i % pr.length) + pr.length) % pr.length];
       var x = i * sp - xw + hash(i) * 1.2, z = zf - hash(i * 1.3) * 1.4;
@@ -795,7 +859,7 @@ var Plat3D = (function () {
       var k3 = P3K[nm], hv = 0.9 + hash(i * 2.1) * 0.25;
       if (nm === 'fence') { p3fence(x, z + 0.6, H3.fence, 3); continue; }
       if (k3) {
-        var s3 = p3(k3, x, z, H3[k3] * hv, k3 === 'tree' || k3 === 'fir' ? Math.sin(T * 1.1 + i) * 0.02 : 0, k3 === 'house' ? (hash(i * 7) - 0.5) * 0.5 : hash(i) * 6);
+        var s3 = p3(k3, x, z, H3[k3] * hv, k3 === 'tree' || k3 === 'fir' ? Math.sin(T * 1.1 + i) * 0.02 : 0, k3 === 'house' ? (hash(i * 7) - 0.5) * 0.5 : ZOO[k3] ? P3.zooYaw + (hash(i * 3) - 0.5) * 0.8 : hash(i) * 6);
         if (k3 !== 'daisy') blob(x, z, BH[k3] * s3 * 0.5, 0.4);
         continue;
       }
@@ -913,7 +977,11 @@ var Plat3D = (function () {
     /* Модель героя (32c-hero3d.js) вместо плоской картинки: та же машинка, что в «руле». Догружается сама;
        пока её нет, и для машинок без модели, рисуется картинка, как раньше. */
     Hero3D.load();
-    var hkey = Hero3D.has(car.id) ? car.id + '/' + (carPaint || '') + '/' + Math.round(h) + '/' + P3.heroK + '/' + P3.heroYaw : '';
+    /* На ходу героя не меняем: если модель не успела к началу заезда (2 с), картинка едет до его конца. */
+    if (carX < (car3.lastX || 0) - 50 * S || car3.cid !== car.id) car3.picT0 = T;
+    car3.lastX = carX; car3.cid = car.id;
+    var late = !car3.hero && state === 'play' && T - (car3.picT0 || 0) > 2;
+    var hkey = Hero3D.has(car.id) && !late ? car.id + '/' + (carPaint || '') + '/' + Math.round(h) + '/' + P3.heroK + '/' + P3.heroYaw : '';
     if (hkey !== (car3.hkey || '')) {
       if (car3.hero) { g0.remove(car3.hero.holder); car3.hero.dispose(); car3.hero = null; }
       if (hkey) {
@@ -976,7 +1044,7 @@ var Plat3D = (function () {
     if (lit) { M.beam.position.copy(_v); M.beam.scale.set(6.5, 1.5, 0.9); M.beam.rotation.set(0, 0, -0.06 - tilt); mats.beam.opacity = 0.1 * night; }
     if (lit) glow(_v.x + 0.05, _v.y, _v.z + 0.02, 0.45, 0.9 * night);
     /* настоящая тень от машинки: свет сбоку-сверху-спереди, теневая камера едет за ней */
-    sun.position.set(-2.2, 9, 5.2 + 0 * carY); sun.target.position.set(0, carY * u * 0.3, 0);
+    sun.position.set(3.4, 9, 5.2); sun.target.position.set(0, carY * u * 0.3, 0);
     sun.intensity = P3.sun * (1 - night * 0.85); hemi.intensity = P3.hemi * (1 - night * 0.7);
   }
 
@@ -1068,7 +1136,7 @@ var Plat3D = (function () {
        где её рисуют: иначе в гараже она собиралась и отдавалась каждый кадр. Там лишь грузим three.js. */
     on: function () {
       if (st === -1 || !R3D.want(P3.on)) return false;
-      if (st !== 2 && (!HERE[state] || (state === 'lesson' && les.from === 'lane'))) { R3D.load(); return false; }
+      if (st !== 2 && (!HERE[state] || (state === 'lesson' && les.from === 'lane'))) { R3D.load(); Hero3D.load(); return false; }   // модель героя — заранее, ещё в гараже
       return ensure();
     },
     render: render,

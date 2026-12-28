@@ -181,9 +181,16 @@ var Hero3D = (function () {
              dispose: function () { own.forEach(function (x) { x.dispose(); }); mats.forEach(function (x) { x.dispose(); }); } };
   }
 
-  /* Моргание: раз в 3,7 с веки закрываются на 0,14 с. Без него глаза выглядят нарисованными на стекле. */
+  /* Моргание: пауза случайная 2–6 с, закрытие 0,25 с, в 15 % случаев двойное (урок П-07 базы практик).
+     Ровный метроном читается как механизм, а не как живые глаза. */
   function blink(h, t) {
-    var ph = t % 3.7, c = ph < 0.14 ? Math.sin(ph / 0.14 * Math.PI) : 0;
+    if (!h.bt || t < h.bt - 8) { h.bt = t + 1 + Math.random() * 3; h.bn = 1; }
+    var c = 0;
+    if (t >= h.bt) {
+      var ph = (t - h.bt) / 0.25;
+      if (ph >= 1) { h.bn--; h.bt = h.bn > 0 ? t + 0.12 : t + 2 + Math.random() * 4; if (h.bn <= 0) h.bn = Math.random() < 0.15 ? 2 : 1; }
+      else c = Math.sin(ph * Math.PI);
+    }
     for (var i = 0; i < h.lids.length; i++) h.lids[i].rotation.x = -0.72 + c * 2.17;
   }
 
