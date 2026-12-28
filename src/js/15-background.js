@@ -70,15 +70,17 @@ function grd(name, make) {
 /* В 3D-игре под гаражом, выбором режима, знакомством, покраской, ремонтом и мойкой лежит снимок самой 3D-местности
    (Plat3D.backdrop). Он заменяет сразу все слои: небо рисует его целиком, остальные слои молчат. Первый показ проявляется
    за 0,4 с поверх 2D-фона, а не щёлкает. */
-var BG3 = { garage: 1, gamemode: 1, mode: 1, name: 1, intro: 1, paint: 1, repair: 1, wash: 1, lesson: 1 }, bg3Raw = false, bg3On = false;
+var BG3 = { garage: 1, gamemode: 1, mode: 1, name: 1, intro: 1, paint: 1, repair: 1, wash: 1, lesson: 1, ask: 1 }, bg3Raw = false, bg3On = false;
+/* Вопрос и урок посреди поездки рисует сама поездка — снимок нужен только поверх мастерской, покраски и мойки. */
+function bg3Here() { return !!BG3[state] && !(state === 'lesson' && les.from === 'lane') && !(state === 'ask' && ask.bg === 'play'); }
 function bg3() {
-  if (bg3Raw || !BG3[state] || (state === 'lesson' && les.from === 'lane') || typeof Plat3D === 'undefined' || !R3D.want(P3.on)) return null;
+  if (bg3Raw || !bg3Here() || typeof Plat3D === 'undefined' || !R3D.want(P3.on)) return null;
   return Plat3D.backdrop();
 }
 /* Решает только небо, раз в кадр: иначе снимок, готовый посреди кадра, гасил дорогу под уже нарисованным 2D-небом. */
 function bg3Ready() { return bg3On && !bg3Raw; }
 /* Снимок фона ещё делается или как раз проявляется: 2D-слои видны доли секунды. */
-function bg3Soon() { return !!BG3[state] && (bg3Raw || (!bg3On && Plat3D.stats().st !== -1 && !Plat3D.stats().bdDead)); }
+function bg3Soon() { return bg3Here() && (bg3Raw || (!bg3On && Plat3D.stats().st !== -1 && !Plat3D.stats().bdDead)); }
 function drawBg3(b) {
   var a = b.t0 ? clamp((performance.now() - b.t0) / 400, 0, 1) : 1;
   if (a < 1) { bg3Raw = true; drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps(); bg3Raw = false; }

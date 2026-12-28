@@ -121,7 +121,7 @@ var Hero3D = (function () {
     var f = new T3.Group(); f.position.y = -S0.lift; body.add(f);      // лицо качается вместе с кузовом
 
     /* лицо: белок, голубая радужка, зрачок, блик, веко цвета кузова */
-    var E = S0.eye, ball = geo(new T3.SphereGeometry(1, 24, 16)), cap = geo(new T3.SphereGeometry(1.05, 24, 10, 0, TAU, 0, Math.PI / 2));
+    var E = S0.eye, ball = geo(new T3.SphereGeometry(1, 24, 16)), cap = geo(new T3.SphereGeometry(1.12, 24, 10, 0, TAU, 0, Math.PI / 2));
     var white = mat('#ffffff', { emissive: '#a9b2c8', emissiveIntensity: 0.3 }), lidM = paintM(skin, 0.42, { side: T3.DoubleSide });
     var discs = [[basic('#38b2d8'), 0.52, 0, 0, 1.02], [basic('#15161f'), 0.33, 0, 0, 1.05], [basic('#ffffff'), 0.13, 0.15, 0.2, 1.08]];
     var dg = discs.map(function (d) { var q = geo(new T3.SphereGeometry(d[4], 18, 8, 0, TAU, 0, Math.asin(d[1] / d[4]))); q.rotateX(Math.PI / 2); return q; });
@@ -206,11 +206,10 @@ var Hero3D = (function () {
       var wing = paintM(skin, 0.42), post = geo(new T3.BoxGeometry(0.07, 0.26, 0.12));
       add(f, geo(new T3.BoxGeometry(1.3, 0.07, 0.34)), wing, 0, S0.lift + 1.0, -1.32);
       add(f, post, wing, -0.42, S0.lift + 0.86, -1.3); add(f, post, wing, 0.42, S0.lift + 0.86, -1.3);
-      if (!paint) {
-        var zs = new T3.Shape(); zs.moveTo(0.5, 0.2); zs.lineTo(-0.05, 0.02); zs.lineTo(0.12, -0.02); zs.lineTo(-0.5, -0.22); zs.lineTo(-0.02, 0.06); zs.lineTo(-0.2, 0.1); zs.lineTo(0.5, 0.2);
-        var zg = geo(new T3.ShapeGeometry(zs)), zm = mat('#ffd83d', { side: T3.DoubleSide, emissive: '#ffd83d', emissiveIntensity: 0.8 });
-        [-1, 1].forEach(function (sd) { var z1 = add(f, zg, zm, sd * (0.6 * S0.body[0] + 0.015), S0.lift + 0.52, -0.05, false); z1.rotation.y = -Math.PI / 2; z1.scale.setScalar(1.5); });
-      }
+      /* Молния на бортах — и на крашеной машинке: на жёлтой она красная, иначе это уже не «Молния». */
+      var zs = new T3.Shape(); zs.moveTo(0.5, 0.2); zs.lineTo(-0.05, 0.02); zs.lineTo(0.12, -0.02); zs.lineTo(-0.5, -0.22); zs.lineTo(-0.02, 0.06); zs.lineTo(-0.2, 0.1); zs.lineTo(0.5, 0.2);
+      var zg = geo(new T3.ShapeGeometry(zs)), zc = paint === 'yellow' ? '#f0371f' : '#ffd83d', zm = mat(zc, { side: T3.DoubleSide, emissive: zc, emissiveIntensity: paint === 'yellow' ? 0.5 : 0.8 });
+      [-1, 1].forEach(function (sd) { var z1 = add(f, zg, zm, sd * (0.6 * S0.body[0] + 0.015), S0.lift + 0.52, -0.05, false); z1.rotation.y = -Math.PI / 2; z1.scale.setScalar(1.5); });
     }
 
     g.updateMatrixWorld(true);
@@ -224,7 +223,7 @@ var Hero3D = (function () {
   /* Огорчение (пустой бак, отлетело колесо): веки прикрыты и опущены наружу, рот — дужкой вниз, без зубов. md: 0 — улыбка, 1 — огорчён. */
   function mood(h, md, c) {
     var a = -0.72 + 0.5 * md, i;
-    for (i = 0; i < 2; i++) { h.lids[i].rotation.x = a + c * (1.45 - a); h.lids[i].rotation.z = (i ? -0.32 : 0.32) * md; }
+    for (i = 0; i < 2; i++) { h.lids[i].rotation.x = a + c * (1.45 - a); h.lids[i].rotation.z = (i ? -0.32 : 0.32) * md; h.looks[i].visible = c < 0.6; }   // веко (1,12) выше блика (1,08), под закрытым зрачка нет вовсе
     var k = 1 - 1.75 * md; if (Math.abs(k) < 0.12) k = 0.12;                    // улыбка сжимается и выгибается в другую сторону
     h.mouth.scale.set(1 - 0.25 * md, k, 1);
     h.mouth.children[1].visible = h.mouth.children[2].visible = md < 0.3;

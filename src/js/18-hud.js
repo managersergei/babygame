@@ -143,9 +143,9 @@ function drawHUD() {
     if (p3on) {
       g.globalAlpha = 1;   // полная яркость до последних 40 % жизни, дальше гаснет только прозрачность — цвет не сереет
       g.shadowColor = 'rgba(20,12,40,.45)'; g.shadowBlur = 8 * S; g.shadowOffsetY = 3 * S;
-      fadeText(t.t, (t.x - carX) + CARX, GY - t.y + tdy, 44 * S, '#ffffff', (t.c.length === 7 ? mix(t.c, '#1a1030', 0.68) : '#2b2140'),
+      fadeText(t.t, t.car ? CARX : (t.x - carX) + CARX, GY - textY(t) + tdy, 44 * S * textK(t), '#ffffff', (t.c.length === 7 ? mix(t.c, '#1a1030', 0.68) : '#2b2140'),
                clamp(t.life / t.max * 2.5, 0, 1));
-    } else outText(t.t, (t.x - carX) + CARX, GY - t.y, 40 * S, t.c, '#2b2140');
+    } else outText(t.t, t.car ? CARX : (t.x - carX) + CARX, GY - textY(t), 40 * S * textK(t), t.c, '#2b2140');
     g.restore();
   });
 

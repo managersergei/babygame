@@ -333,6 +333,15 @@ function newBucket(x) {                            // единственное �
   return { t:'bucket', x:x, ph: rnd(0, TAU), col: BUCKETS[pick(BUCKET_FOR[car.id] || ['yellow'])] };
 }
 function clearPaint() { carPaint = null; paintT = paintRevT = dmgT = 0; dmgHide = false; bucketT = TUNE.bucketFirst; }
+/* В 3D — семь крупных гранёных клубов впереди кузова и ближе к кабине: четыре снизу, три сверху. Плотные, пока цвет меняется, потом тают. */
+function paintPuffs(c1, c2) {
+  if (typeof Plat3D === 'undefined' || !Plat3D.on()) return false;
+  var h = car.h * S, w = vehW(car.id, h);
+  for (var i = 0; i < 7; i++)
+    P({ x: carX + (i < 4 ? i * 0.3 - 0.44 : (i - 4) * 0.33 - 0.32) * w, y: carY + h * (i < 4 ? 0.3 : 0.86) + rnd(-5, 5) * S, z: i < 4 ? 1.25 : 0.95,
+        vx: spd + rnd(-60, 60) * S, vy: rnd(20, 80) * S, r: Math.max(h * 0.4, w * 0.23) * rnd(1, 1.12), c: i % 2 ? c1 : c2, kind: 'puff', life: rnd(0.55, 0.8), ay: -60 * S });
+  return true;
+}
 function stepPaint(dt, gh) {
   if (bucketT > 0) bucketT -= dt;
   if (!paintT) return;
@@ -341,6 +350,7 @@ function stepPaint(dt, gh) {
   /* Цвет меняется под клубами, в этом же кадре: они накрывают кузов целиком и едут вместе с ним. */
   carPaint = null; paintT = paintRevT = dmgT = 0; dmgHide = damage > 0;
   var h = car.h * S, w = vehW(car.id, h);
+  if (paintPuffs('#ffffff', '#e9f0f8')) return;
   for (var i = 0; i < 8; i++)                       // пять снизу, три сверху между ними — облако, а не решётка
     P({ x: carX + (i < 5 ? i - 2 : (i - 6) * 1.35) * w * 0.25 - w * 0.04 + rnd(-6, 6) * S, y: h * (i < 5 ? 0.32 : 0.82) + rnd(-8, 8) * S,
         vx: spd + rnd(-70, 40) * S, vy: rnd(10, 60) * S, r: h * rnd(0.36, 0.46), c: i % 2 ? '#fff' : '#f1f5fb',

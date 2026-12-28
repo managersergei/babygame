@@ -149,7 +149,7 @@ var R3D = (function () {
   function post() {
     if (!R) return;
     if (!drew && shown) { glc.style.display = 'none'; shown = false; }
-    if (drew) guard(); else { guardReset(); if (drop || !KEEP[state]) { drop = false; dispose(); } }
+    if (drew) guard(); else { guardReset(); if (drop || !KEEP[state] || (state === 'ask' && ask.bg !== 'play')) { drop = false; dispose(); } }
     drew = false;
   }
   function dispose() {

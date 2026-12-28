@@ -676,7 +676,7 @@ var Lane = {
       g.save(); g.globalAlpha = clamp((t.life || 0) / (t.max || 1.1), 0, 1);
       /* Общий обновлятор двигает тексты в МИРОВЫХ координатах (вверх = плюс), а здесь
          координаты экранные, и «+1» уползало вниз. Вычитаем накопленное и добавляем подъём. */
-      outText(t.t, t.x, t.y - ((t.max || 1.1) - t.life) * 120 * S, 34 * S, t.c || t.col || '#fff', '#2b2140');
+      outText(t.t, t.x, t.y - ((t.max || 1.1) - t.life) * 120 * S, 34 * S * textK(t), t.c || t.col || '#fff', '#2b2140');
       g.restore();
     });
     drawStarCount();

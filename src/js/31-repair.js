@@ -213,7 +213,10 @@ function drawWrench(x, y, z) {
   g.restore();
 }
 function repairShed(x, base, h) {
-  ground(x, base + 2 * S, sprW('house', h) * 0.40);
+  if (bg3Ready()) {                                // в объёмной сцене дом стоит на траве: тень узкая, прямо под нижним краем, а не на дороге
+    g.save(); g.globalAlpha = 0.28; g.fillStyle = shColor();
+    g.beginPath(); g.ellipse(x, base - 3 * S, sprW('house', h) * 0.56, 8 * S, 0, 0, TAU); g.fill(); g.restore();
+  } else ground(x, base + 2 * S, sprW('house', h) * 0.40);
   spr('house', x, base, h);
   var sw = h * 0.42, sh = h * 0.24, sy = base - h * 0.8;
   g.save();

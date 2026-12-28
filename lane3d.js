@@ -1,4 +1,4 @@
-/*src-a76ae958bc*/
+/*src-ca6d1539ec*/
 
 
 
@@ -594,6 +594,12 @@ hg.computeVertexNormals();
 road.ridgeF = fl;
 road.hills = new T.Mesh(hg, mats.ridge); road.hills.frustumCulled = false; road.hills.renderOrder = -1;
 scene.add(road.hills);
+
+
+var kg = new T.CylinderGeometry(465, 465, 150, 40, 5, true); kg.translate(0, -80, 0);
+kg.setAttribute('color', new T.BufferAttribute(new Float32Array(kg.attributes.position.array.length), 3));
+mats.skirt = new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false, toneMapped: false });
+road.skirt = new T.Mesh(kg, mats.skirt); road.skirt.frustumCulled = false; road.skirt.renderOrder = -1.5; scene.add(road.skirt);
 var C = [];
 for (i = 0; i < 9; i++) {
 var b = -0.9 + i * 0.22 + 0.05 * Math.sin(i * 3), d = 620;
@@ -705,7 +711,9 @@ if (th === thRef) return;
 thRef = th;
 var T = T3;
 if (!_c2) { _c2 = new T.Color(); _cT = new T.Color(); _cM = new T.Color(); _cL = new T.Color(); _cB = new T.Color(); _cH = new T.Color(); _cS = new T.Color(); }
-fog.color.set(th.sky[2]);
+
+var mead = mix(th.h1, th.grass, 0.4), haze = mix(th.sky[2], mead, 0.5);
+fog.color.set(haze);
 R.setClearColor(fog.color);
 mats.road.color.set(th.road[0]);
 mats.grass.color.set(th.grass);
@@ -728,6 +736,10 @@ _c2.lerp(low, isSnow ? 0.08 : 0.18 + lay * 0.22);
 for (var v = 0; v < 3; v++) hc.setXYZ(i + v, _c2.r, _c2.g, _c2.b);
 }
 hc.needsUpdate = true;
+var sg = road.skirt.geometry.attributes;
+_c2.set(mix(haze, mead, 0.5));
+for (i = 0; i < sg.color.count; i++) { _cS.set(haze).lerp(_c2, clamp((sg.position.getY(i) + 95) / 85, 0, 1)); sg.color.setXYZ(i, _cS.r, _cS.g, _cS.b); }
+sg.color.needsUpdate = true;
 
 
 var nk = SCEN_BY[th.name] || ['rtree', 'bush'];
@@ -1031,7 +1043,7 @@ var stx = new T3.Texture(sunIm); stx.colorSpace = T3.SRGBColorSpace; stx.needsUp
 mats.sun.map = stx; mats.sun.needsUpdate = true;
 road.sun.scale.set(108 * iw(sunIm) / ih(sunIm), 108, 1);
 }
-road.hills.position.set(cam.position.x, rY(0.6) * 0.3, cam.position.z);
+road.hills.position.set(cam.position.x, rY(0.6) * 0.3, cam.position.z); road.skirt.position.copy(road.hills.position);
 road.clouds.position.set(cam.position.x, 0, cam.position.z);
 fog.near = cb * D + L3.fogNear * D; fog.far = cb * D + L3.fogFar * D;
 }

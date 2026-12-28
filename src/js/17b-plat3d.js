@@ -96,7 +96,7 @@ var Plat3D = (function () {
   }
   function done(im, n) { im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
 
-  /* ── нарисованные кодом картинки: свет, глаза в яме, светофор ── */
+  /* ── нарисованные кодом картинки: свет, светофор ── */
   function canvasTex(w, h, draw) {
     var c = document.createElement('canvas'); c.width = w; c.height = h;
     draw(c.getContext('2d'), w, h);
@@ -106,20 +106,6 @@ var Plat3D = (function () {
     var gr = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
     gr.addColorStop(0, 'rgba(255,236,150,1)'); gr.addColorStop(0.45, 'rgba(255,217,61,.4)'); gr.addColorStop(1, 'rgba(255,217,61,0)');
     c.fillStyle = gr; c.fillRect(0, 0, w, h);
-  }
-  function eyesTex(angry) {
-    return function (c) {
-      c.fillStyle = angry ? '#ff5a5a' : '#ffe14d';
-      c.beginPath(); c.arc(40, 34, 18, 0, TAU); c.fill(); c.beginPath(); c.arc(88, 34, 18, 0, TAU); c.fill();
-      c.fillStyle = '#1b1d24';
-      c.beginPath(); c.arc(44, 36, 9, 0, TAU); c.fill(); c.beginPath(); c.arc(92, 36, 9, 0, TAU); c.fill();
-      if (angry) {
-        c.fillStyle = '#2a1418'; c.beginPath(); c.ellipse(64, 84, 52, 22, 0, 0, TAU); c.fill();
-        c.strokeStyle = '#fff'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath();
-        for (var t = 0; t < 5; t++) { c.moveTo(22 + t * 21, 70); c.lineTo(32 + t * 21, 88); }
-        c.stroke();
-      }
-    };
   }
   function tlightTex(red) {
     return function (c) {
@@ -135,19 +121,6 @@ var Plat3D = (function () {
     gr.addColorStop(0, 'rgba(255,248,200,.9)'); gr.addColorStop(0.3, 'rgba(255,240,170,.45)');
     gr.addColorStop(0.65, 'rgba(255,236,160,.14)'); gr.addColorStop(1, 'rgba(255,236,160,0)');
     c.fillStyle = gr; c.fillRect(0, 0, w, w);
-  }
-  /* яма сверху: верх текстуры — дальний край. Камера смотрит в яму сбоку, поэтому видна дальняя
-     стенка (полоса сверху) и одна боковая — та, что обращена к камере (справа; для ямы левее
-     камеры экземпляр зеркалится). Ближняя кромка закрыта травой. В середине — темнота. */
-  function pitTex(c, w, h) {
-    c.fillStyle = '#07080c'; c.fillRect(0, 0, w, h);
-    var gr = c.createLinearGradient(0, 0, 0, h * 0.22);
-    gr.addColorStop(0, '#8a5c36'); gr.addColorStop(0.5, '#4a2f1c'); gr.addColorStop(1, 'rgba(7,8,12,0)');
-    c.fillStyle = gr; c.fillRect(0, 0, w, h * 0.22);
-    var gx = c.createLinearGradient(w, 0, w * 0.66, 0);
-    gx.addColorStop(0, '#8a5c36'); gx.addColorStop(0.35, '#6a4529'); gx.addColorStop(0.7, '#2e1d12'); gx.addColorStop(1, 'rgba(7,8,12,0)');
-    c.fillStyle = gx; c.beginPath(); c.moveTo(w, 0); c.lineTo(w * 0.66, h * 0.22); c.lineTo(w * 0.66, h); c.lineTo(w, h); c.closePath(); c.fill();
-    c.fillStyle = '#b07a48'; c.fillRect(0, 0, w, 5); c.fillRect(w - 4, 0, 4, h);
   }
   /* пятно фар на асфальте: расходится от бампера и гаснет ко всем краям — ни торца, ни кромки */
   function poolTex(c, w, h) {
@@ -188,6 +161,7 @@ var Plat3D = (function () {
   }
 
   /* ════════ Постройка сцены (один раз) ════════ */
+  var PITD = -1.5;                                 // дно ямы
   var ZB = -1.5, ZF = 2.6, ZC = 2.85, ZE = 5.4;     // дальний край асфальта, ближний, бордюр, срез земли
   /* ZE — край ближней обочины. Широкая травяная полоса с цветами занимает низ кадра, а срез земли
      внизу остаётся тонкой лентой (≤ 12 % высоты): пустой коричневой стены больше нет. */
@@ -219,10 +193,7 @@ var Plat3D = (function () {
     mats.star = toyMat(0.55);
     mats.blob = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false,
                                           polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    mats.puddleRim = new T.MeshBasicMaterial({ color: 0x14283c, transparent: true, opacity: 0.35, depthWrite: false,
-                                               polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    mats.puddle = new T.MeshLambertMaterial({ color: 0x2f8cc4, emissive: 0x1c6ea4, emissiveIntensity: 0.35,
-                                              polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    mats.puddle = toyMat(0.42); mats.puddle.polygonOffset = true; mats.puddle.polygonOffsetFactor = mats.puddle.polygonOffsetUnits = -4;
     ctex.pool = canvasTex(256, 128, poolTex);
     mats.beam = new T.MeshBasicMaterial({ map: ctex.pool, color: 0xffe9b0, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending });
     mats.moon = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, fog: false });
@@ -231,11 +202,9 @@ var Plat3D = (function () {
     mats.lamp = new T.MeshBasicMaterial({ color: 0xff3b3b });
 
     ctex.glow = canvasTex(128, 128, glowTex);
-    ctex.eyes = canvasTex(128, 112, eyesTex(false)); ctex.eyesA = canvasTex(128, 112, eyesTex(true));
     ctex.tlR = canvasTex(64, 270, tlightTex(true)); ctex.tlG = canvasTex(64, 270, tlightTex(false));
     ctex.disc = canvasTex(64, 64, discTex);
-    ctex.halo = canvasTex(256, 256, haloTex); ctex.pit = canvasTex(128, 512, pitTex);
-    mats.pitIn = new T.MeshBasicMaterial({ map: ctex.pit, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    ctex.halo = canvasTex(256, 256, haloTex);
     mats.halo = new T.MeshBasicMaterial({ map: ctex.halo, transparent: true, depthWrite: false, fog: false });
     ctex.sky = document.createElement('canvas'); ctex.sky.width = 2; ctex.sky.height = 256;
     ctex.skyT = new T.CanvasTexture(ctex.sky); ctex.skyT.colorSpace = T.SRGBColorSpace;
@@ -252,7 +221,7 @@ var Plat3D = (function () {
   }
   function buildGround() {
     var L = XR - XL, cx = (XL + XR) / 2;
-    M.road = mesh(box(L, 0.3, ZF - ZB), mats.road, true); M.road.position.set(cx, -0.15, (ZF + ZB) / 2);
+    M.road = inst(9, box(1, 0.12, ZC - ZB + 0.2), mats.road, true);                       // полотно кусками: между ними — настоящие ямы (roadCut)
     M.grassF = mesh(box(L, 0.36, ZE - ZC), mats.grassF, true); M.grassF.position.set(cx, -0.12, (ZE + ZC) / 2);
     /* Срез земли спереди — «торт в разрезе»: трава кромкой, потом слои грунта. */
     M.earth = mesh(merge([
@@ -358,7 +327,7 @@ var Plat3D = (function () {
               part(ico(0.035, 0), '#ff5d73', [0.3, 0.22, 0.17])];
     var tri = new T.Shape(); tri.moveTo(-0.62, 0); tri.lineTo(0.62, 0); tri.lineTo(0, 0.5); tri.lineTo(-0.62, 0);
     var roof = new T.ExtrudeGeometry(tri, { depth: 1, bevelEnabled: false }); roof.translate(0, 0, -0.5); roof.rotateY(Math.PI / 2);
-    P.house = [part(box(1, 0.62, 0.9), '#fff1d6', [0, 0.31, 0]), part(roof, '#e8553f', [0, 0.6, 0], null, [1, 1, 1.18]),
+    P.house = [part(box(1, 0.6, 0.9), '#fff1d6', [0, 0.3, 0]), part(roof, '#e8553f', [0, 0.6, 0], null, [1, 1, 1.18]),
                part(box(0.12, 0.24, 0.12), '#b5523f', [0.3, 0.92, -0.12]),
                part(box(0.2, 0.34, 0.03), '#8a5a35', [0.2, 0.17, 0.455]), part(box(0.26, 0.22, 0.02), '#ffffff', [-0.2, 0.36, 0.452]),
                part(box(0.2, 0.16, 0.03), '#8fd3ff', [-0.2, 0.36, 0.46]), part(box(1.04, 0.05, 0.94), '#d9c7a6', [0, 0.025, 0])];
@@ -507,7 +476,7 @@ var Plat3D = (function () {
      (32c-hero3d.js), общий 3D-контекст не занят. Снимок один на вид, дальше это обычная картинка. */
   var hpi = Math.PI / 2, PS = {}, PSQ = ['star', 'can', 'sun', 'bird', 'bird_b', 'chest', 'canSad', 'house', 'bush', 'master'], psP = null;
   var POSE = { sun: [-hpi, 0], robot: [-hpi + 0.35, 0], mon_a: [-hpi + 0.3, 0], mon_b: [-hpi + 0.3, 0], mon_c: [-hpi + 0.3, 0], mon_d: [-hpi + 0.3, 0], star: [-0.3, 0], can: [-Math.PI / 2 + 0.4, 0], canSad: [-Math.PI / 2 + 0.4, -0.16], chest: [-0.45, 0],
-               house: [-0.35, 0], bush: [0, 0], master: [-Math.PI / 2 - 0.35, 0], bucket: [0.3, 0], bird: [Math.PI + 0.45, 0], bird_b: [Math.PI + 0.45, 0] };   // птица — клювом влево, как её картинка (FACE)
+               house: [0.06, 0], bush: [0, 0], master: [-Math.PI / 2 - 0.35, 0], bucket: [0.3, 0], bird: [Math.PI + 0.45, 0], bird_b: [Math.PI + 0.45, 0] };   // птица — клювом влево, как её картинка (FACE)
   function wings(up) {
     function wing(a) { return psP.birdW.map(function (p) { var g2 = p.g.clone(); g2.applyMatrix4(new TT.Matrix4().makeRotationX(a)); return { g: g2, c: p.c, fn: p.fn }; }); }
     return psP.bird.concat(wing(-up), wing(up - Math.PI));
@@ -538,7 +507,7 @@ var Plat3D = (function () {
      помним два последних места. Новый размер окна — новый снимок, но только когда размер устоялся. */
   var BD = [], bdKey = '', bdT = 0, bdDead = false, bdMs = 0, BD_X = 11;
   function backdrop() {
-    if (kept) { if ((state === 'repair' || state === 'lesson') && kept.w === W && kept.h === H) return kept; kept = null; }
+    if (kept) { if ((state === 'repair' || state === 'lesson' || state === 'ask') && kept.w === W && kept.h === H) return kept; kept = null; }
     var th = TH(), i, b = null, now = performance.now();
     for (i = 0; i < BD.length; i++) if (BD[i].name === th.name) b = BD[i];
     var k = Math.min(DPR || 1, 1.5), w = Math.round(W * k), h = Math.round(H * k), key = th.name + w + 'x' + h + '@' + Math.round(GY);
@@ -985,9 +954,21 @@ var Plat3D = (function () {
     M.star = inst(28, merge(starParts()), mats.star);
     var cg = new T.CircleGeometry(1, 18); cg.rotateX(-Math.PI / 2);
     M.blob = inst(64, cg, mats.blob); M.blob.renderOrder = 1;
-    M.pudRim = inst(6, cg, mats.puddleRim); M.pud = inst(6, cg, mats.puddle);
-    var pq = new T.PlaneGeometry(1, 1); pq.rotateX(-Math.PI / 2);
-    M.pitTop = inst(6, pq, mats.pitIn);
+    /* Лужа: неровный гранёный контур, мокрая кромка, вода гранями двух тонов и светлые блики неба. */
+    function pool0(k, y, n, sd, x, z, sz) {
+      var v = [], a, r, p = []; for (var q = 0; q < n; q++) { a = q / n * TAU; r = k * (0.9 + 0.1 * Math.sin(a * 2 + sd) + 0.09 * Math.sin(a * 3 + sd * 2.3) + 0.05 * hash(q + sd)); p.push([x + Math.cos(a) * r, z + Math.sin(a) * r * (sz || 1)]); }
+      for (q = 0; q < n; q++) { var e = p[(q + 1) % n]; v.push(x, y, z, e[0], y, e[1], p[q][0], y, p[q][1]); }
+      var gg = new T.BufferGeometry(); gg.setAttribute('position', new T.BufferAttribute(new Float32Array(v), 3)); return gg;
+    }
+    function wet(x, y, z) { return hash(Math.round(x * 9) + Math.round(z * 9) * 5) > 0.5 ? '#2784cc' : '#3695da'; }
+    M.pud = inst(6, merge([part(pool0(1.12, 0.004, 15, 1, 0, 0), '#2a5486'), part(pool0(1, 0.01, 15, 1, 0, 0), '#2784cc', null, null, null, wet), part(pool0(0.62, 0.016, 11, 1.6, 0.06, -0.06), '#4fafe8'),
+      part(pool0(0.26, 0.022, 8, 3, -0.34, -0.3, 0.4), '#d4f0ff'), part(pool0(0.1, 0.022, 6, 2, 0.02, -0.42, 0.5), '#d4f0ff')]), mats.puddle);
+    /* Яма — настоящая выемка: стенки слоями земли, как у платформы, и тёплое дно с камешками. Ширина 1, верх на уровне дороги. */
+    var pt = [part(box(1, 0.1, 5), '#6f4527', [0, PITD - 0.05, 0.6])], ly = ['#b67c48', '#9c6538', '#84522d', '#6f4527'];
+    for (i = 0; i < 4; i++) { var lh = -(PITD + 0.12) / 4, yy = -0.12 - lh * (i + 0.5);
+      pt.push(part(box(1.2, lh, 0.1), ly[i], [0, yy, ZB - 0.25]), part(box(0.1, lh, 5), ly[i], [-0.55, yy, 0.6]), part(box(0.1, lh, 5), ly[i], [0.55, yy, 0.6])); }
+    for (i = 0; i < 9; i++) pt.push(part(ico(0.07, 0), i % 2 ? '#7a4a2a' : '#d0a070', i < 4 ? [-0.4 + i * 0.26, -0.3 - hash(i) * 0.55, ZB - 0.19] : [-0.42 + hash(i) * 0.84, PITD, ZB + 0.3 + (i - 4) * 0.5], null, i < 4 ? [1, 0.8, 0.4] : [1, 0.6, 1.4]));
+    M.pit = inst(6, merge(pt), mats.toy, true);
     M.rail = inst(80, merge([part(box(1, 1, 1), '#ffffff')]), mats.v);
     bbGeoB = new T.PlaneGeometry(1, 1); bbGeoB.translate(0, 0.5, 0);
     bbGeoM = new T.PlaneGeometry(1, 1);
@@ -1011,6 +992,7 @@ var Plat3D = (function () {
     M.pts = new T.Points(pg, new T.PointsMaterial({ size: 0.24, map: ctex.disc, vertexColors: true, transparent: true,
                                                     depthWrite: false, alphaTest: 0.02 }));
     M.pts.frustumCulled = false; scene.add(M.pts);
+    M.puff = inst(72, merge([part(ico(1, 1), '#ffffff')]), mats.toy);
   }
 
   /* ── машинка: кузов и колёса — плоскости со спрайтами; тень — настоящая, от силуэта ── */
@@ -1119,15 +1101,12 @@ var Plat3D = (function () {
         blob(x, zO, 0.22, 0.14);
         p3('cone3', x, zO, 44 * S * u, o.rot || 0, 0.3, (o.y || 0) * u);
       } else if (t === 'puddle') {
-        if (nPd < 6) { put(M.pudRim, nPd, x, 0.006, 0.45, o.w * 0.52 * u + 0.06, 1, 0.78); put(M.pud, nPd++, x, 0.01, 0.45, o.w * 0.52 * u, 1, 0.68); }
+        if (nPd < 6) put(M.pud, nPd++, x, 0.004, 0.45, o.w * 0.52 * u, 1, 0.68);
       } else if (t === 'pit') {
-        if (nPt < 6) {
-          // дыра только в полотне: от дальнего бордюра до ближнего; травяная полоса и срез земли перед ней целые
-          put(M.pitTop, nPt++, x, 0.016, (ZB - 0.25 + ZC) / 2, (x < 0 ? -1 : 1) * o.w * u, 1, ZC - ZB + 0.25);
-        }
-        var bite = o.bite || 0, rise = bite > 0 ? (1 - Math.abs(bite - 0.55) / 0.55) : 0;
-        var ew = 0.8 * (1 + rise * 0.6);
-        bbTex(bite > 0 ? ctex.eyesA : ctex.eyes, x, -0.5 + rise * 0.9 + Math.sin((o.ph || 0) * 2.2) * 0.04, 0.9, ew, ew * 0.875, false);
+        if (nPt < 6) put(M.pit, nPt++, x, 0, 0, o.w * u, 1, 1);
+        /* Из ямы выглядывает монстрик — тот же, что бегает по дороге. Не перепрыгнули — весело выскакивает ЗА машинкой, лица героя не закрывая. */
+        var up = o.bite > 0 ? Math.sin(clamp((1.1 - o.bite) / 0.9, 0, 1) * Math.PI) : 0, mk = 'mon_' + 'abc'[Math.floor(hash(Math.round(o.x / 7)) * 3)];
+        p3(mk, x + (0.2 + up * 0.5) * o.w * u, -1.15, 0.6 * TRUCK, Math.sin(T * 3) * 0.05, -hpi + 0.35, -1.14 + Math.sin((o.ph || 0) * 2.2) * 0.08 + up * 1.82);
       } else if (t === 'bird') {
         p3fly('bird', x, Y(o.y + Math.sin((o.ph || 0) * 7) * 8 * S), -1, 0.88, FLY_RY, 0.1, 0.72 + Math.sin(T * 9 + (o.ph || 0)) * 0.45);
       } else if (t === 'plane') {
@@ -1184,8 +1163,9 @@ var Plat3D = (function () {
         blob(x, zO, 0.35, 0.16);
       } else if (t === 'mon') {
         var hop2 = Math.abs(Math.sin((o.ph || 0) * 5)) * 10 * S;
-        blob(x, zO, 0.34 - hop2 * u, 0.15);                                             // бежит навстречу — влево, туда и лицом
-        p3((o.skin || 'monster_a').replace('ster', ''), x, zO, 0.45 * TRUCK, 0, MON_RY + Math.sin((o.ph || 0) * 5) * 0.12, hop2 * 1.6 * u);
+        blob(x, zO, 0.45 - hop2 * u, 0.19);                                             // бежит навстречу — влево, туда и лицом
+        var duck = grounded ? 1 : 1 - clamp((1.3 - Math.abs(x)) * 3, 0, 1) * clamp(1 - carY * u / 1.1, 0, 0.45);      // машинка прямо над ним — пригибается, колёса не задевают
+        p3((o.skin || 'monster_a').replace('ster', ''), x, zO, 0.6 * TRUCK * duck, 0, MON_RY + Math.sin((o.ph || 0) * 5) * 0.12, hop2 * 1.6 * u);
       } else if (t === 'tlight') {
         bbTex(o.green ? ctex.tlG : ctex.tlR, x, 0, -1.0, 0.64 * 100 * S * u, 2.7 * 100 * S * u, false);
         blob(x, -1.0, 0.18, 0.1);
@@ -1198,7 +1178,7 @@ var Plat3D = (function () {
       }
     }
     done(M.star, nS); done(M.ramp, nR); done(M.plat, nP); done(M.post, nPo);
-    done(M.pitTop, nPt); done(M.pudRim, nPd); done(M.pud, nPd); done(M.rail, nRl);
+    done(M.pit, nPt); done(M.pud, nPd); done(M.rail, nRl);
   }
   /* во сколько раз поднять предмет на глубине z, чтобы на экране он был в долях трака */
   function depthK(z) { var D = cam.position.z || 12; return (D - z) / D; }
@@ -1291,23 +1271,38 @@ var Plat3D = (function () {
     pa.needsUpdate = true; ca.needsUpdate = true;
   }
 
+  /* Клубы дыма, пыли и краски — гранёные, как облака, и непрозрачные: тают не прозрачностью, а размером. Плоские круги 2D сквозь себя
+     показывали машинку. Берём те же частицы (parts), z — вперёд к зрителю, чтобы клуб накрывал кузов, а не прятался в нём. */
+  function updPuffs() {
+    var n = 0;
+    for (var i = 0; i < parts.length && n < 72; i++) {
+      var p = parts[i]; if (p.kind !== 'puff' || p.land) continue;
+      var a = clamp(p.life / p.max, 0, 1), z = p.z || 0.9, r = p.r * u * (a > 0.5 ? 1 : Math.sqrt(a * 2)) * (p.z ? 1 : Math.min(1, 0.3 + (p.max - p.life) * 9));
+      _c.set(p.c); M.puff.setColorAt(n, _c);
+      put(M.puff, n++, X(p.x), Math.max(p.y * u, r * 0.5) + z * 0.2, z, r * 1.1, r * 0.95, r, p.r0 || (p.r0 = rnd(0, 6)), p.r0);
+    }
+    done(M.puff, n);
+  }
+
   /* ── декор: полотно, бордюры, разметка, трава, ряды реквизита, дальний план, облака ── */
   function updGround(xw) {
+    roadCut();
     var i, n = 0, sp = 0.5, i0 = Math.floor((xw + XL) / sp), i1 = Math.floor((xw + XR) / sp);
     var red = '#e63946';
     for (i = i0; i <= i1 && n < 140; i++) {
-      var x = i * sp - xw + sp / 2;
-      if (inPit(x)) continue;
+      var c1 = i * sp - xw, x, wc;
+      if (!cut(c1, c1 + sp * 0.98)) continue;
+      x = (cutA + cutB) / 2; wc = cutB - cutA;
       _c.set(i % 2 ? '#ffffff' : red);
       M.curbF.setColorAt(n, _c); M.curbB.setColorAt(n, _c);
-      put(M.curbF, n, x, 0.02, (ZF + ZC) / 2, sp * 0.98, 0.16, ZC - ZF);
-      put(M.curbB, n++, x, 0.02, ZB - 0.11, sp * 0.98, 0.16, 0.22);
+      put(M.curbF, n, x, 0.02, (ZF + ZC) / 2, wc, 0.16, ZC - ZF);
+      put(M.curbB, n++, x, 0.02, ZB - 0.11, wc, 0.16, 0.22);
     }
     done(M.curbF, n); done(M.curbB, n);
     var dsp = 1.5; n = 0;
     for (i = Math.floor((xw + XL) / dsp); i <= Math.floor((xw + XR) / dsp) && n < 70; i++) {
-      var dx = i * dsp - xw; if (inPit(dx)) continue;
-      put(M.dash, n++, dx, 0.004, 1.35, 0.76, 0.01, 0.1);
+      var dx = i * dsp - xw; if (!cut(dx - 0.38, dx + 0.38)) continue;
+      put(M.dash, n++, (cutA + cutB) / 2, 0.004, 1.35, cutB - cutA, 0.01, 0.1);
     }
     done(M.dash, n);
     n = 0;                                          // пучки травы на ближней и дальней обочине (на тротуаре города — нет)
@@ -1383,10 +1378,27 @@ var Plat3D = (function () {
     done(M.seam, n);
   }
   var pits = [], pitN = 0;
-  function inPit(x) { for (var k = 0; k < pitN; k += 2) if (x > pits[k] - 0.1 && x < pits[k + 1] + 0.1) return true; return false; }
+  /* отрезок [a, b] без ям: остаток — в cutA…cutB; false — весь над ямой */
+  var cutA = 0, cutB = 0;
+  function cut(a, b) {
+    for (var k = 0; k < pitN; k += 2) {
+      var p = pits[k], q = pits[k + 1]; if (b <= p || a >= q) continue;
+      if (a >= p) a = q; else b = p;
+      if (b - a < 0.03) return false;
+    }
+    cutA = a; cutB = b; return b > a;
+  }
+  /* Полотно между ямами: пять-шесть кусков одним вызовом. */
+  function roadCut() {
+    var a = XL, n = 0, ord = [], k;
+    for (k = 0; k < pitN; k += 2) ord.push([pits[k], pits[k + 1]]);
+    ord.sort(function (p, q) { return p[0] - q[0]; }); ord.push([XR, XR]);
+    for (k = 0; k < ord.length && n < 9; k++) { if (ord[k][0] > a) put(M.road, n++, (a + ord[k][0]) / 2, -0.06, (ZC + ZB - 0.2) / 2, ord[k][0] - a, 1, 1); a = Math.max(a, ord[k][1]); }
+    done(M.road, n);
+  }
   function collectPits() {
     pitN = 0;
-    for (var i = 0; i < objs.length && pitN < 16; i++) {
+    for (var i = 0; i < objs.length && pitN < 12; i++) {
       var o = objs[i]; if (o.t !== 'pit' || hidden(o)) continue;
       var x = X(o.x); pits[pitN++] = x - o.w * u / 2; pits[pitN++] = x + o.w * u / 2;
     }
@@ -1566,6 +1578,13 @@ var Plat3D = (function () {
     g0.position.set(0, (carY - squash * 12 * S) * u, 0);
     g0.rotation.set(0, 0, -(tilt - flipT * TAU * (car.id === 'race' ? 1 : 0.6)));
     g0.scale.set(1 + squash * 0.5, 1 - squash * 0.5, 1);
+    /* Угодил в яму: передние, потом задние колёса проседают в неё и выезжают. Только картинка — carY не трогаем. */
+    var ouch = null; for (var pi0 = 0; pi0 < objs.length; pi0++) if (objs[pi0].bite > 0) ouch = objs[pi0];
+    if (ouch) {
+      var px0 = X(ouch.x), hw0 = ouch.w * u * 0.5, k0 = 0.32 * clamp(ouch.bite * 5, 0, 1) * clamp((1.1 - ouch.bite) * 8, 0, 1),
+          df = k0 * clamp((hw0 - Math.abs(0.5 - px0)) * 4, 0, 1), dr = k0 * clamp((hw0 - Math.abs(-0.7 - px0)) * 4, 0, 1);
+      g0.position.y -= (df + dr) / 2; g0.rotation.z -= Math.atan((df - dr) / 1.2);
+    }
     if (state === 'crash') { var nose = Math.min(1, crash.t * 5) * 0.1; g0.rotation.z -= crash.tilt + nose; g0.position.y += nose * 0.6; }
     var b = car3.body;
     /* Модель героя (32c-hero3d.js) вместо плоской картинки: та же машинка, что в «руле». Догружается сама;
@@ -1593,7 +1612,7 @@ var Plat3D = (function () {
       b.visible = car3.t1.visible = car3.t2.visible = false;
       H3.holder.rotation.z = bodyPitch;
       H3.body.position.y = H3.y0 + bodyDy * u / H3.k;          // кузов качается на подвеске, колёса стоят на дороге
-      H3.sad = outOfFuel || state === 'crash';
+      H3.sad = outOfFuel || state === 'crash' || !!ouch;
       Hero3D.blink(H3, T);
       var wa = carX * u / H3.r;                                 // угол = путь / радиус: не буксует и не скользит
       for (var wi = 0; wi < 4; wi++) {
@@ -1699,7 +1718,7 @@ var Plat3D = (function () {
       if (keeping) { car3.g.visible = M.beam.visible = false; spot.intensity = 0; }
       if (grounded && !wasGround) burst(0, 0.05, 0.3, 12, '#e8e0cd', 1.9, 0.5);   // пыль при посадке (2D-клубы в 3D не рисуются)
       wasGround = grounded;
-      updPts(dt);
+      updPts(dt); if (keeping) M.puff.count = 0; else updPuffs();
       for (var i = bbN; i < pool.length; i++) pool[i].visible = false;
       for (i = glN; i < glows.length; i++) glows[i].visible = false;
       for (i = miN; i < misc.length; i++) misc[i].visible = false;
@@ -1736,7 +1755,7 @@ var Plat3D = (function () {
        где её рисуют: иначе в гараже она собиралась и отдавалась каждый кадр. Там лишь грузим three.js. */
     on: function () {
       if (st === -1 || !R3D.want(P3.on)) return false;
-      if (st !== 2 && (!HERE[state] || (state === 'lesson' && les.from === 'lane'))) { R3D.load(); Hero3D.load(); warm(); return false; }   // модель героя — заранее, ещё в гараже
+      if (st !== 2 && (!HERE[state] || (state === 'lesson' && les.from === 'lane') || (state === 'ask' && ask.bg !== 'play'))) { R3D.load(); Hero3D.load(); warm(); return false; }   // модель героя — заранее, ещё в гараже
       return ensure();
     },
     render: render,

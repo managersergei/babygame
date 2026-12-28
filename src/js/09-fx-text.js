@@ -8,7 +8,22 @@ function P(o) {
   if (parts.length >= 420) { parts[partHead] = o; partHead = (partHead + 1) % 420; return; }
   parts.push(o);
 }
-function popText(txt, x, y, col) { texts.push({ t: txt, x: x, y: y, c: col || '#fff', life: 1.1, max: 1.1 }); }
+/* Надпись у машинки в поездке (car: 1) живёт НАД крышей и едет вместе с ней: y у неё — высота над крышей. Раньше две-три сразу
+   ложились герою на глаза. Новая занимает нижнее свободное место над крышей, а серия «+1» — одна надпись, которая считает и растёт. */
+function popText(txt, x, y, col) {
+  var n = +(/^\+(\d+)$/.exec(txt) || [0, 0])[1], i, q, at = state === 'play' && Math.abs(x - carX) < vehW(car.id, car.h * S) * 1.2, up = 0;
+  if (n) for (i = 0; i < texts.length; i++) {
+    q = texts[i];
+    if (!q.sum || !q.car !== !at || q.life < 0.2) continue;
+    q.sum += n; q.t = '+' + q.sum; q.k = Math.min(1.4, q.k + 0.08); q.life = q.max; q.c = col;
+    if (!at) { q.x = x; q.y = y; }
+    return;
+  }
+  while (at && texts.some(function (t) { return t.car && Math.abs(t.y - up) < 30 * S; })) up += 56 * S;
+  texts.push({ t: txt, x: x, y: at ? up : y, c: col || '#fff', life: 1.1, max: 1.1, sum: n, k: 1, car: at });
+}
+function textY(t) { return t.car ? Math.min(carY + car.h * S * 1.2 + 34 * S, GY - 130 * S) + t.y : t.y; }
+function textK(t) { return (t.k || 1) * (1 + 0.3 * clamp((t.life - t.max + 0.15) / 0.15, 0, 1)); }   // появилась или прибавила — короткий «поп»
 /* Ряд наград до похвалы. Считать его в одном месте обязательно: проверка вехи
    стояла у двух предметов из восьми, и перепрыгнутый поезд «не считался». */
 function bumpRow() { row++; if (!story && row >= TUNE.praiseEvery) { row = 0; milestone(); } }

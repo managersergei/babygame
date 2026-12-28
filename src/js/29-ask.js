@@ -81,14 +81,16 @@ function drawAsk() {
   withCam(drawAskBg);
   spotlight(0.95);
   outWrap(ask.q, W / 2, H * 0.2, 42 * S, W * 0.82, '#fff', '#2b6cb0');
-  drawMicBubble(W / 2, H * 0.47,
+  /* Пузырь — вплотную над кнопками ответа: посередине кадра он закрывал герою нос и рот. */
+  var ch = Math.max(66 * S, 56), cy = H * 0.68;
+  drawMicBubble(W / 2, cy - ch / 2 - 62 * S,
     ask.phase === 'listen' ? '🎤 ОТВЕЧАЙ!' : ask.phase === 'done' ? 'ПОНЯЛ!' : 'СЛУШАЙ…',
     ask.phase === 'done' ? (ask.answer ? 'ДА!' : 'НЕТ') : 'ДА  /  НЕТ',
     ask.phase === 'listen');
   var chips = [['ДА', '#4ade80'], ['НЕТ', '#ff8f8f']];
   chips.forEach(function (c, i) {
-    var w = Math.max(150 * S, 116), h = Math.max(66 * S, 56),                  // на телефоне было 73×32
-        x = W / 2 + (i ? 1 : -1) * Math.max(115 * S, w / 2 + 14), y = H * 0.68;
+    var w = Math.max(150 * S, 116), h = ch,                  // на телефоне было 73×32
+        x = W / 2 + (i ? 1 : -1) * Math.max(115 * S, w / 2 + 14), y = cy;
     tapZone(x, y, w, h, function () { tapAsk(i); });
     var lit = ask.phase === 'done' ? ask.answer === (i === 0) : ask.sel === i;
     g.save();

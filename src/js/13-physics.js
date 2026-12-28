@@ -355,6 +355,7 @@ function updatePlay(dt) {
       A.say('Ух ты! Какая красивая машинка!');
       popText(o.col.name + '!', o.x, 150 * S, o.col.c);
       burst(o.x, 90 * S, 30, [o.col.c, '#fff', '#ffd93d'], 320 * S, 'conf');
+      paintPuffs(o.col.c, mix(o.col.c, '#ffffff', 0.45));
       objs.splice(q, 1); continue;
     }
     if (o.t === 'mon') {
