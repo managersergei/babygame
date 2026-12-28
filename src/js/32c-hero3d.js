@@ -123,14 +123,21 @@ var Hero3D = (function () {
     /* лицо: белок, голубая радужка, зрачок, блик, веко цвета кузова */
     var E = S0.eye, ball = geo(new T3.SphereGeometry(1, 24, 16)), cap = geo(new T3.SphereGeometry(1.12, 24, 10, 0, TAU, 0, Math.PI / 2));
     var white = mat('#ffffff', { emissive: '#a9b2c8', emissiveIntensity: 0.3 }), lidM = paintM(skin, 0.42, { side: T3.DoubleSide });
-    var discs = [[basic('#38b2d8'), 0.52, 0, 0, 1.02], [basic('#15161f'), 0.33, 0, 0, 1.05], [basic('#ffffff'), 0.13, 0.15, 0.2, 1.08]];
-    var dg = discs.map(function (d) { var q = geo(new T3.SphereGeometry(d[4], 18, 8, 0, TAU, 0, Math.asin(d[1] / d[4]))); q.rotateX(Math.PI / 2); return q; });
-    var lids = [], looks = [];
+    /* радужка, зрачок и блик — одной сеткой с цветами вершин: один вызов на глаз вместо трёх */
+    var parts3 = [['#38b2d8', 0.52, 0, 0, 1.02], ['#15161f', 0.33, 0, 0, 1.05], ['#ffffff', 0.13, 0.15, 0.2, 1.08]].map(function (d) {
+      var q = new T3.SphereGeometry(d[4], 18, 8, 0, TAU, 0, Math.asin(d[1] / d[4])); q.rotateX(Math.PI / 2); q.rotateY(d[2]); q.rotateX(-d[3]);
+      var c = new T3.Color(d[0]), n = q.attributes.position.count, a = new Float32Array(n * 3);
+      for (var i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+      q.setAttribute('color', new T3.BufferAttribute(a, 3)); return q;
+    });
+    var irisG = geo(mergeG(parts3)), irisM = new T3.MeshBasicMaterial({ vertexColors: true }); mats.push(irisM);
+    parts3.forEach(function (q) { q.dispose(); });
+    var lids = [], looks = [], eyes3 = [];
     [-1, 1].forEach(function (s) {
-      var e = new T3.Group(); e.position.set(s * E.x, E.y, E.z); e.rotation.x = E.tilt; e.scale.set(E.r, E.r * 1.14, E.r * 0.42); f.add(e);
+      var e = new T3.Group(); e.position.set(s * E.x, E.y, E.z); e.rotation.x = E.tilt; e.scale.set(E.r, E.r * 1.14, E.r * 0.42); f.add(e); eyes3.push(e);
       add(e, ball, white, 0, 0, 0, false);
       var look = new T3.Group(); look.rotation.y = -s * 0.12; look.userData.y0 = -s * 0.12; e.add(look); looks.push(look);
-      for (var i = 0; i < 3; i++) { var q = add(look, dg[i], discs[i][0], 0, 0, 0, false); q.rotation.set(-discs[i][3], discs[i][2], 0); }
+      add(look, irisG, irisM, 0, 0, 0, false);
       var lid = add(e, cap, lidM, 0, 0, 0, false); lid.rotation.x = -0.72; lids.push(lid);   // прикрыта верхняя четверть глаза
     });
 
@@ -152,6 +159,10 @@ var Hero3D = (function () {
     add(mg, band(top, bot, w), basic('#6b1626'), 0, 0, 0, false);
     add(mg, band(top, function (x) { return Math.max(bot(x), top(x) - h * 0.3); }, w * 0.86), basic('#ffffff'), 0, 0, 0.008, false);
     add(mg, band(function (x) { return Math.max(bot(x), h * (-0.3 - 0.9 * (x / w) * (x / w))); }, bot, w * 0.5), basic('#ff7f8e'), 0, 0, 0.008, false);
+
+    /* рот «о» — для «ой!»: тёмный овал с языком и ободком; в покое спрятан */
+    var oh = new T3.Group(), disc = geo(new T3.CircleGeometry(1, 20)); oh.position.set(0, Mo.y, mz + 0.015); oh.visible = false; f.add(oh);
+    var ow = h * 0.72; [['#6b1626', 1, 1.12, 0, 0], ['#ff7f8e', 0.62, 0.42, -0.6, 0.008]].forEach(function (q) { var m = add(oh, disc, basic(q[0]), 0, q[3] * ow, q[4], false); m.scale.set(ow * q[1], ow * q[2], 1); });
 
     /* колёса: у трака — большие тракторные с протектором, у остальных — родные */
     var W0 = S0.wheel, wsrc = name === 'truck' ? M.bigwheel : src.getObjectByName('wheel-front-left'), wm = null;
@@ -216,16 +227,22 @@ var Hero3D = (function () {
     var box = new T3.Box3().setFromObject(g), k = height / (box.max.y - box.min.y);
     g.scale.setScalar(k);
     var holder = new T3.Group(); holder.add(g);
-    return { holder: holder, g: g, body: body, wheels: wheels, lids: lids, looks: looks, mouth: mg, r: W0.r * k, k: k, y0: S0.lift,
+    return { holder: holder, g: g, body: body, wheels: wheels, lids: lids, looks: looks, eyes: eyes3, er: E.r, mouth: mg, oh: oh, r: W0.r * k, k: k, y0: S0.lift, eyeY: E.y * k, zw: wheels.map(function (w) { return w.position.z; }),
              dispose: function () { own.forEach(function (x) { x.dispose(); }); mats.forEach(function (x) { x.dispose(); }); } };
   }
 
-  /* Огорчение (пустой бак, отлетело колесо): веки прикрыты и опущены наружу, рот — дужкой вниз, без зубов. md: 0 — улыбка, 1 — огорчён. */
-  function mood(h, md, c) {
-    var a = -0.72 + 0.5 * md, i;
-    for (i = 0; i < 2; i++) { h.lids[i].rotation.x = a + c * (1.45 - a); h.lids[i].rotation.z = (i ? -0.32 : 0.32) * md; h.looks[i].visible = c < 0.6; }   // веко (1,12) выше блика (1,08), под закрытым зрачка нет вовсе
+  /* ЛИЦО. md — огорчён (пустой бак, авария, яма): веки прикрыты и опущены наружу, рот дужкой вниз, без зубов.
+     sc — испуг («ой!»): глаза шире и больше, рот «о». jy — радость: веки вверх, улыбка шире. c — моргание. Все — 0…1. */
+  function mood(h, md, c, sc, jy) {
+    sc = sc || 0; jy = jy || 0;
+    var a = -0.72 + 0.5 * md - 0.5 * sc - 0.3 * jy, i, z = 1 + 0.15 * sc + 0.05 * jy;
+    for (i = 0; i < 2; i++) {
+      h.lids[i].rotation.x = a + c * (1.45 - a); h.lids[i].rotation.z = (i ? -0.32 : 0.32) * md; h.looks[i].visible = c < 0.6;   // веко (1,12) выше блика (1,08), под закрытым зрачка нет вовсе
+      h.eyes[i].scale.set(h.er * z, h.er * 1.14 * (z + 0.05 * sc), h.er * 0.42 * z);
+    }
     var k = 1 - 1.75 * md; if (Math.abs(k) < 0.12) k = 0.12;                    // улыбка сжимается и выгибается в другую сторону
-    h.mouth.scale.set(1 - 0.25 * md, k, 1);
+    h.mouth.scale.set(1 - 0.25 * md + 0.16 * jy, k * (1 + 0.42 * jy) * (1 - 0.6 * sc), 1);
+    h.mouth.visible = sc < 0.45; h.oh.visible = !h.mouth.visible; h.oh.scale.setScalar(0.45 + 0.55 * sc);
     h.mouth.children[1].visible = h.mouth.children[2].visible = md < 0.3;
   }
 
@@ -239,12 +256,18 @@ var Hero3D = (function () {
       if (ph >= 1) { h.bn--; h.bt = h.bn > 0 ? t + 0.12 : t + 2 + Math.random() * 4; if (h.bn <= 0) h.bn = Math.random() < 0.15 ? 2 : 1; }
       else c = Math.sin(ph * Math.PI);
     }
-    h.md = clamp((h.md || 0) + (h.sad ? 0.06 : -0.06), 0, 1); mood(h, h.md, c); var i;
+    /* Старшинство чувств: грусть > испуг > радость > взгляд. Испуг 0,6 с, радость 0,5 с; появляются за 0,05 с, гаснут мягче. */
+    var el = clamp(t - (h.gl || t), 0, 0.1), i, sc = !h.sad && t >= h.scT && t - h.scT < 0.6, jy = !h.sad && !sc && t >= h.jyT && t - h.jyT < 0.5;
+    h.md = clamp((h.md || 0) + (h.sad ? 0.06 : -0.06), 0, 1);
+    h.sc = (h.sc || 0) + ((sc ? 1 : 0) - (h.sc || 0)) * Math.min(1, el * (sc ? 30 : 9)); h.jy = (h.jy || 0) + ((jy ? 1 : 0) - (h.jy || 0)) * Math.min(1, el * (jy ? 26 : 9));
+    mood(h, h.md, c, h.sc, h.jy * (1 - h.sc));
+    if (sc) h.look = null;                                                      // испугался — смотрит прямо, не следит за следующим предметом
     /* Взгляд: раз в 2–5 с глаза переводятся за 0,2 с — вперёд, на зрителя или вверх (урок П-08). Неподвижные глаза — кукла. */
     if (!h.gt || t < h.gt - 8) { h.gt = t + 1.5; h.gy = h.gp = h.gy1 = h.gp1 = 0; }
-    if (t >= h.gt) {
-      var r = Math.random();
-      h.gy1 = r < 0.35 ? 0 : r < 0.7 ? 0.34 : -0.2; h.gp1 = r > 0.85 ? -0.16 : r < 0.1 ? 0.1 : 0;
+    if (h.look) { h.gy1 = h.look.y; h.gp1 = h.look.p; h.gt = t + 0.35; h.gs = 1; }        // есть на что смотреть (решает поездка)
+    else if (t >= h.gt) {
+      var r = Math.random();                                                             // в покое — вперёд, на дорогу; изредка на зрителя
+      h.gy1 = r < 0.78 || h.gs ? 0.26 : -0.22; h.gp1 = r > 0.9 ? -0.14 : r < 0.12 ? 0.1 : 0; h.gs = 0;
       h.gt = t + 2 + Math.random() * 3;
     }
     var k = Math.min(1, (t - (h.gl || t)) / 0.2 * 3); h.gl = t;
