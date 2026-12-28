@@ -7,10 +7,10 @@ import { readdirSync } from "node:fs";
    репозитория не попали на чужой сервер. Тестам адрес уходит через BASE. */
 const PORT = Number(process.env.BG_PORT) || 8765;
 process.env.BASE = process.env.BASE || `http://127.0.0.1:${PORT}/`;
-/* Четыре теста моделируют минуты реальной игры (balance — 240 с, rhythm — 300 с,
-   robot — 380 с, words-once — 180 с). Гонять их на каждый пуш — впустую жечь минуты
+/* Пять тестов моделируют минуты игры (balance — 240 с, rhythm — 300 с, robot — 380 с,
+   words-once — 180 с, first-minute — восемь поездок, ~2,5 мин). Гонять их на каждый пуш — впустую жечь минуты
    GitHub Actions, поэтому на пуше идёт быстрый набор, а полный — по ночам и по кнопке. */
-const SLOW = ["balance-test.mjs", "rhythm-test.mjs", "robot-test.mjs", "words-once-test.mjs"];
+const SLOW = ["balance-test.mjs", "rhythm-test.mjs", "robot-test.mjs", "words-once-test.mjs", "first-minute-test.mjs"];
 const args = process.argv.slice(2);
 const quick = args.includes("--quick");
 const only = args.filter((a) => a !== "--quick");

@@ -20,6 +20,7 @@ var FIXED = /[?&]fixed=1/.test(location.search);
 var FRAMES = 0, SNAPS = [];
 
 function stepState(dt) {
+  rideT += dt;                                     // часы поездки: идут и на уроке, сброс — resetRhythm()
   if (state === 'name') updateName(dt);
   else if (state === 'ask') updateAsk(dt);
   else if (state === 'paint') updatePaint(dt);
@@ -356,6 +357,9 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
                pult: +Pult.steer.toFixed(2), pultFresh: Pult.fresh(), pultOn: Pult.on,
                micSrc: Mic.src(), micReady: Mic.ready(),
                tg: TG.dbg(), T: +T.toFixed(1), known: Stats.list().filter(function (r) { return r.n >= Stats.need; }).length,
+               ride: { t: +rideT.toFixed(2), les: rideLes, ground: +groundT.toFixed(2), ramp: ghRamp,   // тест: первая минута
+                       cone: schoolCone ? { dx: Math.round((schoolCone.x - carX) / S), hit: !!schoolCone.hit } : null },
+               les: { key: les.key, got: les.got, need: les.key ? repsFor(les.key) : 0 },
                said: les.said, recs: Rec.count(), rec: Mic.recording(),
                word: { t: +wordT.toFixed(1), due: +wordDue.toFixed(1), want: wantEl, armed: wordArmed, next: nextLessonKey(), met: Object.keys(metEl).length },
                chase: { on: robot.on, flee: robot.flee, n: chaseN, t: +robotT.toFixed(1), due: +robotDue.toFixed(1) },

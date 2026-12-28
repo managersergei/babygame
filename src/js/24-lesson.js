@@ -1,13 +1,11 @@
 /* ═══════════════ 17bc. УРОК СЛОВА ═══════════════
-   Игра замирает, диктор просит сказать новое слово три раза — и оно
+   Игра замирает, диктор просит сказать новое слово (REPS раз) — и оно
    становится живой командой.                                            */
-var REPS = 2;                                   // обычное слово — два повтора
-var REPS_CMD = 3;                               // командное слово — три, чтобы точнее узнавалось
 function repsFor(key) { var L = LESSONS[key]; return (L && L.reps) || REPS; }
 var les = { key: '', got: 0, said: 0, phase: '', t: 0, obj: null, from: 'play' };   // said — попытки, где ребёнок что-то сказал
 
 function toLesson(key, obj) {
-  EV('lesson', key); les.from = state; state = 'lesson'; les.key = key; les.got = 0; les.said = 0; les.phase = 'ask'; les.t = 0; les.obj = obj || null;
+  EV('lesson', key); rideLes++; les.from = state; state = 'lesson'; les.key = key; les.got = 0; les.said = 0; les.phase = 'ask'; les.t = 0; les.obj = obj || null;
   var f = lessonFocus(key);
   camTo(f[0], f[1], key === 'one' || key === 'two' || key === 'three' ? 1.5 : key === 'el_robot' ? 1.35 : 1.8);   // робот и так у левого края — сильный зум выносит его за кадр
   Mic.disarm(); Mic.cancel();

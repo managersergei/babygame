@@ -294,7 +294,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-2771c43f6b';                    // tools/build.mjs: хеш исходников
+var BUILD_ID = 'src-f943a7b996';                    // tools/build.mjs: хеш исходников
 /* dev: сообщаем родителю о падениях, чтобы ловить их автопроверкой */
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -1577,6 +1577,11 @@ var TUNE = {
   trainLead:  0.6,     // c — голова выходит на полотно за столько до приезда машинки
   wordMin:     15,     // c езды между новыми словами (мин)
   wordMax:     30,     // …и макс — таймер случайный
+  firstCone:   10,     // c от старта поездки — за краем кадра встаёт учебный конус
+  firstLesson: 12,     // c — раньше этого в поездке уроков нет
+  firstWait:   20,     // c — дольше конуса не ждём, ПРЫЖОК начинается и без него
+  firstLead:   2.2,    // c пути до конуса, когда начинается ПРЫЖОК
+  secondLesson: 60,    // c — раньше этого второго урока в поездке нет
   wordLead:    5,      // c — предмет заказываем заранее: ему ещё ехать в кадр
   robotIdle:   2.0,    // во столько раз реже приходит робот, пока ребёнку ещё есть чему учиться
   monQuiet:    6,      // c до погони, за которые монстриков навстречу уже не ставим
@@ -1606,6 +1611,11 @@ CFG.reg('TUNE', TUNE, {
   trainLead:     [   0,    3, 0.05, 'с голова выходит на полотно заранее'],
   wordMin:       [   5,   90,  1,   'с между новыми словами: мин'],
   wordMax:       [  10,  180,  1,   'с между новыми словами: макс'],
+  firstCone:     [   2,   60,  1,   'с от старта до учебного конуса'],
+  firstLesson:   [   2,   60,  1,   'с от старта: первый урок не раньше'],
+  firstWait:     [   5,   90,  1,   'с от старта: дольше конуса не ждём'],
+  firstLead:     [   1,    4, 0.1,  'с пути до конуса в начале урока ПРЫЖОК'],
+  secondLesson:  [  10,  180,  1,   'с от старта: второй урок не раньше'],
   wordLead:      [   1,   20, 0.5,  'с предмет заказываем заранее'],
   robotIdle:     [   1,    5, 0.1,  'во сколько раз реже робот, пока есть чему учить'],
   monQuiet:      [   0,   20, 0.5,  'с тишины перед погоней'],
@@ -1614,6 +1624,11 @@ CFG.reg('TUNE', TUNE, {
 CFG.reg('WEIGHT', WEIGHT, (function () {
   var s = {}; for (var k in WEIGHT) s[k] = [0, 100, 1, 'как часто выпадает: ' + k]; return s;
 })());
+
+/* Сколько раз повторяем слово на уроке. Числа стоят здесь, а не в 24-lesson.js: таблицы уроков
+   ниже читают их при загрузке, и заданное позже значение приходило сюда пустым. */
+var REPS = 2;                                   // обычное слово
+var REPS_CMD = 2;                               // командное (ПРЫЖОК, ГАЗ) — тоже два: первая минута не должна стоять
 
 /* Уроки слов: одно новое слово за этап. bg — что рисуем фоном урока. */
 var LESSONS = {
@@ -1691,7 +1706,7 @@ var ELEM_WORDS = [
   ['mushroom','ГРИБ','гриб','грибочек','🍄','Он растёт в траве!'],
   ['master','МАСТЕР','мастер','мастер','👷','Он чинит и красит машинки!']
 ];
-var CMD_ELEMS = {};        // три повтора — только у ПРЫЖОК и ГАЗ (см. el_jump0 / el_gas0)
+var CMD_ELEMS = {};        // предметные слова с командным числом повторов REPS_CMD
 ELEM_WORDS.forEach(function (e) {
   LESSONS['el_' + e[0]] = {
     reps: CMD_ELEMS[e[0]] ? REPS_CMD : REPS,
@@ -1957,8 +1972,8 @@ var metEl = {}, platN = 0;
    Небо (птица, самолёт, солнце, радуга) — в конце, чтобы не мешало основам.
    Полный разбор — в ИНТЕРАКТИВЫ.md                                          */
 var LESSON_ORDER = [
-  'jump0',   // прыжок — сразу на старте
-  'gas0',    // газ — следом
+  'jump0',   // прыжок — у учебного конуса, 12–20-я секунда (firstLessons)
+  'gas0',    // газ — с 60-й секунды; если ПРЫЖОК уже знаком — первым
   'star', 'balloon',            // что собирать
   'cone', 'puddle',             // безобидные помехи
   'ramp', 'plat',               // как взлетать и запрыгивать
@@ -1989,7 +2004,10 @@ var wordT = 0, wordDue = 0, wantEl = null, wantT = 0, wordArmed = false;
 var robotT = 0, robotDue = 0, chaseN = 0, robotSoon = false;
 function rollWord()  { wordT = 0; wordDue = rnd(TUNE.wordMin, TUNE.wordMax); }
 function rollRobot() { robotT = 0; robotDue = rnd(TUNE.robotMin, TUNE.robotMax); }
-function resetRhythm() { rollWord(); rollRobot(); wantEl = null; wantT = 0; wordArmed = false; chaseN = 0; robotSoon = false; }
+/* Начало поездки. rideT — секунды от старта ВМЕСТЕ с уроками, rideLes — сколько уроков в ней уже было,
+   groundT — сколько машинка стоит на земле после посадки, schoolCone — учебный конус для ПРЫЖКА. */
+var rideT = 0, rideLes = 0, groundT = 0, schoolCone = null;
+function resetRhythm() { rideT = 0; rideLes = 0; groundT = 0; schoolCone = null; rollWord(); rollRobot(); wantEl = null; wantT = 0; wordArmed = false; chaseN = 0; robotSoon = false; }
 
 /* Чем дорога может показать слово. Нет записи — показать нечем (солнце, радуга): очередь их пропускает. */
 var PROP_KIND = { tree:1, house:1, bush:1, fence:1, cow:1, haystack:1, chicken:1, windmill:1, daisies:1, horse:1,
@@ -2011,7 +2029,7 @@ function patternFor(t) {                           // есть ли сейчас
 }
 function canSummon(k) {                            // можно ли прямо сейчас показать предмет слова k
   if (state === 'lane') return !!LANE_SHOW[k] && k !== 'gas0';   // в «руле» газа нет, а прыжок есть
-  if (k === 'jump0' || k === 'gas0') return true;  // сценарий старта — по runT
+  if (k === 'jump0' || k === 'gas0') return true;  // сценарий старта — по rideT
   if (PROP_KIND[k]) return (TH().props || []).indexOf(k) >= 0 && patternFor('prop');
   if (ROAD_EL[k])   return patternFor(k);
   if (k === 'robot') return !!unlockedNow().robot && !robot.on;
@@ -2074,6 +2092,20 @@ function forceSpawn(k) {
   objs.push(o);
   EV('force', k);
   markFirst(o, o.t === 'prop' ? o.kind : o.t);
+}
+/* За сколько пикселей до конуса начинается ПРЫЖОК: ~2,2 с пути, но конус обязан быть в кадре. */
+function schoolLead() { return clamp(spd * TUNE.firstLead, 500 * S, 750 * S); }
+/* Учебный конус: рождается за правым краем и не раньше, чем через firstLesson доедет до места урока
+   (на полном газу — дальше). Не ставим его в звёзды, канистру и радугу. Слова КОНУС он не приносит. */
+function spawnSchoolCone() {
+  var x = obsFrom(carX + Math.max(W - CARX + 80 * S, spd * (TUNE.firstLesson - TUNE.firstCone) + schoolLead()));
+  for (var n = 0, busy = true; busy && n < 20; n++) {
+    busy = false;
+    for (var i = 0; i < objs.length; i++)
+      if (/^(star|fuel|arch)$/.test(objs[i].t) && Math.abs(objs[i].x - x) < 110 * S) { busy = true; x += 30 * S; break; }
+  }
+  schoolCone = { t:'cone', x: obsMark(x), y:0, hit:false, school:1 };
+  objs.push(schoolCone); EV('school', 'cone');
 }
 /* Монстрикам навстречу нельзя: идёт одна из первых погонь или она вот-вот начнётся. */
 function monBlocked() {
@@ -2452,6 +2484,20 @@ function drawEmptyScreen() {
 }
 
 /* ═══════════════ 10. ФИЗИКА ═══════════════ */
+/* Первая минута: один урок с остановкой мира. ПРЫЖОК — у учебного конуса (12–20-я секунда), ГАЗ —
+   с 60-й; если ПРЫЖОК уже знаком, единственный урок минуты — ГАЗ. Начинаем только на земле. */
+function firstLessons() {
+  var k = !metEl.jump0 ? 'jump0' : !metEl.gas0 && nextLessonKey() === 'gas0' ? 'gas0' : null;
+  if (!k || outOfFuel) return false;
+  if (!Stats.canTeach(LESSONS['el_' + k].word)) { metEl[k] = 1; return false; }   // уже знает — очередь идёт дальше
+  if (k === 'jump0' && !schoolCone && rideT >= TUNE.firstCone) spawnSchoolCone();
+  if (rideT < (rideLes ? TUNE.secondLesson : TUNE.firstLesson)) return false;
+  if (k === 'jump0' && rideT < TUNE.firstWait && (!schoolCone || schoolCone.x - carX > schoolLead())) return false;
+  if (!grounded || groundT < 0.3 || ghRamp) return false;       // в воздухе и на трамплине мир не замораживаем
+  metEl[k] = 1; idleT = 0;                                      // подсказка «нажимай пробел» не повторяет урок
+  toLesson('el_' + k);
+  return true;
+}
 function updatePlay(dt) {
   var cw = vehW(car.id, car.h * S), ch = car.h * S;
   var spdWas = spd;                               // для клевка кузова на разгоне и торможении
@@ -2580,19 +2626,8 @@ function updatePlay(dt) {
 
   A.engine(spd, VMAX, !outOfFuel);
 
-  if (!story && !metEl.jump0) {                  // первый урок — прыжок
-    runT += dt;
-    if (runT > 5) {
-      metEl.jump0 = 1; runT = 0;
-      if (Stats.canTeach('ПРЫЖОК')) { toLesson('el_jump0'); return; }
-    }
-  } else if (!story && !metEl.gas0 && nextLessonKey() === 'gas0') {   // сразу следом — газ
-    runT += dt;
-    if (runT > 16) {
-      metEl.gas0 = 1;
-      if (Stats.canTeach('ГАЗ')) { toLesson('el_gas0'); return; }
-    }
-  }
+  groundT = grounded ? groundT + dt : 0;
+  if (!story && firstLessons()) return;
 
   railT += dt;                                   // очень редко — железнодорожный переезд
   if (!story && railT > 95 && stars > 20) { railT = 0; objs.push({ t:'rail', x: obsMark(obsFrom(carX + W * 1.6)) }); }
@@ -2657,7 +2692,8 @@ function updatePlay(dt) {
     var nk = nextLessonKey();
     robotSoon = (nk === 'robot' && wordT >= wordDue - TUNE.monQuiet)
              || (!nk && !robot.on && robotT >= robotDue - TUNE.monQuiet);
-    if (nk && nk !== 'jump0' && nk !== 'gas0' && !wantEl && !wordArmed && !robot.on
+    var hold = rideLes > 0 && rideT < TUNE.secondLesson;   // урок в этой минуте уже был — новых слов не заказываем
+    if (nk && nk !== 'jump0' && nk !== 'gas0' && !hold && !wantEl && !wordArmed && !robot.on
         && wordT >= wordDue - (nk === 'robot' ? 0 : TUNE.wordLead)) {
       orderWord(nk);
       if (state !== 'play') return;                    // слово РОБОТ начало урок прямо сейчас
@@ -2862,7 +2898,7 @@ function updatePlay(dt) {
         o.jumped = false;
         o.hit = true; o.vx = rnd(240, 520) * S + spd * 0.4; o.vy = rnd(280, 520) * S; o.rot = 0; o.vr = rnd(5, 14);   // летит вправо — и крутится по ходу
         A.clatter();
-        hurt('cone');
+        if (!o.school) hurt('cone');                 // учебный конус не наказывает
         burst(o.x, 40 * S, 8, ['#fff','#ffb703'], 180 * S, 'dot');
       }
     } else if (o.t === 'cone' && !o.hit && !o.over && carX > o.x + 24 * S && carY > 26 * S) {
@@ -6592,15 +6628,13 @@ function lessonFocus(key) {
 }
 
 /* ═══════════════ 17bc. УРОК СЛОВА ═══════════════
-   Игра замирает, диктор просит сказать новое слово три раза — и оно
+   Игра замирает, диктор просит сказать новое слово (REPS раз) — и оно
    становится живой командой.                                            */
-var REPS = 2;                                   // обычное слово — два повтора
-var REPS_CMD = 3;                               // командное слово — три, чтобы точнее узнавалось
 function repsFor(key) { var L = LESSONS[key]; return (L && L.reps) || REPS; }
 var les = { key: '', got: 0, said: 0, phase: '', t: 0, obj: null, from: 'play' };   // said — попытки, где ребёнок что-то сказал
 
 function toLesson(key, obj) {
-  EV('lesson', key); les.from = state; state = 'lesson'; les.key = key; les.got = 0; les.said = 0; les.phase = 'ask'; les.t = 0; les.obj = obj || null;
+  EV('lesson', key); rideLes++; les.from = state; state = 'lesson'; les.key = key; les.got = 0; les.said = 0; les.phase = 'ask'; les.t = 0; les.obj = obj || null;
   var f = lessonFocus(key);
   camTo(f[0], f[1], key === 'one' || key === 'two' || key === 'three' ? 1.5 : key === 'el_robot' ? 1.35 : 1.8);   // робот и так у левого края — сильный зум выносит его за кадр
   Mic.disarm(); Mic.cancel();
@@ -7084,7 +7118,7 @@ function drawOver() {
 /* ═══════════════ 17bd. СЦЕНАРИЙ ГОЛОСОВОГО РЕЖИМА ═══════════════ */
 var story = false, voiceCtl = false, stage = 0, stageStart = 0, stageFired = false, learned = {}, pendingNext = false;
 var idleN = 0;                                  // сколько раз за заезд уже подсказывали
-var autoJump = false, stageSub = 0, subT = 0, stopHold = 0, idleT = 0, chaseT = 0, lastWasRamp = false, flipT = 0, runT = 0, skyT = 0, railT = 0, rocketT = 0;
+var autoJump = false, stageSub = 0, subT = 0, stopHold = 0, idleT = 0, chaseT = 0, lastWasRamp = false, flipT = 0, skyT = 0, railT = 0, rocketT = 0;
 
 function hurt(why) {                            // получили по кузову
   if (state !== 'play') return;
@@ -7270,7 +7304,7 @@ function drawIntro() {
 
 function beginStage() {
   if (!story) {                                   // бесконечный режим — просто едем
-    state = 'play'; finishing = false; levelStars = stars; row = 0; runT = 0; resetRhythm();
+    state = 'play'; finishing = false; levelStars = stars; row = 0; resetRhythm();
     armCommands(); setPad();
     return;
   }
@@ -10776,6 +10810,7 @@ var FIXED = /[?&]fixed=1/.test(location.search);
 var FRAMES = 0, SNAPS = [];
 
 function stepState(dt) {
+  rideT += dt;                                     // часы поездки: идут и на уроке, сброс — resetRhythm()
   if (state === 'name') updateName(dt);
   else if (state === 'ask') updateAsk(dt);
   else if (state === 'paint') updatePaint(dt);
@@ -11112,6 +11147,9 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
                pult: +Pult.steer.toFixed(2), pultFresh: Pult.fresh(), pultOn: Pult.on,
                micSrc: Mic.src(), micReady: Mic.ready(),
                tg: TG.dbg(), T: +T.toFixed(1), known: Stats.list().filter(function (r) { return r.n >= Stats.need; }).length,
+               ride: { t: +rideT.toFixed(2), les: rideLes, ground: +groundT.toFixed(2), ramp: ghRamp,   // тест: первая минута
+                       cone: schoolCone ? { dx: Math.round((schoolCone.x - carX) / S), hit: !!schoolCone.hit } : null },
+               les: { key: les.key, got: les.got, need: les.key ? repsFor(les.key) : 0 },
                said: les.said, recs: Rec.count(), rec: Mic.recording(),
                word: { t: +wordT.toFixed(1), due: +wordDue.toFixed(1), want: wantEl, armed: wordArmed, next: nextLessonKey(), met: Object.keys(metEl).length },
                chase: { on: robot.on, flee: robot.flee, n: chaseN, t: +robotT.toFixed(1), due: +robotDue.toFixed(1) },

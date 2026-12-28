@@ -1,4 +1,18 @@
 /* ═══════════════ 10. ФИЗИКА ═══════════════ */
+/* Первая минута: один урок с остановкой мира. ПРЫЖОК — у учебного конуса (12–20-я секунда), ГАЗ —
+   с 60-й; если ПРЫЖОК уже знаком, единственный урок минуты — ГАЗ. Начинаем только на земле. */
+function firstLessons() {
+  var k = !metEl.jump0 ? 'jump0' : !metEl.gas0 && nextLessonKey() === 'gas0' ? 'gas0' : null;
+  if (!k || outOfFuel) return false;
+  if (!Stats.canTeach(LESSONS['el_' + k].word)) { metEl[k] = 1; return false; }   // уже знает — очередь идёт дальше
+  if (k === 'jump0' && !schoolCone && rideT >= TUNE.firstCone) spawnSchoolCone();
+  if (rideT < (rideLes ? TUNE.secondLesson : TUNE.firstLesson)) return false;
+  if (k === 'jump0' && rideT < TUNE.firstWait && (!schoolCone || schoolCone.x - carX > schoolLead())) return false;
+  if (!grounded || groundT < 0.3 || ghRamp) return false;       // в воздухе и на трамплине мир не замораживаем
+  metEl[k] = 1; idleT = 0;                                      // подсказка «нажимай пробел» не повторяет урок
+  toLesson('el_' + k);
+  return true;
+}
 function updatePlay(dt) {
   var cw = vehW(car.id, car.h * S), ch = car.h * S;
   var spdWas = spd;                               // для клевка кузова на разгоне и торможении
@@ -127,19 +141,8 @@ function updatePlay(dt) {
 
   A.engine(spd, VMAX, !outOfFuel);
 
-  if (!story && !metEl.jump0) {                  // первый урок — прыжок
-    runT += dt;
-    if (runT > 5) {
-      metEl.jump0 = 1; runT = 0;
-      if (Stats.canTeach('ПРЫЖОК')) { toLesson('el_jump0'); return; }
-    }
-  } else if (!story && !metEl.gas0 && nextLessonKey() === 'gas0') {   // сразу следом — газ
-    runT += dt;
-    if (runT > 16) {
-      metEl.gas0 = 1;
-      if (Stats.canTeach('ГАЗ')) { toLesson('el_gas0'); return; }
-    }
-  }
+  groundT = grounded ? groundT + dt : 0;
+  if (!story && firstLessons()) return;
 
   railT += dt;                                   // очень редко — железнодорожный переезд
   if (!story && railT > 95 && stars > 20) { railT = 0; objs.push({ t:'rail', x: obsMark(obsFrom(carX + W * 1.6)) }); }
@@ -204,7 +207,8 @@ function updatePlay(dt) {
     var nk = nextLessonKey();
     robotSoon = (nk === 'robot' && wordT >= wordDue - TUNE.monQuiet)
              || (!nk && !robot.on && robotT >= robotDue - TUNE.monQuiet);
-    if (nk && nk !== 'jump0' && nk !== 'gas0' && !wantEl && !wordArmed && !robot.on
+    var hold = rideLes > 0 && rideT < TUNE.secondLesson;   // урок в этой минуте уже был — новых слов не заказываем
+    if (nk && nk !== 'jump0' && nk !== 'gas0' && !hold && !wantEl && !wordArmed && !robot.on
         && wordT >= wordDue - (nk === 'robot' ? 0 : TUNE.wordLead)) {
       orderWord(nk);
       if (state !== 'play') return;                    // слово РОБОТ начало урок прямо сейчас
@@ -409,7 +413,7 @@ function updatePlay(dt) {
         o.jumped = false;
         o.hit = true; o.vx = rnd(240, 520) * S + spd * 0.4; o.vy = rnd(280, 520) * S; o.rot = 0; o.vr = rnd(5, 14);   // летит вправо — и крутится по ходу
         A.clatter();
-        hurt('cone');
+        if (!o.school) hurt('cone');                 // учебный конус не наказывает
         burst(o.x, 40 * S, 8, ['#fff','#ffb703'], 180 * S, 'dot');
       }
     } else if (o.t === 'cone' && !o.hit && !o.over && carX > o.x + 24 * S && carY > 26 * S) {

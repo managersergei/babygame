@@ -90,8 +90,8 @@ var metEl = {}, platN = 0;
    Небо (птица, самолёт, солнце, радуга) — в конце, чтобы не мешало основам.
    Полный разбор — в ИНТЕРАКТИВЫ.md                                          */
 var LESSON_ORDER = [
-  'jump0',   // прыжок — сразу на старте
-  'gas0',    // газ — следом
+  'jump0',   // прыжок — у учебного конуса, 12–20-я секунда (firstLessons)
+  'gas0',    // газ — с 60-й секунды; если ПРЫЖОК уже знаком — первым
   'star', 'balloon',            // что собирать
   'cone', 'puddle',             // безобидные помехи
   'ramp', 'plat',               // как взлетать и запрыгивать
@@ -122,7 +122,10 @@ var wordT = 0, wordDue = 0, wantEl = null, wantT = 0, wordArmed = false;
 var robotT = 0, robotDue = 0, chaseN = 0, robotSoon = false;
 function rollWord()  { wordT = 0; wordDue = rnd(TUNE.wordMin, TUNE.wordMax); }
 function rollRobot() { robotT = 0; robotDue = rnd(TUNE.robotMin, TUNE.robotMax); }
-function resetRhythm() { rollWord(); rollRobot(); wantEl = null; wantT = 0; wordArmed = false; chaseN = 0; robotSoon = false; }
+/* Начало поездки. rideT — секунды от старта ВМЕСТЕ с уроками, rideLes — сколько уроков в ней уже было,
+   groundT — сколько машинка стоит на земле после посадки, schoolCone — учебный конус для ПРЫЖКА. */
+var rideT = 0, rideLes = 0, groundT = 0, schoolCone = null;
+function resetRhythm() { rideT = 0; rideLes = 0; groundT = 0; schoolCone = null; rollWord(); rollRobot(); wantEl = null; wantT = 0; wordArmed = false; chaseN = 0; robotSoon = false; }
 
 /* Чем дорога может показать слово. Нет записи — показать нечем (солнце, радуга): очередь их пропускает. */
 var PROP_KIND = { tree:1, house:1, bush:1, fence:1, cow:1, haystack:1, chicken:1, windmill:1, daisies:1, horse:1,
@@ -144,7 +147,7 @@ function patternFor(t) {                           // есть ли сейчас
 }
 function canSummon(k) {                            // можно ли прямо сейчас показать предмет слова k
   if (state === 'lane') return !!LANE_SHOW[k] && k !== 'gas0';   // в «руле» газа нет, а прыжок есть
-  if (k === 'jump0' || k === 'gas0') return true;  // сценарий старта — по runT
+  if (k === 'jump0' || k === 'gas0') return true;  // сценарий старта — по rideT
   if (PROP_KIND[k]) return (TH().props || []).indexOf(k) >= 0 && patternFor('prop');
   if (ROAD_EL[k])   return patternFor(k);
   if (k === 'robot') return !!unlockedNow().robot && !robot.on;
@@ -207,6 +210,20 @@ function forceSpawn(k) {
   objs.push(o);
   EV('force', k);
   markFirst(o, o.t === 'prop' ? o.kind : o.t);
+}
+/* За сколько пикселей до конуса начинается ПРЫЖОК: ~2,2 с пути, но конус обязан быть в кадре. */
+function schoolLead() { return clamp(spd * TUNE.firstLead, 500 * S, 750 * S); }
+/* Учебный конус: рождается за правым краем и не раньше, чем через firstLesson доедет до места урока
+   (на полном газу — дальше). Не ставим его в звёзды, канистру и радугу. Слова КОНУС он не приносит. */
+function spawnSchoolCone() {
+  var x = obsFrom(carX + Math.max(W - CARX + 80 * S, spd * (TUNE.firstLesson - TUNE.firstCone) + schoolLead()));
+  for (var n = 0, busy = true; busy && n < 20; n++) {
+    busy = false;
+    for (var i = 0; i < objs.length; i++)
+      if (/^(star|fuel|arch)$/.test(objs[i].t) && Math.abs(objs[i].x - x) < 110 * S) { busy = true; x += 30 * S; break; }
+  }
+  schoolCone = { t:'cone', x: obsMark(x), y:0, hit:false, school:1 };
+  objs.push(schoolCone); EV('school', 'cone');
 }
 /* Монстрикам навстречу нельзя: идёт одна из первых погонь или она вот-вот начнётся. */
 function monBlocked() {

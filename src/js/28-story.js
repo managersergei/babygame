@@ -1,7 +1,7 @@
 /* ═══════════════ 17bd. СЦЕНАРИЙ ГОЛОСОВОГО РЕЖИМА ═══════════════ */
 var story = false, voiceCtl = false, stage = 0, stageStart = 0, stageFired = false, learned = {}, pendingNext = false;
 var idleN = 0;                                  // сколько раз за заезд уже подсказывали
-var autoJump = false, stageSub = 0, subT = 0, stopHold = 0, idleT = 0, chaseT = 0, lastWasRamp = false, flipT = 0, runT = 0, skyT = 0, railT = 0, rocketT = 0;
+var autoJump = false, stageSub = 0, subT = 0, stopHold = 0, idleT = 0, chaseT = 0, lastWasRamp = false, flipT = 0, skyT = 0, railT = 0, rocketT = 0;
 
 function hurt(why) {                            // получили по кузову
   if (state !== 'play') return;
@@ -187,7 +187,7 @@ function drawIntro() {
 
 function beginStage() {
   if (!story) {                                   // бесконечный режим — просто едем
-    state = 'play'; finishing = false; levelStars = stars; row = 0; runT = 0; resetRhythm();
+    state = 'play'; finishing = false; levelStars = stars; row = 0; resetRhythm();
     armCommands(); setPad();
     return;
   }
