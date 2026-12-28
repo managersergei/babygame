@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-9d35ecd528';
+var BUILD_ID = 'src-a76ae958bc';
 
 window.addEventListener('error', function (e) {
 try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -4245,7 +4245,7 @@ g.fillStyle = 'rgba(120,80,40,.55)'; g.fillRect(lx - 5 * S, py2 + 32 * S, 10 * S
 }
 g.restore();
 } else if (o.t === 'mon') {
-var mh2 = 96 * S, hop2 = Math.abs(Math.sin((o.ph || 0) * 5)) * 10 * S;
+var mh2 = 84 * S, hop2 = Math.abs(Math.sin((o.ph || 0) * 5)) * 10 * S;
 g.save(); g.globalAlpha = 0.3; g.fillStyle = shColor();
 g.beginPath(); g.ellipse(sx, GY + 8 * S, 34 * S, 8 * S, 0, 0, TAU); g.fill(); g.restore();
 var msk = (o.skin || 'monster_a') + (Math.floor(T * 3.6 + (o.ph || 0)) % 2 ? '_run' : '');
@@ -8054,9 +8054,9 @@ if (!robot.on) return;
 var sx = (robot.x - carX) + CARX;
 if (sx < -400 * S || sx > W + 400 * S) return;
 g.save(); g.globalAlpha = 0.32; g.fillStyle = shColor();
-g.beginPath(); g.ellipse(sx, GY + 8 * S, 84 * S, 15 * S, 0, 0, TAU); g.fill();
+g.beginPath(); g.ellipse(sx, GY + 8 * S, 44 * S, 10 * S, 0, 0, TAU); g.fill();
 g.restore();
-spr('robot', sx, GY + 6 * S + Math.abs(Math.sin(T * 8)) * 6 * S, 205 * S,
+spr('robot', sx, GY + 6 * S + Math.abs(Math.sin(T * 8)) * 6 * S, 110 * S,
 { rot: Math.sin(T * 6) * 0.035, sx: faceTo('robot', robot.flee ? -1 : 1) });
 }
 var night = 0, nightTo = 0, lights = false;

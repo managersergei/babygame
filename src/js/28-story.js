@@ -103,9 +103,9 @@ function drawRobot() {
   var sx = (robot.x - carX) + CARX;
   if (sx < -400 * S || sx > W + 400 * S) return;
   g.save(); g.globalAlpha = 0.32; g.fillStyle = shColor();
-  g.beginPath(); g.ellipse(sx, GY + 8 * S, 84 * S, 15 * S, 0, 0, TAU); g.fill();
+  g.beginPath(); g.ellipse(sx, GY + 8 * S, 44 * S, 10 * S, 0, 0, TAU); g.fill();
   g.restore();
-  spr('robot', sx, GY + 6 * S + Math.abs(Math.sin(T * 8)) * 6 * S, 205 * S,
+  spr('robot', sx, GY + 6 * S + Math.abs(Math.sin(T * 8)) * 6 * S, 110 * S,       // 0,75 трака, как в 3D: догоняет, а не нависает
       { rot: Math.sin(T * 6) * 0.035, sx: faceTo('robot', robot.flee ? -1 : 1) });   // убегает — разворачивается
 }
 var night = 0, nightTo = 0, lights = false;   // nightTo — куда ведём: 1 темнеет, 0 светает

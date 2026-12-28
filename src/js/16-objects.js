@@ -254,7 +254,7 @@ function drawObjs() {
       }
       g.restore();
     } else if (o.t === 'mon') {
-      var mh2 = 96 * S, hop2 = Math.abs(Math.sin((o.ph || 0) * 5)) * 10 * S;
+      var mh2 = 84 * S, hop2 = Math.abs(Math.sin((o.ph || 0) * 5)) * 10 * S;
       g.save(); g.globalAlpha = 0.3; g.fillStyle = shColor();
       g.beginPath(); g.ellipse(sx, GY + 8 * S, 34 * S, 8 * S, 0, 0, TAU); g.fill(); g.restore();
       var msk = (o.skin || 'monster_a') + (Math.floor(T * 3.6 + (o.ph || 0)) % 2 ? '_run' : '');   // 1,8 шага в секунду, и соседи не в такт
