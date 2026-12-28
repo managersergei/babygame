@@ -1,6 +1,7 @@
 {
   "template": "src/index.template.html",
   "out": "index.html",
+  "stripComments": true,
   "js": [
     "00-preamble.js",
     "00b-settings.js",

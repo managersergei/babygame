@@ -9,7 +9,11 @@
 import io, json, os, re, subprocess
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = io.open(os.path.join(BASE, "index.html"), encoding="utf-8").read()
+# Разделы ищутся по комментариям, а в собранный index.html они не попадают (сборка их вырезает) — читаем исходники.
+import json
+_cfg = json.load(io.open(os.path.join(BASE, "src", "build.json"), encoding="utf-8"))
+SRC = io.open(os.path.join(BASE, _cfg["template"]), encoding="utf-8").read() + "\n" + "\n".join(
+    io.open(os.path.join(BASE, "src", "js", f), encoding="utf-8").read() for f in _cfg["js"])
 
 GROUPS = [
     ("Машинки игрока", "cars", r"^(monster|fire|race|police)$"),

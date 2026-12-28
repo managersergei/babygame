@@ -12,15 +12,35 @@ const MARK = "<!--BUILD:JS-->";
 const tpl = readFileSync(ROOT + cfg.template, "utf8");
 if (!tpl.includes(MARK)) { console.error("в шаблоне нет метки " + MARK); process.exit(1); }
 
-const body = cfg.js
+const src = cfg.js
   .map((f) => readFileSync(ROOT + "src/js/" + f, "utf8").replace(/\n$/, ""))
   .join("\n");
+
+/* Комментарии в собранный файл не идут: их 190 КБ из 750, а играющему они не нужны (решение 28.12.2026, потолок index_kb).
+   Число строк сохраняется — блок заменяется своими же переводами строк, — поэтому номер строки в ошибке с телефона
+   по-прежнему указывает на то же место. Комментарии с текстом лицензии остаются: этого требует MIT.
+   Режем по разбору acorn, а не регулярками: в коде есть строки и регулярные выражения с // и /*. */
+async function strip(code) {
+  let acorn;
+  try { acorn = await import("acorn"); }
+  catch (e) { console.error("нет пакета acorn — запусти npm install (сборка без него дала бы другой index.html)"); process.exit(1); }
+  const opt = { ecmaVersion: "latest", allowReturnOutsideFunction: true };
+  const cuts = [];
+  acorn.parse(code, { ...opt, onComment: (block, text, start, end) => { if (!/MIT License|Copyright/.test(text)) cuts.push([start, end]); } });
+  let out = "", at = 0;
+  for (const [a, b] of cuts) { out += code.slice(at, a) + code.slice(a, b).replace(/[^\n]/g, ""); at = b; }
+  out = (out + code.slice(at)).replace(/[ \t]+$/gm, "");
+  acorn.parse(out, opt);                                   // результат обязан разбираться
+  if (out.split("\n").length !== code.split("\n").length) { console.error("вырезка комментариев сдвинула строки"); process.exit(1); }
+  return out;
+}
+const body = cfg.stripComments ? await strip(src) : src;
 
 /* Версия сборки — хеш исходников (шаблон + модули), а не время и не SHA коммита: так одна и та же
    src/ всегда даёт байт-в-байт тот же index.html, и --check в CI сходится. SHA коммита в файл,
    который сам в этот коммит входит, не вписать. Админка показывает BUILD_ID в шапке. */
-const BUILD_ID = "src-" + createHash("sha256").update(tpl).update("\0").update(body).digest("hex").slice(0, 10);
-const out = tpl.replace(MARK, () => `var BUILD_ID = '${BUILD_ID}';                    // tools/build.mjs: хеш исходников\n` + body);
+const BUILD_ID = "src-" + createHash("sha256").update(tpl).update("\0").update(src).digest("hex").slice(0, 10);
+const out = tpl.replace(MARK, () => `var BUILD_ID = '${BUILD_ID}';\n` + body);
 
 if (process.argv.includes("--check")) {
   const cur = readFileSync(ROOT + cfg.out, "utf8");
