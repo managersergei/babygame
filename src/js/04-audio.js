@@ -13,6 +13,24 @@ var A = (function () {
     return ('0000000' + h.toString(16)).slice(-8);
   }
 
+  /* Громкость музыки. На iPhone и iPad свойство volume у <audio> из кода не меняется (всегда 1): музыка не приглушалась
+     под речь и не выключалась кнопкой звука. Там ведём звук через GainNode, а выключение дублируем свойством muted —
+     оно работает везде. На остальных устройствах путь прежний. */
+  var VOL_RO = (function () {
+    try { var t = document.createElement('audio'); t.volume = 0.5; return t.volume !== 0.5; } catch (e) { return false; }
+  })();
+  function musSet(m, v) {
+    if (!m) return;
+    m.muted = v <= 0.0005;
+    if (VOL_RO && ac && !m._g) {
+      try { m._g = ac.createGain(); ac.createMediaElementSource(m).connect(m._g); m._g.connect(ac.destination); }
+      catch (e) { m._g = null; }
+    }
+    if (m._g) m._g.gain.value = v;
+    else { try { m.volume = v; } catch (e) {} }
+  }
+  function musGet(m) { return m._g ? m._g.gain.value : m.volume; }
+
   function init() {
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
     var AC = window.AudioContext || window.webkitAudioContext;
@@ -101,7 +119,8 @@ var A = (function () {
         roadF.frequency.setTargetAtTime(280 + r * 1500, ac.currentTime, 0.15);
       }
     },
-    honk:    function () { tone(392, 0.32, 'square', 0.2); tone(494, 0.32, 'square', 0.16); },
+    /* Гудок и сирена — мягкой волной: прямоугольная была на слух громче звона звезды, а для 2–4 лет резкий звук — лишний. */
+    honk:    function () { tone(392, 0.32, 'triangle', 0.2); tone(494, 0.32, 'triangle', 0.16); },
     /* ±9 % по высоте: за заезд прыжков сотни, и абсолютно одинаковый звук ухо перестаёт замечать. */
     jump:    function () { var k = 0.92 + RNG() * 0.17;
                            tone(300 * k, 0.26, 'sine', 0.28, 900 * k); tone(600 * k, 0.2, 'triangle', 0.12, 1500 * k); },
@@ -118,7 +137,7 @@ var A = (function () {
     bolt:    function () { tone(1200, 0.06, 'square', 0.11); tone(1700, 0.07, 'square', 0.09, null, 0.06);
                            noise(0.08, 0.12, 3000, 1200); },
     siren:   function () { for (var i = 0; i < 6; i++)
-                             tone(i % 2 ? 980 : 700, 0.22, 'square', 0.13, null, i * 0.22); },
+                             tone(i % 2 ? 980 : 700, 0.22, 'triangle', 0.15, null, i * 0.22); },
     /* Звонок шлагбаума: сирена уже значит «скорая», «полиция» и «робот» —
        ещё одно значение сделало бы её ничего не значащей. */
     bell:    function () { for (var i = 0; i < 8; i++)
@@ -227,7 +246,11 @@ var A = (function () {
       if (master) master.gain.value = muted ? 0 : this.vol.sfx * (this.ducked ? 0.06 : 1);
       if (cur) cur.volume = this.vol.voice;
       var m = document.getElementById('bgm');
-      if (m) m.volume = muted ? 0 : this.vol.mus;
+      musSet(m, this.musLevel());
+    },
+    musLevel: function () {
+      var d = this.ducked || this.sayDuck;
+      return muted ? 0 : this.vol.mus * (d ? (this.ducked ? 0.06 : 0.25) : 1);
     },
     ducked: false, sayDuck: false, engR: null, engMute: null,
     /* Два источника приглушения. Жёсткое (0,06) — когда слушаем ребёнка: там важна тишина.
@@ -237,7 +260,7 @@ var A = (function () {
       if (src === 'say') this.sayDuck = on; else this.ducked = on;
       var d = this.ducked || this.sayDuck, k = this.ducked ? 0.06 : 0.25;
       var m = document.getElementById('bgm');
-      if (m) m.volume = muted ? 0 : this.vol.mus * (d ? k : 1);
+      musSet(m, this.musLevel());
       if (master) master.gain.setTargetAtTime(muted ? 0 : this.vol.sfx * (d ? k : 1),
                                               ac ? ac.currentTime : 0, 0.08);
       if (engGain && ac) engGain.gain.setTargetAtTime(d ? (this.ducked ? 0 : 0.012) : 0.05, ac.currentTime, 0.08);
@@ -268,18 +291,18 @@ var A = (function () {
           var t = self.tracks[Math.floor(RNG() * self.tracks.length)];
           if ('assets/music/' + t === m.getAttribute('src')) t = self.tracks[0];
           var nx = new Audio('assets/music/' + t);
-          nx.volume = 0;
+          musSet(nx, 0);
           var pn = nx.play(); if (pn && pn.catch) pn.catch(function () {});
-          var v0 = m.volume, st = 0;
+          var v0 = musGet(m), st = 0;
           var iv = setInterval(function () {
             st += 0.08;
             var k = Math.min(1, st / 1.1);
-            m.volume = v0 * (1 - k);
-            nx.volume = muted ? 0 : self.vol.mus * k;
+            musSet(m, v0 * (1 - k));
+            musSet(nx, self.musLevel() * k);
             if (k < 1) return;
             clearInterval(iv);
             try { m.pause(); } catch (e) {}
-            m.src = nx.src; m.currentTime = nx.currentTime; m.volume = muted ? 0 : self.vol.mus;
+            m.src = nx.src; m.currentTime = nx.currentTime; musSet(m, self.musLevel());
             var pm = m.play(); if (pm && pm.catch) pm.catch(function () {});
             try { nx.pause(); } catch (e) {}
             m.dataset.sw = '';
@@ -287,14 +310,14 @@ var A = (function () {
         });
         document.body.appendChild(m);
       }
-      m.volume = muted ? 0 : this.vol.mus;
+      musSet(m, this.musLevel());
       if (m.paused) { var pr = m.play(); if (pr && pr.catch) pr.catch(function () {}); }
     },
     toggle: function () {
       muted = !muted;
       if (muted && cur) { try { cur.pause(); } catch (e) {} }   // кнопка должна затыкать и уже начатую реплику
       if (master) master.gain.value = muted ? 0 : this.vol.sfx * ((this.ducked || this.sayDuck) ? 0.06 : 1);
-      var mm = document.getElementById('bgm'); if (mm) mm.volume = muted ? 0 : this.vol.mus;
+      musSet(document.getElementById('bgm'), this.musLevel());
       if (muted && 'speechSynthesis' in window) try { speechSynthesis.cancel(); } catch (e) {}
       return muted;
     }
