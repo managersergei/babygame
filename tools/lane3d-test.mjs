@@ -112,6 +112,53 @@ for (const n of [1, 2]) {
   ck(`  после неё новая загрузка — ${n > 1 ? "2D" : "3D"}`, r.on === (n < 2), show(r));
 }
 await r.c.close();
+
+/* 3D-код «руля» — отдельный файл lane3d.js. Вход с экрана выбора: файл в пути — ждём под заставкой, не пришёл или
+   от чужой сборки — едем в 2D без ошибок, следующий вход пробует снова. */
+console.log("Файл lane3d.js");
+async function pick(handler) {
+  const c = await br.newContext({ viewport: { width: 640, height: 360 } }), p = await c.newPage(), errs = [], seen = [];
+  p.setDefaultNavigationTimeout(90000); p.on("pageerror", (e) => errs.push(e.message));
+  await p.addInitScript((h) => { window.__r3dTest = h; localStorage.setItem("babygame.parent", "1"); localStorage.setItem("babygame.pick", JSON.stringify({ c: 0, g: "lane", m: "full" })); }, FAST);
+  await p.route(/\/lane3d\.js/, (r) => { seen.push(r.request().url()); return handler(r, p); });
+  await p.goto(B + "?test=1");                          // без админки: открытая, она забирает клавиши
+  await p.waitForFunction(() => window.__bg && window.__bg().state === "garage", null, { timeout: 30000 });
+  await p.waitForFunction(() => document.getElementById("loader").style.display === "none", null, { timeout: 10000 });
+  const go = async () => {
+    await p.waitForTimeout(400); await p.keyboard.press("Space");
+    await p.waitForFunction(() => window.__bg().state === "gamemode", null, { timeout: 15000 });
+    /* первые 0,25 с ИГРОВОГО времени экран выбора нажатий не слушает, а без видеокарты игра идёт медленнее часов */
+    const t0 = await p.evaluate(() => window.__bg().T);
+    await p.waitForFunction((t) => window.__bg().T > t + 0.4, t0, { timeout: 20000 }); await p.keyboard.press("Space");
+  };
+  return { p, c, errs, seen, go };
+}
+const look = (p) => p.evaluate(() => ({ state: window.__bg().state, gm: window.__bg().gmId, on: window.__lane().l3d.on(), st: window.__lane().l3d.stats().st, veil: getComputedStyle(document.getElementById("loader")).display !== "none" && !document.getElementById("loader").classList.contains("hide") }));
+let s, release;
+{ const gate = new Promise((ok) => { release = ok; });
+  const t = await pick(async (r) => { await gate; await r.continue().catch(() => {}); });
+  await t.go(); await t.p.waitForTimeout(1500); s = await look(t.p);
+  ck("файл в пути → ждём под заставкой, заезд не начат", s.state === "gamemode" && s.gm === "lane" && s.veil, JSON.stringify(s));
+  /* первый же кадр заезда обязан быть трёхмерным: 2D-картинка не мелькает */
+  await t.p.evaluate(() => { window.__first = null; const f = () => { if (window.__bg().state === "lane") window.__first = window.__lane().l3d.stats().st; else requestAnimationFrame(f); }; f(); });
+  release();
+  await t.p.waitForFunction(() => window.__first !== null, null, { timeout: 15000 }).catch(() => {});
+  await t.p.waitForTimeout(1500);
+  const first = await t.p.evaluate(() => window.__first); s = await look(t.p);
+  ck("файл пришёл → заезд сразу в 3D, заставка снята", first === 2 && s.on && !s.veil && !t.errs.length, `первый кадр st=${first}, ${JSON.stringify(s)} ${t.errs[0] || ""}`);
+  await t.c.close(); }
+{ let cut = true; const t = await pick((r) => cut ? r.abort() : r.continue());
+  await t.go(); await t.p.waitForFunction(() => window.__bg().state === "lane", null, { timeout: 15000 }).catch(() => {});
+  await t.p.waitForTimeout(1500); s = await look(t.p);
+  ck("файла нет → «руль» в 2D, без ошибок", s.state === "lane" && !s.on && s.st === -1 && !s.veil && !t.errs.length, JSON.stringify(s) + " " + (t.errs[0] || ""));
+  cut = false; await t.p.evaluate(() => window.__act("home")); await t.go();
+  const up3 = await t.p.waitForFunction(() => window.__lane().l3d.on(), null, { timeout: 15000 }).then(() => true, () => false);
+  ck("сеть вернулась → следующий вход в 3D", up3 && !t.errs.length, JSON.stringify(await look(t.p)));
+  await t.c.close(); }
+{ const t = await pick(async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/src-[0-9a-f]{10}/, "src-0000000000") }); });
+  await t.go(); await t.p.waitForTimeout(2500); s = await look(t.p);
+  ck("файл чужой сборки не выполняется → 2D", s.state === "lane" && !s.on && s.st === -1 && t.seen.some((u) => u.includes("?v=src-")) && !t.errs.length, JSON.stringify(s));
+  await t.c.close(); }
 await br.close();
 
 console.log(fail ? `\nПРОВАЛОВ: ${fail}` : "\nВСЁ ОК");

@@ -58,6 +58,7 @@ function tapGameMode(i) {
 
 function toGameMode(quiet) {                       // quiet — пришли голосом, машинку только что назвали вслух
   A.init(); car = CARS[sel]; state = 'gamemode'; gmT = 0;
+  Lane3DFile.load();                               // код 3D-«руля»: обычно уже пришёл в гараже
   parts.length = 0; texts.length = 0;
   A.whoosh(); if (!quiet) A.say(car.say);
   setPad();

@@ -2,7 +2,9 @@
 должны иметь mp3 (имя = FNV-1a текста) в assets/voice/list.js. python3 tools/check_voice.py"""
 import re, os, sys
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-src = open(os.path.join(BASE, 'index.html'), encoding='utf-8').read()
+import json
+lazy = json.load(open(os.path.join(BASE, 'src/build.json'), encoding='utf-8')).get('lazy', {})   # код, который игра догружает (lane3d.js)
+src = '\n'.join(open(os.path.join(BASE, f), encoding='utf-8').read() for f in ['index.html'] + list(lazy))
 lst = open(os.path.join(BASE, 'assets/voice/list.js'), encoding='utf-8').read()
 have = set(re.findall(r'"([0-9a-f]{8})"', lst))
 def fnv(s):

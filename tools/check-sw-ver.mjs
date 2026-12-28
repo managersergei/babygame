@@ -1,4 +1,4 @@
-/* Страж кеша: если поменялись index.html или vendor/, а строка VER в sw.js — нет, service worker
+/* Страж кеша: если поменялись index.html, lane3d.js или vendor/, а строка VER в sw.js — нет, service worker
    продолжит отдавать телефонам СТАРУЮ игру из кеша, и правка «не доедет», хотя на сайте она есть.
    Сравнение — с базой: SWVER_BASE (в CI — коммит до пуша или база PR), иначе HEAD~1.
    Рабочее дерево учитывается: локально ловит и незакоммиченную правку.
@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
+const LAZY = Object.keys(JSON.parse(readFileSync(ROOT + "src/build.json", "utf8")).lazy || {});   // lane3d.js: грузится отдельно, кешируется так же
 const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const verOf = (src) => (src.match(/^var VER\s*=\s*'([^']*)'/m) || [])[1] || null;
 
@@ -18,13 +19,13 @@ catch {
   process.exit(0);
 }
 
-const changed = git("diff", "--name-only", base, "--", "index.html", "vendor/").split("\n").filter(Boolean);
+const changed = git("diff", "--name-only", base, "--", "index.html", ...LAZY, "vendor/").split("\n").filter(Boolean);
 const verNow = verOf(readFileSync(ROOT + "sw.js", "utf8"));
 let verWas = null;
 try { verWas = verOf(git("show", base + ":sw.js")); } catch {}
 
 if (!verNow) { console.error("check-sw-ver: в sw.js не найдена строка var VER = '…'"); process.exit(1); }
-if (!changed.length) { console.log(`check-sw-ver: index.html и vendor/ не менялись относительно ${base} — VER ${verNow} можно не трогать`); process.exit(0); }
+if (!changed.length) { console.log(`check-sw-ver: index.html, ${LAZY.join(", ")} и vendor/ не менялись относительно ${base} — VER ${verNow} можно не трогать`); process.exit(0); }
 if (verNow === verWas) {
   console.error(
     `ОШИБКА: изменились ${changed.join(", ")}, а версия кеша в sw.js осталась прежней (${verNow}).\n` +

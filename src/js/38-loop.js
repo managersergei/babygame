@@ -241,6 +241,7 @@ function ready() {
   } catch (e) {}
   fit(); tune(); toGarage();
   requestAnimationFrame(frame);
+  setTimeout(Lane3DFile.load, 1500);               // в тишине после гаража: к выбору «руля» его 3D-код уже здесь
 
   // отладка: index.html?s=mode / ?s=play — сразу нужный экран
   var q = (location.search.match(/[?&]s=(\w+)/) || [])[1];

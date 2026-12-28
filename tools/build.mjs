@@ -1,7 +1,8 @@
 /* Сборка игры: src/index.template.html + src/js/*.js (в порядке из src/build.json) → index.html.
-   Собранный index.html КОММИТИТСЯ: GitHub Pages раздаёт репозиторий как есть, и порядок
+   Раздел lazy — файлы, которые игра догружает сама: модуль → отдельный файл в корне (lane3d.js — 3D-код «руля»).
+   Всё собранное КОММИТИТСЯ: GitHub Pages раздаёт репозиторий как есть, и порядок
    публикации от этого не меняется.
-   --check — ничего не пишет, только сверяет, что index.html совпадает со сборкой (для CI). */
+   --check — ничего не пишет, только сверяет, что собранные файлы совпадают со сборкой (для CI). */
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
@@ -53,19 +54,28 @@ async function strip(code) {
   return out;
 }
 const body = cfg.stripComments ? await strip(src) : src;
+const lazy = Object.entries(cfg.lazy || {}).map(([out, f]) => [out, f, readFileSync(ROOT + "src/js/" + f, "utf8").replace(/\n$/, "")]);
 
 /* Версия сборки — хеш исходников (шаблон + модули), а не время и не SHA коммита: так одна и та же
    src/ всегда даёт байт-в-байт тот же index.html, и --check в CI сходится. SHA коммита в файл,
    который сам в этот коммит входит, не вписать. Админка показывает BUILD_ID в шапке. */
-const BUILD_ID = "src-" + createHash("sha256").update(tpl).update("\0").update(src).digest("hex").slice(0, 10);
+const BUILD_ID = "src-" + createHash("sha256").update(tpl).update("\0").update(src + lazy.map((l) => "\0" + l[2]).join("")).digest("hex").slice(0, 10);
 const out = tpl.replace(MARK, () => `var BUILD_ID = '${BUILD_ID}';\n` + body);
+const outs = [[cfg.out, out]];
+/* Отдельный файл: в первой строке версия сборки (33a-lane3d-load.js сверяет её со своей), строки — как в исходном
+   модуле, sourceURL — чтобы ошибка с телефона указывала «lane3d.js:строка». */
+for (const [name, , code] of lazy)
+  outs.push([name, `/*${BUILD_ID}*/` + (cfg.stripComments ? await strip(code) : code) + `\n//# sourceURL=${name}\n`]);
 
 if (process.argv.includes("--check")) {
-  const cur = readFileSync(ROOT + cfg.out, "utf8");
-  if (cur === out) { console.log("index.html совпадает со сборкой"); process.exit(0); }
-  console.error("index.html РАСХОДИТСЯ со сборкой из src/ — запусти npm run build и закоммить результат");
-  process.exit(1);
+  let bad = 0;
+  for (const [name, text] of outs) {
+    let cur = null; try { cur = readFileSync(ROOT + name, "utf8"); } catch {}
+    if (cur === text) console.log(name + " совпадает со сборкой");
+    else { bad++; console.error(name + " РАСХОДИТСЯ со сборкой из src/ — запусти npm run build и закоммить результат"); }
+  }
+  process.exit(bad ? 1 : 0);
 }
 
-writeFileSync(ROOT + cfg.out, out);
-console.log(`собрано: ${cfg.js.length} модулей → ${cfg.out}, ${BUILD_ID} (${(out.length / 1024).toFixed(0)} КБ)`);
+for (const [name, text] of outs) writeFileSync(ROOT + name, text);
+console.log(`собрано: ${cfg.js.length} модулей → ${outs.map(([n, t]) => `${n} (${(t.length / 1024).toFixed(0)} КБ)`).join(", ")}, ${BUILD_ID}`);

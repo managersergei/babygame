@@ -23,7 +23,7 @@ function keyDown(k) {
               r: rnd(8, 18) * S, c: '#e8dcc0', kind: 'puff', life: rnd(0.4, 0.8), ay: 40 * S });
       }
     }
-    else if (state === 'gamemode') { if (GAMEMODES[gmSel].id === 'lane') Lane.start(); else if (MODES.length < 2) startGame(); else toMode(); }
+    else if (state === 'gamemode') { if (GAMEMODES[gmSel].id === 'lane') Lane3DFile.enter(Lane.start); else if (MODES.length < 2) startGame(); else toMode(); }
     else if (state === 'repair') repairSpace();
     else if (state === 'name')   nameSpace();
     else if (state === 'ask')    { askAnswer(ask.sel === 0); }

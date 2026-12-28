@@ -13,7 +13,7 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 import json
 _cfg = json.load(io.open(os.path.join(BASE, "src", "build.json"), encoding="utf-8"))
 SRC = io.open(os.path.join(BASE, _cfg["template"]), encoding="utf-8").read() + "\n" + "\n".join(
-    io.open(os.path.join(BASE, "src", "js", f), encoding="utf-8").read() for f in _cfg["js"])
+    io.open(os.path.join(BASE, "src", "js", f), encoding="utf-8").read() for f in _cfg["js"] + list(_cfg.get("lazy", {}).values()))
 
 GROUPS = [
     ("Машинки игрока", "cars", r"^(monster|fire|race|police)$"),
