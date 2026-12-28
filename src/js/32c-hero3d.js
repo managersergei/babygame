@@ -94,6 +94,8 @@ var Hero3D = (function () {
     var b = null; src.traverse(function (o) { if (o.name === 'body') b = o; });
     var key = name + '/' + (paint || ''), map = TEX[key] || (TEX[key] = recolor(b.material.map, rule(name, B)));
     var pm = b.material.clone(); pm.map = map; mats.push(pm);
+    /* Своё свечение по той же текстуре: в тени кузов уходил в бурый, а герой должен оставаться ярким, как на картинке гаража. */
+    if (pm.emissive) { pm.emissive.set('#ffffff'); pm.emissiveMap = map; pm.emissiveIntensity = 0.32; }
     var inner = b.clone(true);
     inner.traverse(function (o) { if (o.isMesh) { o.material = pm; o.castShadow = true; } });
     inner.scale.set(S0.body[0], S0.body[1], S0.body[2]);
@@ -175,9 +177,15 @@ var Hero3D = (function () {
     var box = new T3.Box3().setFromObject(g), k = height / (box.max.y - box.min.y);
     g.scale.setScalar(k);
     var holder = new T3.Group(); holder.add(g);
-    return { holder: holder, g: g, body: body, wheels: wheels, lids: lids, r: W0.r * k, k: k,
+    return { holder: holder, g: g, body: body, wheels: wheels, lids: lids, r: W0.r * k, k: k, y0: S0.lift,
              dispose: function () { own.forEach(function (x) { x.dispose(); }); mats.forEach(function (x) { x.dispose(); }); } };
   }
 
-  return { load: load, has: has, make: make, state: function () { return st; } };
+  /* Моргание: раз в 3,7 с веки закрываются на 0,14 с. Без него глаза выглядят нарисованными на стекле. */
+  function blink(h, t) {
+    var ph = t % 3.7, c = ph < 0.14 ? Math.sin(ph / 0.14 * Math.PI) : 0;
+    for (var i = 0; i < h.lids.length; i++) h.lids[i].rotation.x = -0.72 + c * 2.17;
+  }
+
+  return { load: load, has: has, make: make, blink: blink, state: function () { return st; } };
 })();

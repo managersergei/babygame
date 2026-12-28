@@ -18,7 +18,8 @@ var P3 = {
   camK: 6,                                  // скорость догоняния камеры по вертикали: 1−exp(−k·dt)
   camY: 0.7,                                // доля высоты платформы, на которую поднимается камера
   hemi: 1.7, sun: 2.3,                      // свет: небо/земля и солнце сбоку-сверху
-  dpr: 1.5                                  // потолок плотности пикселей
+  dpr: 1.5,                                 // потолок плотности пикселей
+  heroK: 1.15, heroYaw: 0.8                 // модель героя: рост относительно картинки и разворот лицом к зрителю, рад
 };
 CFG.reg('P3', P3, {
   on:    [-1,   1,    1,    '3D-платформер: 0 авто, 1 всегда, −1 никогда'],
@@ -28,7 +29,9 @@ CFG.reg('P3', P3, {
   camY:  [0,    1,    0.05, 'камера: подъём за платформой'],
   hemi:  [0.5,  3,    0.05, 'свет неба'],
   sun:   [0.5,  4,    0.05, 'свет солнца'],
-  dpr:   [0.75, 2,    0.05, 'потолок плотности пикселей 3D']
+  dpr:   [0.75, 2,    0.05, 'потолок плотности пикселей 3D'],
+  heroK:   [0.6, 1.6, 0.05, 'рост модели героя'],
+  heroYaw: [0,   1.2, 0.05, 'модель героя: разворот к зрителю']
 });
 P3.on = R3D.flag(P3.on);                     // ?3d=1 — всегда 3D, ?3d=0 — никогда, без флага — как в настройках
 
@@ -907,7 +910,31 @@ var Plat3D = (function () {
     g0.rotation.set(0, 0, -(tilt - flipT * TAU * (car.id === 'race' ? 1 : 0.6)));
     g0.scale.set(1 + squash * 0.5, 1 - squash * 0.5, 1);
     var b = car3.body;
-    if (rigged) {
+    /* Модель героя (32c-hero3d.js) вместо плоской картинки: та же машинка, что в «руле». Догружается сама;
+       пока её нет, и для машинок без модели, рисуется картинка, как раньше. */
+    Hero3D.load();
+    var hkey = Hero3D.has(car.id) ? car.id + '/' + (carPaint || '') + '/' + Math.round(h) + '/' + P3.heroK + '/' + P3.heroYaw : '';
+    if (hkey !== (car3.hkey || '')) {
+      if (car3.hero) { g0.remove(car3.hero.holder); car3.hero.dispose(); car3.hero = null; }
+      if (hkey) {
+        car3.hero = Hero3D.make(car.id, h * u * P3.heroK, carPaint);
+        car3.hero.g.rotation.y = Math.PI / 2 - P3.heroYaw;      // нос вправо, лицо чуть к зрителю
+        g0.add(car3.hero.holder);
+      }
+      car3.hkey = hkey;
+    }
+    if (car3.hero) {
+      var H3 = car3.hero;
+      b.visible = car3.t1.visible = car3.t2.visible = false;
+      H3.holder.rotation.z = bodyPitch;
+      H3.body.position.y = H3.y0 + bodyDy * u / H3.k;          // кузов качается на подвеске, колёса стоят на дороге
+      Hero3D.blink(H3, T);
+      var wa = carX * u / H3.r;                                 // угол = путь / радиус: не буксует и не скользит
+      for (var wi = 0; wi < 4; wi++) {
+        H3.wheels[wi].rotation.x = wa;
+        H3.wheels[wi].visible = !(noWheels && wi < missWheels);
+      }
+    } else if (rigged) {
       var z = rigSize(car, h), RG = car.rig, d = z.d * u, bh = z.bh * u, bw = z.bw * u;
       var tI = lazyImg(RG.tire);
       setMap(b, z.im); b.scale.set(bw, bh, 1);
@@ -931,7 +958,7 @@ var Plat3D = (function () {
       var cy = bodyDy * u + hh * 0.5;                 // 2D: поворот на −bodyPitch, потом спрайт низом на −bodyDy
       b.position.set(-Math.sin(bodyPitch) * cy, Math.cos(bodyPitch) * cy, 0.03);
     }
-    b.visible = true;
+    if (!car3.hero) b.visible = true;
     var cs = tint; b.material.color.setRGB(cs, cs, tintB); car3.t1.material.color.setRGB(cs, cs, tintB); car3.t2.material.color.setRGB(cs, cs, tintB);
     /* мигалка: 2,5 смены в секунду — правило проекта «не чаще трёх» */
     if (sirenT > 0 && car.siren) {
