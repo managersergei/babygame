@@ -299,7 +299,12 @@ var Lane3D = (function () {
       return merge([part(box(0.8, 0.95, 0.45), '#e63946', [0, 0.48, 0]),
                     part(box(0.5, 0.12, 0.12), '#7a1620', [-0.05, 1.02, 0]),
                     part(cyl(0.09, 0.09, 0.2, 6), '#ffd23d', [0.26, 1.04, 0]),
-                    part(box(0.82, 0.12, 0.47), '#ffffff', [0, 0.55, 0])]);
+                    part(box(0.82, 0.1, 0.47), '#ffffff', [0, 0.14, 0]),
+                    /* лицо, как у канистры в поездке: это один и тот же предмет в обоих режимах */
+                    part(ico(0.15, 1), '#ffffff', [-0.18, 0.62, 0.23]), part(ico(0.15, 1), '#ffffff', [0.18, 0.62, 0.23]),
+                    part(ico(0.085, 1), '#3a8ee6', [-0.17, 0.61, 0.33]), part(ico(0.085, 1), '#3a8ee6', [0.17, 0.61, 0.33]),
+                    part(ico(0.05, 1), '#1d1836', [-0.165, 0.605, 0.39]), part(ico(0.05, 1), '#1d1836', [0.165, 0.605, 0.39]),
+                    part(new T3.TorusGeometry(0.13, 0.034, 5, 10, Math.PI), '#6b0d19', [0, 0.38, 0.235], [0, 0, Math.PI])]);
     },
     cone: function () {
       return merge([part(box(0.95, 0.08, 0.95), '#d1561a', [0, 0.04, 0]),
@@ -316,12 +321,21 @@ var Lane3D = (function () {
         return Math.abs(x) > 0.66 ? '#d9a93a' : '#f2c94c';
       })]);
     },
-    hedgehog: function () {
-      return merge([part(ico(0.5, 0), '#7a4f35', [0, 0.36, 0.05], null, [1, 0.72, 1.25]),
-                    part(cone(0.2, 0.45, 6), '#e8c39e', [0, 0.3, 0.68], [Math.PI / 2, 0, 0]),
-                    part(ico(0.07, 0), '#2b2140', [0, 0.3, 0.92]),
-                    part(ico(0.05, 0), '#2b2140', [-0.14, 0.42, 0.62]),
-                    part(ico(0.05, 0), '#2b2140', [0.14, 0.42, 0.62])]);
+    hedgehog: function () {                                   // колючий комок: иглы-конусы, светлая мордочка, большие глаза
+      var Q = [part(ico(0.5, 1), '#7a4f35', [0, 0.4, -0.02], null, [1, 0.8, 1.2]),
+               part(ico(0.3, 1), '#f2d2ae', [0, 0.32, 0.5], null, [1, 0.9, 1]),
+               part(cone(0.12, 0.26, 6), '#f2d2ae', [0, 0.28, 0.82], [Math.PI / 2, 0, 0]),
+               part(ico(0.075, 0), '#2b2140', [0, 0.28, 0.97]),
+               part(ico(0.1, 1), '#ffffff', [-0.14, 0.46, 0.68]), part(ico(0.1, 1), '#ffffff', [0.14, 0.46, 0.68]),
+               part(ico(0.055, 1), '#1d1836', [-0.14, 0.46, 0.76]), part(ico(0.055, 1), '#1d1836', [0.14, 0.46, 0.76]),
+               part(ico(0.09, 0), '#7a4f35', [-0.26, 0.6, 0.42]), part(ico(0.09, 0), '#7a4f35', [0.26, 0.6, 0.42])], i, j;
+      for (i = 0; i < 4; i++) for (j = -2; j <= 2; j++) {
+        var az = j * 0.42, el = 0.25 + i * 0.3;                 // иглы веером по спине, остриём назад-вверх
+        Q.push(part(cone(0.085, 0.34, 4), i % 2 ? '#5a3826' : '#8f6042',
+                    [Math.sin(az) * 0.42 * Math.cos(el * 0.6), 0.42 + Math.sin(el) * 0.36, 0.25 - i * 0.24],
+                    [-0.9 + i * 0.12, 0, -az * 0.9]));
+      }
+      return merge(Q);
     },
     balloon: function () {
       return merge([part(ico(0.5, 1), '#ff4d6d', [0, 0, 0], null, [1, 1.18, 1]),
@@ -655,7 +669,8 @@ var Lane3D = (function () {
       var b = -0.9 + i * 0.22 + 0.05 * Math.sin(i * 3), d = 620;
       C.push(part(BUILD.cloud(), '#ffffff', [Math.sin(b) * d, 70 + 30 * Math.abs(Math.sin(i * 2.1)), -Math.cos(b) * d], null, [7, 4, 5]));
     }
-    road.clouds = new T.Mesh(merge(C), mats.far); road.clouds.frustumCulled = false; road.clouds.renderOrder = -1;
+    mats.cloud = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false, emissive: '#a9c2e6', emissiveIntensity: 0.6 });   // низ облака — голубоватый, а не зелёный от травы
+    road.clouds = new T.Mesh(merge(C), mats.cloud); road.clouds.frustumCulled = false; road.clouds.renderOrder = -1;
     scene.add(road.clouds);
   }
 

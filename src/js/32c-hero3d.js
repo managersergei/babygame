@@ -178,6 +178,15 @@ var Hero3D = (function () {
       }
     }
 
+    if (name === 'firetruck') {                           // зад: лестница и жёлтая полоса — в «руле» это самое большое пятно кадра
+      g.updateMatrixWorld(true);
+      var fb = new T3.Box3().setFromObject(inner), fw = fb.max.x - fb.min.x, fh = fb.max.y - fb.min.y, zr = fb.min.z - 0.025;
+      var steel = mat('#eef2f7'), yel = mat('#ffd23d'), ly = fb.min.y + fh * 0.5;
+      add(f, geo(new T3.BoxGeometry(fw * 0.86, fh * 0.09, 0.04)), yel, 0, fb.min.y + fh * 0.2, zr);
+      var rail = geo(new T3.BoxGeometry(0.05, fh * 0.52, 0.05)), rung = geo(new T3.BoxGeometry(fw * 0.3, 0.04, 0.05));
+      add(f, rail, steel, -fw * 0.15, ly + fh * 0.08, zr); add(f, rail, steel, fw * 0.15, ly + fh * 0.08, zr);
+      for (var ri = 0; ri < 5; ri++) add(f, rung, steel, 0, ly - fh * 0.14 + ri * fh * 0.11, zr);
+    }
     if (name === 'race') {                                // спойлер и жёлтая молния на бортах
       var wing = mat(skin), post = geo(new T3.BoxGeometry(0.07, 0.26, 0.12));
       add(f, geo(new T3.BoxGeometry(1.3, 0.07, 0.34)), wing, 0, S0.lift + 1.0, -1.32);
