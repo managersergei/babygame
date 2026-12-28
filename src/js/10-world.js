@@ -5,7 +5,7 @@ function resetWorld() {
   carX = 0; carY = 0; vy = 0; spd = easy ? EASYSPD : CRUISE;
   grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = -1e9; breakN = 0; railT = 0;
   stars = 0; row = 0; combo = 0; nextX = W * 0.9; lastFuelX = 0; fuelPicks = 0; tankMul = 1; bestShown = 0; tune();
-  lowX = 0; obsRun = 0;
+  lowX = 0; kindX = {};
   archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; idleN = 0;
   fuel = 1; outOfFuel = false; emptyShown = false; beepT = 0; lowT = 0; refuels = 0;
   dryT = 0; dryRun = 0; emptyT = 0; helpCan = null; totSeen = 0;
@@ -38,10 +38,10 @@ function spawnAhead() {
     }
     // канистра обязательно появляется раз в ~1100 px пути
     if (x - lastFuelX > TUNE.fuelEvery * S || (!story && wantEl === 'fuel')) {
-      if (rhythm && lowLate(x + 720 * S)) { lowStars(x, 3); x += 290 * S; }   // …и к канистре
+      if (rhythm && lowLate(x + 560 * S)) { lowStars(x, 3); x += 290 * S; }   // …и к канистре
       spawnFuel(x);
       if (!story) markFirst(objs[objs.length - 1], 'fuel');
-      nextX = x + rnd(560, 720) * S;
+      nextX = x + (story ? rnd(560, 720) : rnd(430, 560)) * S;
       continue;
     }
 
@@ -83,7 +83,6 @@ var ghRamp = false;
 /* Что уже «открыто» по числу собранных звёздочек. */
 function unlockedNow() {
   var set = {};
-  if (!story && Stats.known('РОБОТ')) set.robot = 1;   // уже знаком с роботом — не запираем его заново после рестарта
   for (var i = 0; i < ENDLESS_STEPS.length; i++)
     if (stars >= ENDLESS_STEPS[i].stars)
       for (var j = 0; j < ENDLESS_STEPS[i].add.length; j++) set[ENDLESS_STEPS[i].add[j]] = 1;
@@ -193,10 +192,23 @@ function armedObj() {
   for (var i = 0; i < arr.length; i++) if (arr[i].lesson) return arr[i];
   return null;
 }
+/* Ближайшее место не раньше x, где нет ни звезды, ни канистры, ни радуги. */
+function freeX(x) {
+  for (var n = 0, busy = true; busy && n < 20; n++) {
+    busy = false;
+    for (var i = 0; i < objs.length; i++)
+      if (/^(star|fuel|arch)$/.test(objs[i].t) && Math.abs(objs[i].x - x) < 110 * S) { busy = true; x += 30 * S; break; }
+  }
+  return x;
+}
+function newMon(x) {                               // бежит навстречу — ставим дальше, чтобы встретиться как раз в x
+  return { t:'mon', x: x + (x - carX) * TUNE.monSpeed * S / (easy ? EASYSPD : CRUISE), ph:0, hit:false,
+           skin: pick(['monster_a','monster_b','monster_c','monster_d']) };
+}
 /* Заказ завис (связка с нужным предметом не выпала) — ставим предмет сами, впереди по дороге.
    Без этого промежуток между словами растягивался до минуты. */
 function forceSpawn(k) {
-  var x = obsFrom(carX + W * 1.15), o = null;
+  var x = freeX(obsFrom(carX + W * 1.15)), o = null;
   if (k === 'star')          o = { t:'star', x:x, y: 95 * S, ph: rnd(0, TAU) };
   else if (k === 'balloon')  o = { t:'balloon', x:x, y: 200 * S, ph: rnd(0, TAU) };
   else if (k === 'cone')     o = { t:'cone', x:x, y:0, hit:false };
@@ -204,7 +216,7 @@ function forceSpawn(k) {
   else if (k === 'ramp')     o = { t:'ramp', x:x, w: 132 * S, h: 76 * S };
   else if (k === 'plat')     o = { t:'plat', x:x, w: rnd(250, 330) * S, h: rnd(115, 165) * S };
   else if (k === 'pit')      o = { t:'pit', x:x, w: 150 * S };
-  else if (k === 'mon')      o = monBlocked() ? null : { t:'mon', x:x, ph:0, hit:false, skin: pick(['monster_a','monster_b','monster_c','monster_d']) };
+  else if (k === 'mon')      o = monBlocked() ? null : newMon(x);
   else if (k === 'flower')   o = { t:'flower', x:x };
   else if (k === 'apple')    o = { t:'apple', x:x, y: 95 * S, ph: rnd(0, TAU) };
   else if (k === 'ball')     o = { t:'ball', x:x, ph: rnd(0, TAU), hit:false };
@@ -214,7 +226,7 @@ function forceSpawn(k) {
   else if (k === 'bucket')   o = newBucket(x);   // без col падала и отрисовка, и сбор
   if (!o) { wantEl = null; return; }
   if (o.t === 'star') lowX = Math.max(lowX, x);
-  if (/^(cone|puddle|ball|pit|mon)$/.test(o.t)) obsMark(x);
+  if (OBS.indexOf(k) >= 0 || k === 'ball') kindX[k] = obsMark(x + (k === 'plat' ? o.w : 0));
   objs.push(o);
   EV('force', k);
   markFirst(o, o.t === 'prop' ? o.kind : o.t);
@@ -224,12 +236,7 @@ function schoolLead() { return clamp(spd * TUNE.firstLead, 500 * S, 750 * S); }
 /* Учебный конус: рождается за правым краем и не раньше, чем через firstLesson доедет до места урока
    (на полном газу — дальше). Не ставим его в звёзды, канистру и радугу. Слова КОНУС он не приносит. */
 function spawnSchoolCone() {
-  var x = obsFrom(carX + Math.max(W - CARX + 80 * S, spd * (TUNE.firstLesson - TUNE.firstCone) + schoolLead()));
-  for (var n = 0, busy = true; busy && n < 20; n++) {
-    busy = false;
-    for (var i = 0; i < objs.length; i++)
-      if (/^(star|fuel|arch)$/.test(objs[i].t) && Math.abs(objs[i].x - x) < 110 * S) { busy = true; x += 30 * S; break; }
-  }
+  var x = freeX(obsFrom(carX + Math.max(W - CARX + 80 * S, spd * (TUNE.firstLesson - TUNE.firstCone) + schoolLead())));
   schoolCone = { t:'cone', x: obsMark(x), y:0, hit:false, school:1 };
   objs.push(schoolCone); EV('school', 'cone');
 }
@@ -246,7 +253,7 @@ function startChase(lesson) {
   robot.on = true; robot.flee = false; robot.x = carX - TUNE.robotStart * S; robot.life = 0; robot.told = 0;
   if (chaseN <= TUNE.monFreeChases)                // первые погони — без монстриков: убираем тех, кто ещё не в кадре
     for (var i = objs.length - 1; i >= 0; i--)
-      if (objs[i].t === 'mon' && scr(objs[i]) > W + 80 * S) objs.splice(i, 1);
+      if (objs[i].t === 'mon' && scr(objs[i]) > W + 80 * S) { objs.splice(i, 1); kindX.mon = 0; }
   A.siren();
   if (lesson) {
     /* Робот стартует в 760*S ПОЗАДИ машинки — на уроке «робот» камера смотрела в пустую
@@ -273,7 +280,6 @@ function markFirst(o, t) {                         // предмет заказ�
   if (!Stats.canTeach(LESSONS['el_' + t].word)) { metEl[t] = 1; return; }   // уже знает — не повторяем
   metEl[t] = 1; wordArmed = true; o.lesson = true; o.lessonKey = 'el_' + t;
 }
-function gap(x, v) { return Math.max(x + TUNE.minGap * S, v); }
 var lastObsX = -1e9;   // мировой x последнего препятствия: конус, лужа, мяч, яма, монстрик, переезд
 /* Правило дистанции: следующее препятствие не ближе TUNE.minGap к предыдущему — иначе между
    ними не приземлиться и не взлететь снова (полкузова + радиусы + ~180 px на реакцию и разгон). */
@@ -293,8 +299,13 @@ function praiseLine(lesson) {
   praiseLast.push(p); if (praiseLast.length > 2) praiseLast.shift();
   return p;
 }
+/* Урок или погоня вот-вот начнётся и оборвёт похвалу на полуслове — тогда не хвалим. */
+function lessonSoon() {
+  return wordArmed || !!wantEl || (state === 'play' && !story && (robotSoon || (!(metEl.jump0 && metEl.gas0)
+    && rideT > (rideLes ? TUNE.secondLesson : TUNE.firstLesson) - 2)));
+}
 function praiseSay() {
-  if (T - praiseT < 20 || A.talking()) return false;
+  if (T - praiseT < 20 || A.talking() || lessonSoon()) return false;
   praiseT = T; A.say(praiseLine(false)); return true;
 }
 function praiseJump() {
@@ -338,7 +349,8 @@ function stepPaint(dt, gh) {
 
 /* ═════ РИТМ ДОРОГИ ═════
    Связка препятствий → пустой участок на отдых. Правь таблицу смело:
-   need — что должно быть уже открыто, len — длина связки, rest — отдых после неё. */
+   need — что должно быть уже открыто (первым — вид препятствия из OBS), len — длина связки, rest — отдых после неё.
+   В каждой связке с препятствием есть низкая звезда вне опасного места: перед трамплином, после ямы, монстрика и платформы. */
 var PATTERNS = [
   { need:['star'],        len: 380, rest:[420, 620], items:[
       {t:'star',dx:0}, {t:'star',dx:92}, {t:'star',dx:184} ] },
@@ -347,45 +359,45 @@ var PATTERNS = [
   { need:['balloon'],     len: 340, rest:[460, 640], items:[
       {t:'balloon',dx:0,y:180}, {t:'balloon',dx:110,y:255}, {t:'balloon',dx:220,y:180} ] },
   { need:['cone'],        len: 480, rest:[520, 700], items:[
-      {t:'cone',dx:0}, {t:'cone',dx:440} ] },
+      {t:'cone',dx:0}, {t:'star',dx:220}, {t:'cone',dx:440} ] },
   { need:['cone'],        len: 920, rest:[560, 760], w: 3, items:[      // редко — ряд из трёх, между ними по низкой звезде
       {t:'cone',dx:0}, {t:'star',dx:220}, {t:'cone',dx:440}, {t:'star',dx:660}, {t:'cone',dx:880} ] },
-  { need:['puddle'],      len: 200, rest:[480, 660], items:[ {t:'puddle',dx:0} ] },
+  { need:['puddle'],      len: 240, rest:[480, 660], items:[ {t:'puddle',dx:0}, {t:'star',dx:220} ] },
   { need:['cone','puddle'], len: 560, rest:[560, 760], items:[
-      {t:'cone',dx:0}, {t:'puddle',dx:460} ] },
-  { need:['ramp'],        len: 560, rest:[600, 820], items:[
-      {t:'ramp',dx:0}, {t:'star',dx:200,y:150}, {t:'star',dx:300,y:230},
-      {t:'star',dx:400,y:250}, {t:'star',dx:500,y:180} ] },
-  { need:['plat'], chain:true, len: 600, rest:[620, 840], items:[
-      {t:'plat',dx:0}, {t:'star',dx:70,onPlat:1}, {t:'star',dx:170,onPlat:1}, {t:'star',dx:270,onPlat:1} ] },
-  { need:['pit'],         len: 300, rest:[640, 860], items:[ {t:'pit',dx:0} ] },
+      {t:'cone',dx:0}, {t:'star',dx:220}, {t:'puddle',dx:460} ] },
+  { need:['ramp'],        len: 700, rest:[460, 640], items:[
+      {t:'star',dx:0}, {t:'star',dx:92}, {t:'ramp',dx:220}, {t:'star',dx:420,y:150}, {t:'star',dx:520,y:230},
+      {t:'star',dx:620,y:250}, {t:'star',dx:720,y:180} ] },
+  { need:['plat'], chain:true, len: 600, rest:[460, 640], items:[
+      {t:'plat',dx:0}, {t:'star',dx:70,onPlat:1}, {t:'star',dx:170,onPlat:1}, {t:'star',dx:270,onPlat:1}, {t:'star',dx:470} ] },
+  { need:['pit'],         len: 360, rest:[600, 800], items:[ {t:'pit',dx:0}, {t:'star',dx:260}, {t:'star',dx:352} ] },
   { need:['pit','star'],  len: 420, rest:[660, 880], items:[
-      {t:'pit',dx:0}, {t:'star',dx:0,y:200}, {t:'star',dx:120,y:170} ] },
-  { need:['mon'],         len: 260, rest:[680, 900], items:[ {t:'mon',dx:0} ] },
+      {t:'pit',dx:0}, {t:'star',dx:0,y:200}, {t:'star',dx:120,y:170}, {t:'star',dx:300} ] },
+  { need:['mon'],         len: 360, rest:[600, 800], items:[ {t:'mon',dx:0}, {t:'star',dx:260}, {t:'star',dx:352} ] },
   { need:['prop'],        len: 120, rest:[420, 620], items:[ {t:'prop',dx:0} ] },
   { need:['prop'],        len: 240, rest:[560, 760], items:[ {t:'traffic',dx:0} ] },
   { need:['prop'],        len: 200, rest:[420, 600], items:[ {t:'flower',dx:0}, {t:'flower',dx:120} ] },
   { need:['star'],        len: 260, rest:[440, 640], items:[ {t:'apple',dx:0}, {t:'apple',dx:130} ] },
-  { need:['cone'],        len: 200, rest:[520, 700], items:[ {t:'ball',dx:0} ] },
+  { need:['star','cone'], len: 240, rest:[520, 700], items:[ {t:'ball',dx:0}, {t:'star',dx:220} ] },
   { need:['prop'],        len: 160, rest:[460, 660], items:[ {t:'hedgehog',dx:0} ] },
   { need:['star'],        len: 300, rest:[440, 640], items:[ {t:'coin',dx:0}, {t:'coin',dx:110}, {t:'coin',dx:220} ] },
   { need:['mon','star'],  len: 460, rest:[700, 920], items:[
-      {t:'mon',dx:0}, {t:'star',dx:60,y:210}, {t:'star',dx:180,y:130} ] }
+      {t:'mon',dx:0}, {t:'star',dx:60,y:210}, {t:'star',dx:180,y:130}, {t:'star',dx:320} ] }
 ];
 
 /* ═════ НИЗКИЕ ЗВЁЗДЫ: НЕ РЕЖЕ 8 С ═════
    Низкая — не выше LOW.top: берётся с дороги, прыгать не надо. lowX — мировой x последней из них,
-   obsRun — сколько препятствий подряд уже поставлено после неё. Сброс — resetWorld().
-   due: столько пути без низкой звезды — следующей идёт дорожка; max: дальше этого звезду не
-   отодвигает ничто, ни связка, ни канистра, ни радуга (1880 px — 8 с на крейсерских 235 px/с).
+   сброс — resetWorld(). Связка не помещается в предел — её не бракуем, а ставим перед ней дорожку из
+   четырёх звёзд (браковка 28.12.2026 вычеркнула все трамплины, платформы, ямы и монстриков). max: дальше этого звезду не
+   отодвигает ничто, ни связка, ни канистра, ни радуга (1880 px — 8 с на крейсерских 235 px/с, 140 — запас на разгон после остановки).
    slow: помеха тормозит машинку, и за те же 8 с она проедет на столько меньше. */
-var LOW = { top: 100, due: 1410, max: 1880, lead: 300, slow: { pit: 110, mon: 110, puddle: 40 } };
-var lowX = 0, obsRun = 0;
+var LOW = { top: 100, max: 1740, lead: 300, slow: { pit: 110, mon: 110, puddle: 40 } };
+var lowX = 0;
 function lowLate(end) { return end > lowX + LOW.max * S; }
 function pushStar(x, y) {
   var o = { t:'star', x:x, y:y, ph: rnd(0, TAU) };
   objs.push(o);
-  if (y <= LOW.top * S) { lowX = Math.max(lowX, x); obsRun = 0; }
+  if (y <= LOW.top * S) lowX = Math.max(lowX, x);
   return o;
 }
 /* n низких звёзд с шагом 92·S. Возвращает x последней. */
@@ -437,31 +449,41 @@ function starsAfterStop() {
 function welcomeStars(x) {
   for (var i = 0; i < 3; i++) pushStar(x + i * 96 * S, 86 * S);
 }
+/* ═════ ЧЕРЕДОВАНИЕ ВИДОВ ═════
+   Проехали obsMin..obsMax px (TUNE) от прошлого препятствия — следующая связка с препятствием, и вид берём тот,
+   что давно не выпадал: только что открытый идёт первым (новых несколько — по порядку OBS: трамплин безопасен и радует), и ни один не пропадает надолго. kindX — где вид стоял. */
+var OBS = ['ramp', 'cone', 'puddle', 'plat', 'pit', 'mon'], kindX = {};
+function nextObs(un) {
+  var best = null, bv = 1e9, v, i;
+  for (i = 0; i < OBS.length; i++) {
+    if (!un[OBS[i]] || (OBS[i] === 'mon' && monBlocked())) continue;
+    v = (kindX[OBS[i]] || -1e5 * (15 - i)) + rnd(0, 2000) * S;
+    if (v < bv) { bv = v; best = OBS[i]; }
+  }
+  return best;
+}
 function spawnEndless(x) {
   if (!metEl.jump0) { welcomeStars(x); return x + 520 * S; }   // до урока прыжка — только звёзды, которые берутся сами
   x = obsFrom(x);                                  // правило дистанции (после переезда и прошлой связки)
-  if (x - lowX > LOW.due * S || obsRun >= 2) return lowTrail(x, ri(3, 5));   // давно без звёзд или два препятствия подряд
-  if (wantEl === 'bucket' || (bucketT <= 0 && !carPaint && RNG() < 0.06)) {   // ведро с краской: по заказу слова или изредка
-    if (lowLate(x + 700 * S)) return lowTrail(x, 3);
+  if (wantEl === 'bucket' || (bucketT <= 0 && !carPaint && RNG() < 0.12)) {   // ведро с краской: по заказу слова или изредка
+    if (lowLate(x + 700 * S)) x = lowTrail(x, 3);
     var ob = newBucket(x);
     objs.push(ob); markFirst(ob, 'bucket');
-    return gap(x, x + rnd(520, 700) * S);
+    return x + rnd(520, 700) * S;
   }
   var un = unlockedNow(), pool = [], i;
   var wantItem = wantEl && PROP_KIND[wantEl] ? 'prop' : (wantEl && ROAD_EL[wantEl] ? wantEl : null);   // заказ слова
+  var ob2 = nextObs(un);                           // ещё не виденный вид полного промежутка не ждёт
+  var kind = wantItem || (x - lastObsX > (kindX[ob2] ? rnd(TUNE.obsMin, TUNE.obsMax) : TUNE.obsMin) * S ? ob2 : null);
   for (i = 0; i < PATTERNS.length; i++)
-    if (patternOk(PATTERNS[i], un) && (!wantItem || hasItem(PATTERNS[i], wantItem))) pool.push(PATTERNS[i]);
-  if (!pool.length && wantItem) {                  // заказ сейчас невыполним — снимаем, едем как обычно
-    wantEl = null; wantItem = null;
-    for (i = 0; i < PATTERNS.length; i++) if (patternOk(PATTERNS[i], un)) pool.push(PATTERNS[i]);
-  }
-  if (!pool.length) pool = [PATTERNS[0]];
+    if (patternOk(PATTERNS[i], un) && (kind ? hasItem(PATTERNS[i], kind) : OBS.indexOf(PATTERNS[i].need[0]) < 0)) pool.push(PATTERNS[i]);
+  if (!pool.length) { wantEl = null; pool = [PATTERNS[0]]; }   // заказ сейчас невыполним — снимаем, едем как обычно
   var wsum = 0, wi;                                // w — как часто встречается связка (по умолчанию 10)
   for (wi = 0; wi < pool.length; wi++) wsum += (pool[wi].w || 10);
   var roll = RNG() * wsum, pt = pool[pool.length - 1];
   for (wi = 0; wi < pool.length; wi++) { roll -= (pool[wi].w || 10); if (roll <= 0) { pt = pool[wi]; break; } }
-  if (patternLate(pt, x)) return lowTrail(x, ri(3, 5));
-  var platH = 0, obs0 = obsRun, lowWas = lowX;
+  if (patternLate(pt, x)) x = lowTrail(x, 4);
+  var platH = 0;
 
   if (pt.chain && ++platN % 2 === 0) {             // каждая вторая — целая эстакада
     var tall = RNG() < 0.35;                 // иногда — высокая эстакада
@@ -479,7 +501,8 @@ function spawnEndless(x) {
       if (tall && step3 < 3) { hh3 += rnd(70, 100) * S; step3++; }   // ступеньками вверх
       else hh3 = clamp(hh3 + rnd(-28, 28) * S, 105 * S, 420 * S);
     }
-    return px3 + rnd(520, 720) * S;
+    kindX.plat = obsMark(px3);
+    return px3 + rnd(360, 520) * S;
   }
 
   for (i = 0; i < pt.items.length; i++) {
@@ -493,8 +516,7 @@ function spawnEndless(x) {
     else if (it.t === 'ramp')      o = { t:'ramp', x:px2, w:132 * S, h:76 * S };
     else if (it.t === 'plat')    { platH = rnd(115, 165) * S; o = { t:'plat', x:px2, w:rnd(250, 330) * S, h:platH }; }
     else if (it.t === 'pit')       o = { t:'pit', x:px2, w:150 * S };
-    else if (it.t === 'mon')       o = { t:'mon', x:px2, ph:0, hit:false,
-                                         skin: pick(['monster_a','monster_b','monster_c','monster_d']) };
+    else if (it.t === 'mon')       o = newMon(px2);
     else if (it.t === 'prop')      o = { t:'prop', x:px2, ph: rnd(0, TAU),
                                          kind: wantEl && PROP_KIND[wantEl] ? wantEl : pick((TH().props || ['tree','house','bush']).concat(TH().extra || [])) };
     else if (it.t === 'traffic') {
@@ -509,13 +531,11 @@ function spawnEndless(x) {
     else if (it.t === 'hedgehog')  o = { t:'hedgehog', x:px2, ph: rnd(0, TAU) };
     else if (it.t === 'coin')      o = { t:'coin', x:px2, y: 95 * S, ph: rnd(0, TAU) };
     if (!o) continue;
-    if (/^(cone|puddle|ball|pit|mon)$/.test(it.t)) { obsMark(px2); obsRun++; lowX -= (LOW.slow[it.t] || 0) * S; }
+    if (OBS.indexOf(it.t) >= 0 || it.t === 'ball') { kindX[it.t] = obsMark(px2); lowX -= (LOW.slow[it.t] || 0) * S; }
     objs.push(o);
     markFirst(o, it.t === 'prop' ? o.kind : it.t);
   }
-  if (obsRun === obs0 && lowX === lowWas) obsRun = 0;   // связка без препятствий — счёт «подряд» прерван
-  var len = pt.len * S + (pt.items[pt.items.length - 1].t === 'plat' ? 0 : 0);
-  return x + len + rnd(pt.rest[0], pt.rest[1]) * S;   // связка, потом отдых
+  return x + pt.len * S + rnd(pt.rest[0], pt.rest[1]) * S;   // связка, потом отдых
 }
 
 /* Высота земли под точкой — БЕЗ побочных эффектов. Нужна отдельно, потому что

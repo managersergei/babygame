@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-763ab6edea';
+var BUILD_ID = 'src-2f61792b67';
 
 window.addEventListener('error', function (e) {
 try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -1669,10 +1669,9 @@ var MODES = visible(ALL_MODES);
 
 var ENDLESS_STEPS = [
 { stars:  0, add: ['star', 'balloon', 'prop'] },
-{ stars: 15, add: ['cone', 'puddle'] },
-{ stars: 26, add: ['ramp'] },
+{ stars: 15, add: ['ramp', 'cone', 'puddle'] },
 { stars: 44, add: ['plat'] },
-{ stars: 70, add: ['pit'] },
+{ stars: 75, add: ['pit'] },
 { stars: 120, add: ['mon'] },
 { stars: 160, add: ['robot'] }
 ];
@@ -1681,7 +1680,7 @@ var TUNE = {
 fuelEvery:   1100,
 praiseEvery: 10,
 themeEvery:  25,
-hits:        4,
+hits:        7,
 fourEvery:   3,
 robotMin:    45,
 robotMax:    75,
@@ -1691,6 +1690,8 @@ robotStart:  760,
 robotSpeed:  1.06,
 monSpeed:    110,
 minGap:      430,
+obsMin:     1200,
+obsMax:     2800,
 trainPass:  5.0,
 trainCars:  3,
 trainSeg:   0.42,
@@ -1729,6 +1730,8 @@ robotStart:    [ 200, 2000, 10,   'px позади появляется робо
 robotSpeed:    [   1,  1.6, 0.01, 'во сколько раз робот быстрее крейсерской'],
 monSpeed:      [  20,  400,  5,   'px/с монстрик навстречу'],
 minGap:        [ 150, 1200, 10,   'px минимум между элементами'],
+obsMin:        [ 430, 4000, 50,   'px от препятствия до следующего: мин'],
+obsMax:        [ 430, 8000, 50,   'px от препятствия до следующего: макс'],
 trainPass:     [   2,   12, 0.1,  'с поезд идёт от горизонта до низа'],
 trainCars:     [   1,    8,  1,   'вагонов за локомотивом'],
 trainSeg:      [ 0.2,    1, 0.01, 'шаг между вагонами'],
@@ -2028,7 +2031,7 @@ rowEpoch++;
 carX = 0; carY = 0; vy = 0; spd = easy ? EASYSPD : CRUISE;
 grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = -1e9; breakN = 0; railT = 0;
 stars = 0; row = 0; combo = 0; nextX = W * 0.9; lastFuelX = 0; fuelPicks = 0; tankMul = 1; bestShown = 0; tune();
-lowX = 0; obsRun = 0;
+lowX = 0; kindX = {};
 archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; idleN = 0;
 fuel = 1; outOfFuel = false; emptyShown = false; beepT = 0; lowT = 0; refuels = 0;
 dryT = 0; dryRun = 0; emptyT = 0; helpCan = null; totSeen = 0;
@@ -2061,10 +2064,10 @@ nextX = carX + 300 * S + 520 * S; continue;
 }
 
 if (x - lastFuelX > TUNE.fuelEvery * S || (!story && wantEl === 'fuel')) {
-if (rhythm && lowLate(x + 720 * S)) { lowStars(x, 3); x += 290 * S; }
+if (rhythm && lowLate(x + 560 * S)) { lowStars(x, 3); x += 290 * S; }
 spawnFuel(x);
 if (!story) markFirst(objs[objs.length - 1], 'fuel');
-nextX = x + rnd(560, 720) * S;
+nextX = x + (story ? rnd(560, 720) : rnd(430, 560)) * S;
 continue;
 }
 
@@ -2106,7 +2109,6 @@ var ghRamp = false;
 
 function unlockedNow() {
 var set = {};
-if (!story && Stats.known('РОБОТ')) set.robot = 1;
 for (var i = 0; i < ENDLESS_STEPS.length; i++)
 if (stars >= ENDLESS_STEPS[i].stars)
 for (var j = 0; j < ENDLESS_STEPS[i].add.length; j++) set[ENDLESS_STEPS[i].add[j]] = 1;
@@ -2217,9 +2219,22 @@ for (var i = 0; i < arr.length; i++) if (arr[i].lesson) return arr[i];
 return null;
 }
 
+function freeX(x) {
+for (var n = 0, busy = true; busy && n < 20; n++) {
+busy = false;
+for (var i = 0; i < objs.length; i++)
+if (/^(star|fuel|arch)$/.test(objs[i].t) && Math.abs(objs[i].x - x) < 110 * S) { busy = true; x += 30 * S; break; }
+}
+return x;
+}
+function newMon(x) {
+return { t:'mon', x: x + (x - carX) * TUNE.monSpeed * S / (easy ? EASYSPD : CRUISE), ph:0, hit:false,
+skin: pick(['monster_a','monster_b','monster_c','monster_d']) };
+}
+
 
 function forceSpawn(k) {
-var x = obsFrom(carX + W * 1.15), o = null;
+var x = freeX(obsFrom(carX + W * 1.15)), o = null;
 if (k === 'star')          o = { t:'star', x:x, y: 95 * S, ph: rnd(0, TAU) };
 else if (k === 'balloon')  o = { t:'balloon', x:x, y: 200 * S, ph: rnd(0, TAU) };
 else if (k === 'cone')     o = { t:'cone', x:x, y:0, hit:false };
@@ -2227,7 +2242,7 @@ else if (k === 'puddle')   o = { t:'puddle', x:x, w: rnd(80, 120) * S, done:fals
 else if (k === 'ramp')     o = { t:'ramp', x:x, w: 132 * S, h: 76 * S };
 else if (k === 'plat')     o = { t:'plat', x:x, w: rnd(250, 330) * S, h: rnd(115, 165) * S };
 else if (k === 'pit')      o = { t:'pit', x:x, w: 150 * S };
-else if (k === 'mon')      o = monBlocked() ? null : { t:'mon', x:x, ph:0, hit:false, skin: pick(['monster_a','monster_b','monster_c','monster_d']) };
+else if (k === 'mon')      o = monBlocked() ? null : newMon(x);
 else if (k === 'flower')   o = { t:'flower', x:x };
 else if (k === 'apple')    o = { t:'apple', x:x, y: 95 * S, ph: rnd(0, TAU) };
 else if (k === 'ball')     o = { t:'ball', x:x, ph: rnd(0, TAU), hit:false };
@@ -2237,7 +2252,7 @@ else if (k === 'fuel')     o = { t:'fuel', x:x, y: 58 * S, ph: rnd(0, TAU) };
 else if (k === 'bucket')   o = newBucket(x);
 if (!o) { wantEl = null; return; }
 if (o.t === 'star') lowX = Math.max(lowX, x);
-if (/^(cone|puddle|ball|pit|mon)$/.test(o.t)) obsMark(x);
+if (OBS.indexOf(k) >= 0 || k === 'ball') kindX[k] = obsMark(x + (k === 'plat' ? o.w : 0));
 objs.push(o);
 EV('force', k);
 markFirst(o, o.t === 'prop' ? o.kind : o.t);
@@ -2247,12 +2262,7 @@ function schoolLead() { return clamp(spd * TUNE.firstLead, 500 * S, 750 * S); }
 
 
 function spawnSchoolCone() {
-var x = obsFrom(carX + Math.max(W - CARX + 80 * S, spd * (TUNE.firstLesson - TUNE.firstCone) + schoolLead()));
-for (var n = 0, busy = true; busy && n < 20; n++) {
-busy = false;
-for (var i = 0; i < objs.length; i++)
-if (/^(star|fuel|arch)$/.test(objs[i].t) && Math.abs(objs[i].x - x) < 110 * S) { busy = true; x += 30 * S; break; }
-}
+var x = freeX(obsFrom(carX + Math.max(W - CARX + 80 * S, spd * (TUNE.firstLesson - TUNE.firstCone) + schoolLead())));
 schoolCone = { t:'cone', x: obsMark(x), y:0, hit:false, school:1 };
 objs.push(schoolCone); EV('school', 'cone');
 }
@@ -2269,7 +2279,7 @@ chaseN++; rollRobot();
 robot.on = true; robot.flee = false; robot.x = carX - TUNE.robotStart * S; robot.life = 0; robot.told = 0;
 if (chaseN <= TUNE.monFreeChases)
 for (var i = objs.length - 1; i >= 0; i--)
-if (objs[i].t === 'mon' && scr(objs[i]) > W + 80 * S) objs.splice(i, 1);
+if (objs[i].t === 'mon' && scr(objs[i]) > W + 80 * S) { objs.splice(i, 1); kindX.mon = 0; }
 A.siren();
 if (lesson) {
 
@@ -2296,7 +2306,6 @@ wantEl = null;
 if (!Stats.canTeach(LESSONS['el_' + t].word)) { metEl[t] = 1; return; }
 metEl[t] = 1; wordArmed = true; o.lesson = true; o.lessonKey = 'el_' + t;
 }
-function gap(x, v) { return Math.max(x + TUNE.minGap * S, v); }
 var lastObsX = -1e9;
 
 
@@ -2316,8 +2325,13 @@ var p = pick(pool);
 praiseLast.push(p); if (praiseLast.length > 2) praiseLast.shift();
 return p;
 }
+
+function lessonSoon() {
+return wordArmed || !!wantEl || (state === 'play' && !story && (robotSoon || (!(metEl.jump0 && metEl.gas0)
+&& rideT > (rideLes ? TUNE.secondLesson : TUNE.firstLesson) - 2)));
+}
 function praiseSay() {
-if (T - praiseT < 20 || A.talking()) return false;
+if (T - praiseT < 20 || A.talking() || lessonSoon()) return false;
 praiseT = T; A.say(praiseLine(false)); return true;
 }
 function praiseJump() {
@@ -2362,6 +2376,7 @@ kind: 'puff', life: rnd(0.5, 0.8), ay: -60 * S });
 
 
 
+
 var PATTERNS = [
 { need:['star'],        len: 380, rest:[420, 620], items:[
 {t:'star',dx:0}, {t:'star',dx:92}, {t:'star',dx:184} ] },
@@ -2370,30 +2385,30 @@ var PATTERNS = [
 { need:['balloon'],     len: 340, rest:[460, 640], items:[
 {t:'balloon',dx:0,y:180}, {t:'balloon',dx:110,y:255}, {t:'balloon',dx:220,y:180} ] },
 { need:['cone'],        len: 480, rest:[520, 700], items:[
-{t:'cone',dx:0}, {t:'cone',dx:440} ] },
+{t:'cone',dx:0}, {t:'star',dx:220}, {t:'cone',dx:440} ] },
 { need:['cone'],        len: 920, rest:[560, 760], w: 3, items:[
 {t:'cone',dx:0}, {t:'star',dx:220}, {t:'cone',dx:440}, {t:'star',dx:660}, {t:'cone',dx:880} ] },
-{ need:['puddle'],      len: 200, rest:[480, 660], items:[ {t:'puddle',dx:0} ] },
+{ need:['puddle'],      len: 240, rest:[480, 660], items:[ {t:'puddle',dx:0}, {t:'star',dx:220} ] },
 { need:['cone','puddle'], len: 560, rest:[560, 760], items:[
-{t:'cone',dx:0}, {t:'puddle',dx:460} ] },
-{ need:['ramp'],        len: 560, rest:[600, 820], items:[
-{t:'ramp',dx:0}, {t:'star',dx:200,y:150}, {t:'star',dx:300,y:230},
-{t:'star',dx:400,y:250}, {t:'star',dx:500,y:180} ] },
-{ need:['plat'], chain:true, len: 600, rest:[620, 840], items:[
-{t:'plat',dx:0}, {t:'star',dx:70,onPlat:1}, {t:'star',dx:170,onPlat:1}, {t:'star',dx:270,onPlat:1} ] },
-{ need:['pit'],         len: 300, rest:[640, 860], items:[ {t:'pit',dx:0} ] },
+{t:'cone',dx:0}, {t:'star',dx:220}, {t:'puddle',dx:460} ] },
+{ need:['ramp'],        len: 700, rest:[460, 640], items:[
+{t:'star',dx:0}, {t:'star',dx:92}, {t:'ramp',dx:220}, {t:'star',dx:420,y:150}, {t:'star',dx:520,y:230},
+{t:'star',dx:620,y:250}, {t:'star',dx:720,y:180} ] },
+{ need:['plat'], chain:true, len: 600, rest:[460, 640], items:[
+{t:'plat',dx:0}, {t:'star',dx:70,onPlat:1}, {t:'star',dx:170,onPlat:1}, {t:'star',dx:270,onPlat:1}, {t:'star',dx:470} ] },
+{ need:['pit'],         len: 360, rest:[600, 800], items:[ {t:'pit',dx:0}, {t:'star',dx:260}, {t:'star',dx:352} ] },
 { need:['pit','star'],  len: 420, rest:[660, 880], items:[
-{t:'pit',dx:0}, {t:'star',dx:0,y:200}, {t:'star',dx:120,y:170} ] },
-{ need:['mon'],         len: 260, rest:[680, 900], items:[ {t:'mon',dx:0} ] },
+{t:'pit',dx:0}, {t:'star',dx:0,y:200}, {t:'star',dx:120,y:170}, {t:'star',dx:300} ] },
+{ need:['mon'],         len: 360, rest:[600, 800], items:[ {t:'mon',dx:0}, {t:'star',dx:260}, {t:'star',dx:352} ] },
 { need:['prop'],        len: 120, rest:[420, 620], items:[ {t:'prop',dx:0} ] },
 { need:['prop'],        len: 240, rest:[560, 760], items:[ {t:'traffic',dx:0} ] },
 { need:['prop'],        len: 200, rest:[420, 600], items:[ {t:'flower',dx:0}, {t:'flower',dx:120} ] },
 { need:['star'],        len: 260, rest:[440, 640], items:[ {t:'apple',dx:0}, {t:'apple',dx:130} ] },
-{ need:['cone'],        len: 200, rest:[520, 700], items:[ {t:'ball',dx:0} ] },
+{ need:['star','cone'], len: 240, rest:[520, 700], items:[ {t:'ball',dx:0}, {t:'star',dx:220} ] },
 { need:['prop'],        len: 160, rest:[460, 660], items:[ {t:'hedgehog',dx:0} ] },
 { need:['star'],        len: 300, rest:[440, 640], items:[ {t:'coin',dx:0}, {t:'coin',dx:110}, {t:'coin',dx:220} ] },
 { need:['mon','star'],  len: 460, rest:[700, 920], items:[
-{t:'mon',dx:0}, {t:'star',dx:60,y:210}, {t:'star',dx:180,y:130} ] }
+{t:'mon',dx:0}, {t:'star',dx:60,y:210}, {t:'star',dx:180,y:130}, {t:'star',dx:320} ] }
 ];
 
 
@@ -2402,13 +2417,13 @@ var PATTERNS = [
 
 
 
-var LOW = { top: 100, due: 1410, max: 1880, lead: 300, slow: { pit: 110, mon: 110, puddle: 40 } };
-var lowX = 0, obsRun = 0;
+var LOW = { top: 100, max: 1740, lead: 300, slow: { pit: 110, mon: 110, puddle: 40 } };
+var lowX = 0;
 function lowLate(end) { return end > lowX + LOW.max * S; }
 function pushStar(x, y) {
 var o = { t:'star', x:x, y:y, ph: rnd(0, TAU) };
 objs.push(o);
-if (y <= LOW.top * S) { lowX = Math.max(lowX, x); obsRun = 0; }
+if (y <= LOW.top * S) lowX = Math.max(lowX, x);
 return o;
 }
 
@@ -2460,31 +2475,41 @@ lowTrail(carX + 330 * S, 3);
 function welcomeStars(x) {
 for (var i = 0; i < 3; i++) pushStar(x + i * 96 * S, 86 * S);
 }
+
+
+
+var OBS = ['ramp', 'cone', 'puddle', 'plat', 'pit', 'mon'], kindX = {};
+function nextObs(un) {
+var best = null, bv = 1e9, v, i;
+for (i = 0; i < OBS.length; i++) {
+if (!un[OBS[i]] || (OBS[i] === 'mon' && monBlocked())) continue;
+v = (kindX[OBS[i]] || -1e5 * (15 - i)) + rnd(0, 2000) * S;
+if (v < bv) { bv = v; best = OBS[i]; }
+}
+return best;
+}
 function spawnEndless(x) {
 if (!metEl.jump0) { welcomeStars(x); return x + 520 * S; }
 x = obsFrom(x);
-if (x - lowX > LOW.due * S || obsRun >= 2) return lowTrail(x, ri(3, 5));
-if (wantEl === 'bucket' || (bucketT <= 0 && !carPaint && RNG() < 0.06)) {
-if (lowLate(x + 700 * S)) return lowTrail(x, 3);
+if (wantEl === 'bucket' || (bucketT <= 0 && !carPaint && RNG() < 0.12)) {
+if (lowLate(x + 700 * S)) x = lowTrail(x, 3);
 var ob = newBucket(x);
 objs.push(ob); markFirst(ob, 'bucket');
-return gap(x, x + rnd(520, 700) * S);
+return x + rnd(520, 700) * S;
 }
 var un = unlockedNow(), pool = [], i;
 var wantItem = wantEl && PROP_KIND[wantEl] ? 'prop' : (wantEl && ROAD_EL[wantEl] ? wantEl : null);
+var ob2 = nextObs(un);
+var kind = wantItem || (x - lastObsX > (kindX[ob2] ? rnd(TUNE.obsMin, TUNE.obsMax) : TUNE.obsMin) * S ? ob2 : null);
 for (i = 0; i < PATTERNS.length; i++)
-if (patternOk(PATTERNS[i], un) && (!wantItem || hasItem(PATTERNS[i], wantItem))) pool.push(PATTERNS[i]);
-if (!pool.length && wantItem) {
-wantEl = null; wantItem = null;
-for (i = 0; i < PATTERNS.length; i++) if (patternOk(PATTERNS[i], un)) pool.push(PATTERNS[i]);
-}
-if (!pool.length) pool = [PATTERNS[0]];
+if (patternOk(PATTERNS[i], un) && (kind ? hasItem(PATTERNS[i], kind) : OBS.indexOf(PATTERNS[i].need[0]) < 0)) pool.push(PATTERNS[i]);
+if (!pool.length) { wantEl = null; pool = [PATTERNS[0]]; }
 var wsum = 0, wi;
 for (wi = 0; wi < pool.length; wi++) wsum += (pool[wi].w || 10);
 var roll = RNG() * wsum, pt = pool[pool.length - 1];
 for (wi = 0; wi < pool.length; wi++) { roll -= (pool[wi].w || 10); if (roll <= 0) { pt = pool[wi]; break; } }
-if (patternLate(pt, x)) return lowTrail(x, ri(3, 5));
-var platH = 0, obs0 = obsRun, lowWas = lowX;
+if (patternLate(pt, x)) x = lowTrail(x, 4);
+var platH = 0;
 
 if (pt.chain && ++platN % 2 === 0) {
 var tall = RNG() < 0.35;
@@ -2502,7 +2527,8 @@ px3 += w3 + rnd(115, 185) * S;
 if (tall && step3 < 3) { hh3 += rnd(70, 100) * S; step3++; }
 else hh3 = clamp(hh3 + rnd(-28, 28) * S, 105 * S, 420 * S);
 }
-return px3 + rnd(520, 720) * S;
+kindX.plat = obsMark(px3);
+return px3 + rnd(360, 520) * S;
 }
 
 for (i = 0; i < pt.items.length; i++) {
@@ -2516,8 +2542,7 @@ else if (it.t === 'puddle')    o = { t:'puddle', x:px2, w:rnd(80, 120) * S, done
 else if (it.t === 'ramp')      o = { t:'ramp', x:px2, w:132 * S, h:76 * S };
 else if (it.t === 'plat')    { platH = rnd(115, 165) * S; o = { t:'plat', x:px2, w:rnd(250, 330) * S, h:platH }; }
 else if (it.t === 'pit')       o = { t:'pit', x:px2, w:150 * S };
-else if (it.t === 'mon')       o = { t:'mon', x:px2, ph:0, hit:false,
-skin: pick(['monster_a','monster_b','monster_c','monster_d']) };
+else if (it.t === 'mon')       o = newMon(px2);
 else if (it.t === 'prop')      o = { t:'prop', x:px2, ph: rnd(0, TAU),
 kind: wantEl && PROP_KIND[wantEl] ? wantEl : pick((TH().props || ['tree','house','bush']).concat(TH().extra || [])) };
 else if (it.t === 'traffic') {
@@ -2532,13 +2557,11 @@ else if (it.t === 'ball')      o = { t:'ball', x:px2, ph: rnd(0, TAU), hit:false
 else if (it.t === 'hedgehog')  o = { t:'hedgehog', x:px2, ph: rnd(0, TAU) };
 else if (it.t === 'coin')      o = { t:'coin', x:px2, y: 95 * S, ph: rnd(0, TAU) };
 if (!o) continue;
-if (/^(cone|puddle|ball|pit|mon)$/.test(it.t)) { obsMark(px2); obsRun++; lowX -= (LOW.slow[it.t] || 0) * S; }
+if (OBS.indexOf(it.t) >= 0 || it.t === 'ball') { kindX[it.t] = obsMark(px2); lowX -= (LOW.slow[it.t] || 0) * S; }
 objs.push(o);
 markFirst(o, it.t === 'prop' ? o.kind : it.t);
 }
-if (obsRun === obs0 && lowX === lowWas) obsRun = 0;
-var len = pt.len * S + (pt.items[pt.items.length - 1].t === 'plat' ? 0 : 0);
-return x + len + rnd(pt.rest[0], pt.rest[1]) * S;
+return x + pt.len * S + rnd(pt.rest[0], pt.rest[1]) * S;
 }
 
 
@@ -2804,7 +2827,7 @@ tapZone(W / 2, H / 2, W, H, function () { if (outOfFuel) action(); });
 
 function firstLessons() {
 var k = !metEl.jump0 ? 'jump0' : !metEl.gas0 && nextLessonKey() === 'gas0' ? 'gas0' : null;
-if (!k || outOfFuel) return false;
+if (!k || outOfFuel || trainNear()) return false;
 if (!Stats.canTeach(LESSONS['el_' + k].word)) { metEl[k] = 1; return false; }
 if (k === 'jump0' && !schoolCone && rideT >= TUNE.firstCone) spawnSchoolCone();
 if (rideT < (rideLes ? TUNE.secondLesson : TUNE.firstLesson)) return false;
@@ -2813,6 +2836,10 @@ if (!grounded || groundT < 0.3 || ghRamp) return false;
 metEl[k] = 1; idleT = 0;
 toLesson('el_' + k);
 return true;
+}
+
+function trainNear() {
+return !story && objs.some(function (o) { return o.t === 'rail' && o.train && carX < o.x + 60 * S; });
 }
 function updatePlay(dt) {
 var cw = vehW(car.id, car.h * S), ch = car.h * S;
@@ -2980,7 +3007,8 @@ noteStars();
 
 
 idleT += dt;
-if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && idleN < 3) {
+var tn = trainNear();
+if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && !robot.on && !tn && idleN < 3) {
 idleT = 0; idleN++;
 if (voiceCtl && learned.jump) A.say('Скажи прыжок — и машинка подпрыгнет!');
 else if (TOUCH) { padHint(true); A.say('Нажимай на кнопку — прыгай!'); }
@@ -3007,16 +3035,16 @@ if (wantT > 12) wantEl = null;
 if (wordArmed && !armedObj()) wordArmed = false;
 var nk = nextLessonKey();
 robotSoon = (nk === 'robot' && wordT >= wordDue - TUNE.monQuiet)
-|| (!nk && !robot.on && robotT >= robotDue - TUNE.monQuiet);
+|| (!nk && !robot.on && robotT >= robotDue - TUNE.monQuiet && !!unlockedNow().robot);
 var hold = rideLes > 0 && rideT < TUNE.secondLesson;
-if (nk && nk !== 'jump0' && nk !== 'gas0' && !hold && !wantEl && !wordArmed && !robot.on
+if (nk && nk !== 'jump0' && nk !== 'gas0' && !hold && !wantEl && !wordArmed && !robot.on && !tn
 && wordT >= wordDue - (nk === 'robot' ? 0 : TUNE.wordLead)) {
 orderWord(nk);
 if (state !== 'play') return;
 }
 if (!robot.on && !wantEl && !wordArmed) {
 robotT += dt * (nk ? 1 / TUNE.robotIdle : 1);
-if (robotT >= robotDue && unlockedNow().robot && state === 'play') startChase(false);
+if (robotT >= robotDue && unlockedNow().robot && state === 'play' && !tn) startChase(false);
 }
 if (robot.on && !robot.flee) {
 robot.life += dt;
@@ -3064,7 +3092,7 @@ var o = objs[q];
 if (o.x < carX - Math.max(W * 0.7, CARX + 420 * S)) {
 objs.splice(q, 1); continue; }
 o.ph = (o.ph || 0) + dt;
-if (o.lesson && !outOfFuel) {
+if (o.lesson && !outOfFuel && (!tn || o.t === 'rail')) {
 var lsx = (o.x - carX) + CARX;
 if (lsx < W * 0.68 && lsx > W * 0.22) { o.lesson = false; toLesson(o.lessonKey || 'jump', o); return; }
 if (lsx <= W * 0.22) {
@@ -3113,17 +3141,19 @@ o.train = 1; o.p = 0; o.cars = ri(2, 4); A.bell();
 }
 if (o.train) {
 o.p += dt / TUNE.trainPass;
-if (o.p > 0.06 && !o.said) { o.said = 1; if (!A.talking()) A.say('Его надо перепрыгнуть!'); }
-if (!o.met && o.p > 0.12) { o.met = 1; markFirst(o, 'train'); }
+if (!o.met && o.p > 0.06) { o.met = 1; markFirst(o, 'train'); }
+if (o.p > 0.06 && !o.said && !o.lesson) { o.said = 1; if (!A.talking()) A.say('Его надо перепрыгнуть!'); }
 
+if (o.said && vy > 0) o.ok = 1;
+if (o.ok && !outOfFuel && vy <= 0 && carY < 70 * S && Math.abs(carX - o.x) < 60 * S + spd * 0.1 && trainOnLane(o)) { jumps = 0; jumpGo(cw); }
 
 if (!outOfFuel && trainOnLane(o) && Math.abs(carX - o.x) < 60 * S) {
-if (carY < 60 * S) { o.train = 0; o.done = 1; toBreakdown('train'); return; }
+if (carY < 60 * S && !o.ok) { o.train = 0; o.done = 1; toBreakdown('train'); return; }
 o.flying = 1;
 }
 if (o.flying && !o.over && carX > o.x + 60 * S) {
 o.over = 1; stars += 3; bumpRow(); A.coin(6);
-if (!A.talking()) A.say('Здорово!');
+if (!A.talking() && !lessonSoon()) A.say('Здорово!');
 popText('ПЕРЕПРЫГНУЛ!', o.x, 150 * S, '#7bd66b');
 burst(o.x, 60 * S, 14, ['#7bd66b', '#ffd93d', '#fff'], 280 * S, 'spark');
 }
@@ -3188,7 +3218,7 @@ objs.splice(q, 1); continue;
 } else if (o.t === 'fuel' && !o.help) {
 var fy = o.y + Math.sin(o.ph * 2.2) * 8 * S;
 if (bx1 > o.x - 44*S && bx0 < o.x + 44*S && by1 > fy - 52*S && by0 < fy + 52*S) {
-fuel = Math.min(1, fuel + 0.45);
+fuel = Math.min(1, fuel + 0.6);
 A.fuelUp();
 fuelPicks++;
 if (fuelPicks % 10 === 0 && tankMul < 2.0) {

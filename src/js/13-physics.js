@@ -3,7 +3,7 @@
    с 60-й; если ПРЫЖОК уже знаком, единственный урок минуты — ГАЗ. Начинаем только на земле. */
 function firstLessons() {
   var k = !metEl.jump0 ? 'jump0' : !metEl.gas0 && nextLessonKey() === 'gas0' ? 'gas0' : null;
-  if (!k || outOfFuel) return false;
+  if (!k || outOfFuel || trainNear()) return false;
   if (!Stats.canTeach(LESSONS['el_' + k].word)) { metEl[k] = 1; return false; }   // уже знает — очередь идёт дальше
   if (k === 'jump0' && !schoolCone && rideT >= TUNE.firstCone) spawnSchoolCone();
   if (rideT < (rideLes ? TUNE.secondLesson : TUNE.firstLesson)) return false;
@@ -12,6 +12,10 @@ function firstLessons() {
   metEl[k] = 1; idleT = 0;                                      // подсказка «нажимай пробел» не повторяет урок
   toLesson('el_' + k);
   return true;
+}
+/* Поезд уже идёт к переезду: до проезда ни урока слова, ни погони, ни подсказки простоя. */
+function trainNear() {
+  return !story && objs.some(function (o) { return o.t === 'rail' && o.train && carX < o.x + 60 * S; });
 }
 function updatePlay(dt) {
   var cw = vehW(car.id, car.h * S), ch = car.h * S;
@@ -179,7 +183,8 @@ function updatePlay(dt) {
      срабатывала даже у активного ребёнка: idleT рос от времени, а не от безделья.
      Теперь его обнуляет любое действие, а интервал растёт: 15 → 24 → 38 с. */
   idleT += dt;
-  if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && idleN < 3) {
+  var tn = trainNear();
+  if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && !robot.on && !tn && idleN < 3) {
     idleT = 0; idleN++;
     if (voiceCtl && learned.jump) A.say('Скажи прыжок — и машинка подпрыгнет!');
     else if (TOUCH) { padHint(true); A.say('Нажимай на кнопку — прыгай!'); }   // на телефоне пробела нет: стрелка над кнопкой и своя фраза
@@ -206,16 +211,16 @@ function updatePlay(dt) {
     if (wordArmed && !armedObj()) wordArmed = false;                       // тег потерян — не ждём
     var nk = nextLessonKey();
     robotSoon = (nk === 'robot' && wordT >= wordDue - TUNE.monQuiet)
-             || (!nk && !robot.on && robotT >= robotDue - TUNE.monQuiet);
+             || (!nk && !robot.on && robotT >= robotDue - TUNE.monQuiet && !!unlockedNow().robot);
     var hold = rideLes > 0 && rideT < TUNE.secondLesson;   // урок в этой минуте уже был — новых слов не заказываем
-    if (nk && nk !== 'jump0' && nk !== 'gas0' && !hold && !wantEl && !wordArmed && !robot.on
+    if (nk && nk !== 'jump0' && nk !== 'gas0' && !hold && !wantEl && !wordArmed && !robot.on && !tn
         && wordT >= wordDue - (nk === 'robot' ? 0 : TUNE.wordLead)) {
       orderWord(nk);
       if (state !== 'play') return;                    // слово РОБОТ начало урок прямо сейчас
     }
     if (!robot.on && !wantEl && !wordArmed) {          // робот идёт по своему таймеру всегда,
       robotT += dt * (nk ? 1 / TUNE.robotIdle : 1);     // но пока есть чему учиться — вдвое медленнее
-      if (robotT >= robotDue && unlockedNow().robot && state === 'play') startChase(false);
+      if (robotT >= robotDue && unlockedNow().robot && state === 'play' && !tn) startChase(false);
     }
     if (robot.on && !robot.flee) {
       robot.life += dt;
@@ -263,7 +268,7 @@ function updatePlay(dt) {
     if (o.x < carX - Math.max(W * 0.7, CARX + 420 * S)) {   // на узком экране платформа исчезала ещё в кадре
       objs.splice(q, 1); continue; }
     o.ph = (o.ph || 0) + dt;
-    if (o.lesson && !outOfFuel) {
+    if (o.lesson && !outOfFuel && (!tn || o.t === 'rail')) {
       var lsx = (o.x - carX) + CARX;                              // где предмет на экране
       if (lsx < W * 0.68 && lsx > W * 0.22) { o.lesson = false; toLesson(o.lessonKey || 'jump', o); return; }
       if (lsx <= W * 0.22) {                                       // проскочили — слово подождёт следующего раза
@@ -312,17 +317,19 @@ function updatePlay(dt) {
       }
       if (o.train) {
         o.p += dt / TUNE.trainPass;                // 0 — далеко на горизонте, 1 — уехал за нижний край
-        if (o.p > 0.06 && !o.said) { o.said = 1; if (!A.talking()) A.say('Его надо перепрыгнуть!'); }
-        if (!o.met && o.p > 0.12) { o.met = 1; markFirst(o, 'train'); }   // урок пораньше: до полотна ещё есть время
-        // опасно, только пока состав идёт по самой дороге
+        if (!o.met && o.p > 0.06) { o.met = 1; markFirst(o, 'train'); }   // слово ПОЕЗД — до просьбы прыгнуть: урок её обрывал
+        if (o.p > 0.06 && !o.said && !o.lesson) { o.said = 1; if (!A.talking()) A.say('Его надо перепрыгнуть!'); }
+        /* Послушался и прыгнул, когда попросили, — поезд пройден, как бы рано ни прыгнул: у состава машинка подскочит ещё раз. */
+        if (o.said && vy > 0) o.ok = 1;
+        if (o.ok && !outOfFuel && vy <= 0 && carY < 70 * S && Math.abs(carX - o.x) < 60 * S + spd * 0.1 && trainOnLane(o)) { jumps = 0; jumpGo(cw); }
         // опасно, пока хоть один вагон на полотне, машинка на переезде и не в воздухе
         if (!outOfFuel && trainOnLane(o) && Math.abs(carX - o.x) < 60 * S) {
-          if (carY < 60 * S) { o.train = 0; o.done = 1; toBreakdown('train'); return; }
+          if (carY < 60 * S && !o.ok) { o.train = 0; o.done = 1; toBreakdown('train'); return; }
           o.flying = 1;                            // машинка сейчас над составом
         }
         if (o.flying && !o.over && carX > o.x + 60 * S) {   // перепрыгнули состав — награда
           o.over = 1; stars += 3; bumpRow(); A.coin(6);
-          if (!A.talking()) A.say('Здорово!');
+          if (!A.talking() && !lessonSoon()) A.say('Здорово!');
           popText('ПЕРЕПРЫГНУЛ!', o.x, 150 * S, '#7bd66b');
           burst(o.x, 60 * S, 14, ['#7bd66b', '#ffd93d', '#fff'], 280 * S, 'spark');
         }
@@ -387,7 +394,7 @@ function updatePlay(dt) {
     } else if (o.t === 'fuel' && !o.help) {
       var fy = o.y + Math.sin(o.ph * 2.2) * 8 * S;
       if (bx1 > o.x - 44*S && bx0 < o.x + 44*S && by1 > fy - 52*S && by0 < fy + 52*S) {
-        fuel = Math.min(1, fuel + 0.45);
+        fuel = Math.min(1, fuel + 0.6);
         A.fuelUp();
         fuelPicks++;
         if (fuelPicks % 10 === 0 && tankMul < 2.0) {          // десятая канистра — бак побольше
