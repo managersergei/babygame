@@ -123,7 +123,7 @@ function drawHUD() {
   for (var i = 0; i < 10; i++) {
     var x = 34 * S + i * 40 * S, y = 148 * S;
     g.save(); g.globalAlpha = i < row ? 1 : 0.5;   // 0,28 на подложке давало серое пятно вместо ряда
-    var im = shot3('star') || IMG.star;
+    var im = shot3('star') || imgOf('star');
     var isNew = (i === row - 1);                   // только что полученная — подпрыгивает
     if (ok(im)) { var h = (i < row ? 40 * S : 32 * S) * (isNew ? 1 + 0.25 * Math.max(0, 1 - (T - starPopT) * 5) : 1),
                   w = iw(im) * (h / ih(im));

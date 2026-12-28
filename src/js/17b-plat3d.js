@@ -1132,7 +1132,7 @@ var Plat3D = (function () {
       } else if (t === 'mon') {
         var hop2 = Math.abs(Math.sin((o.ph || 0) * 5)) * 10 * S;
         var msk = (o.skin || 'monster_a') + (Math.floor(T * 3.6 + (o.ph || 0)) % 2 ? '_run' : '');
-        if (!ok(IMG[msk])) msk = o.skin || 'monster_a';
+        if (!ok(imgOf(msk))) msk = o.skin || 'monster_a';
         blob(x, zO, 0.38, 0.14);
         bb(msk, x, (hop2 - 6 * S) * u, zO, 96 * S * u, { rot: Math.sin(o.ph * 5) * 0.08 });
       } else if (t === 'tlight') {
@@ -1458,7 +1458,7 @@ var Plat3D = (function () {
       put(M.cloud, n++, i * 11 - cw + c1 * 5, 12 + c2 * 7, -45 - c1 * 20, 1.0 + c2 * 0.6, 0.7 + c1 * 0.3, 1);
     }
     done(M.cloud, n);
-    var sunIm = IMG.sun;
+    var sunIm = imgOf('sun');
     M.sun.visible = !!th.sun && ok(sunIm) && night < 0.6;
     if (M.sun.visible) {
       if (mats.sun.map !== texOf(sunIm)) { mats.sun.map = texOf(sunIm); mats.sun.needsUpdate = true; }
@@ -1683,3 +1683,4 @@ var Plat3D = (function () {
     }
   };
 })();
+imgStart();                                  // картинки (03-images.js): в 2D — все сразу, в 3D — только нужные

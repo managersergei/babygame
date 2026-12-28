@@ -77,6 +77,8 @@ function bg3() {
 }
 /* Решает только небо, раз в кадр: иначе снимок, готовый посреди кадра, гасил дорогу под уже нарисованным 2D-небом. */
 function bg3Ready() { return bg3On && !bg3Raw; }
+/* Снимок фона ещё делается или как раз проявляется: 2D-слои видны доли секунды. */
+function bg3Soon() { return !!BG3[state] && (bg3Raw || (!bg3On && Plat3D.stats().st !== -1 && !Plat3D.stats().bdDead)); }
 function drawBg3(b) {
   var a = b.t0 ? clamp((performance.now() - b.t0) / 400, 0, 1) : 1;
   if (a < 1) { bg3Raw = true; drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps(); bg3Raw = false; }

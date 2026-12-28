@@ -81,7 +81,7 @@ function frameOf(name, ph) {
   var c = a.seq.charAt(i);
   if (c === 'a') return name;
   var v = name + '_' + c;
-  return ok(IMG[v]) ? v : name;
+  return ok(imgOf(v)) ? v : name;
 }
 var ASSETS = ['monster','fire','race','police',
               'star','balloon','cone','ramp','arch','cloud','tree','house','bush','sun','fuel','wheel'];
@@ -117,21 +117,77 @@ ASSETS.push('monster_body', 'monster_tire',        // части ригован�
    frameOf() просто всегда возвращает базовое имя и игра выглядит как до правки. */
 for (var an in ANIM) { if (ANIM.hasOwnProperty(an)) ASSETS.push(an + '_b', an + '_c'); }   // кадры выпущены 09.09.2026, tools/gen_frames.py
 /* Две фазы: первые CORE_N картинок (машинки, дорога, база) — и игра стартует,
-   остальное догружается фоном; чего ещё нет, spr() просто пропускает. */
-var CORE_N = 16, coreDone = 0;
-ASSETS.forEach(function (n, idx) {
-  var im = new Image();
-  im.onload = im.onerror = function () {
-    loadedN++;
-    if (idx < CORE_N) {
-      coreDone++;
-      document.getElementById('barIn').style.width = (coreDone / CORE_N * 100) + '%';
-      if (coreDone === CORE_N) ready();
+   остальное догружается фоном; чего ещё нет, spr() просто пропускает.
+   Так грузится 2D-игра. В 3D на первых экранах вместо картинок стоят снимки моделей — см. imgStart(). */
+var CORE_N = 16, coreDone = 0, LEAN = false, KNOWN = {};
+ASSETS.forEach(function (n) { KNOWN[n] = 1; });
+function barTo(k) { document.getElementById('barIn').style.width = (k * 100) + '%'; }
+function imgAll() {
+  LEAN = false;
+  ASSETS.forEach(function (n, idx) {
+    var im = IMG[n], old = !!im;
+    function done() {
+      loadedN++;
+      if (idx < CORE_N) { coreDone++; barTo(coreDone / CORE_N); if (coreDone === CORE_N) ready(); }
     }
-  };
-  im.src = assetPath(n);
-  IMG[n] = im;
-});
+    if (!old) im = new Image();
+    else if (im.complete) { done(); return; }
+    im.onload = im.onerror = done;
+    if (!old) { im.src = assetPath(n); IMG[n] = im; }
+  });
+}
+function loadImg(n, low) {
+  if (!IMG[n]) { var im = new Image(); if (low) im.fetchPriority = 'low'; im.src = assetPath(n); IMG[n] = im; }
+  return IMG[n];
+}
+/* 3D-игра (LEAN): под заставкой едут three.js, модели героев и солнце, там же снимается фон гаража — и он сразу стоит
+   целиком. Картинка грузится, когда её правда собрались рисовать (imgLate) или в тишине после старта (imgIdle).
+   3D не вышло (нет модуля, сломалась модель, сторож увёл в 2D) — imgAll(), то есть прежняя игра. Модели едут дольше LEAN_MAX —
+   заставку снимает подстраховка на 8-й секунде (38-loop.js), и гараж дозаказывает свои 2D-картинки, пока модели в пути. */
+var LEAN_MAX = 7500, leanSlow = false;
+function imgStart() {
+  if (R3D.want(P3.on)) Hero3D.load();
+  if (!R3D.want(P3.on) || R3D.dead()) { imgAll(); return; }
+  LEAN = true;
+  var t0 = performance.now(), after = 0, sun = loadImg('sun'), sw0 = 'serviceWorker' in navigator && !!navigator.serviceWorker.controller;
+  (function step() {
+    if (Hero3D.state() < 0 || R3D.dead()) { imgAll(); return; }
+    if (performance.now() - t0 > LEAN_MAX) leanSlow = true;
+    var go = leanSlow && state !== 'load';
+    if (!go && Hero3D.state() === 2 && R3D.ready() && sun.complete) {
+      if (!after) fit();
+      Plat3D.on();                                          // снимки моделей — по одному за шаг
+      var b = Plat3D.backdrop();
+      if (b) b.t0 = 0;                                      // под заставкой проявлять нечего
+      go = !!b || ++after > 60 || Plat3D.stats().bdDead;
+    }
+    barTo(((R3D.ready() ? 3 : 0) + Hero3D.got() + (go ? 2 : 0)) / 9);
+    if (!go) { setTimeout(step, 16); return; }
+    ready(); imgIdle(sw0);
+  })();
+}
+/* Картинки нет в памяти, а её рисуют. Пока фон экрана вот-вот сменится снимком, 2D-деревья под ним не заказываем. */
+function imgLate(name) {
+  if (!R3D.want(P3.on) || R3D.dead() || Hero3D.state() < 0) { imgAll(); return IMG[name]; }
+  return KNOWN[name] && (leanSlow || !bg3Soon()) ? loadImg(name) : undefined;
+}
+/* Тихая докачка по одной: сперва то, что 3D-игра рисует картинкой в поездке и на итогах, потом запас для 2D (откат и игра
+   без сети: service worker кладёт в кеш всё, что прошло через него). При «экономии трафика» запас не качаем. */
+var LEAN_FIRST = ['cloud', 'monster_a', 'monster_a_run', 'monster_b', 'monster_b_run', 'monster_c', 'monster_c_run', 'monster_d', 'monster_d_run', 'robot', 'arch'];
+function imgIdle(sw0) {
+  var t0 = performance.now(), nc = navigator.connection, i = 0, sw = 'serviceWorker' in navigator && location.protocol === 'https:';
+  var q = nc && nc.saveData ? LEAN_FIRST.concat(ASSETS.slice(0, 4)) : LEAN_FIRST.concat(ASSETS);
+  (function next() {
+    if (!LEAN) return;                                      // уже грузится всё сразу
+    var dt = performance.now() - t0, ctl = sw && navigator.serviceWorker.controller;
+    if (dt < 4000 || (sw && !ctl && dt < 15000)) { setTimeout(next, 500); return; }
+    while (i < q.length && IMG[q[i]]) i++;
+    if (i < q.length) {
+      var im = loadImg(q[i], true);
+      im.onload = im.onerror = function () { setTimeout(next, 60); };
+    } else if (ctl && !sw0) Hero3D.files().concat(assetPath('sun')).forEach(function (u) { fetch(u).catch(function () {}); });   // первый визит: модели пришли до service worker — отдаём ему из кеша браузера
+  })();
+}
 function ok(im) { return im && (im.naturalWidth > 0 || im.width > 0) && (im.complete !== false); }
 function iw(im) { return im.naturalWidth || im.width; }
 function ih(im) { return im.naturalHeight || im.height; }
@@ -176,7 +232,7 @@ function imgOf(name) {
     var sk = carSkin(name);
     if (sk !== name) { var v = lazyImg(sk); if (ok(v)) return v; }
   }
-  return IMG[name];
+  return IMG[name] || (LEAN ? imgLate(name) : undefined);
 }
 
 /* Куда смотрит спрайт В ФАЙЛЕ: 1 — вправо, -1 — влево. Та же таблица, что WORLD_FACE в
@@ -205,8 +261,9 @@ function heroLate(name) { return typeof Hero3D !== 'undefined' && R3D.want(P3.on
 
 /** Спрайт. Якорь — низ-центр (или центр, если o.mid). */
 function spr(name, x, y, h, o) {
-  var im = shot3(name) || imgOf(name); if (!ok(im)) return 0;
-  if (heroLate(name)) return 0;
+  var im = shot3(name);
+  if (!im) { if (heroLate(name)) return 0; im = imgOf(name); }
+  if (!ok(im)) return 0;
   o = o || {};
   if (PROBE && PROBE.length < 4000) PROBE.push({ n: name, x: x, y: y, sx: o.sx || 1, rot: o.rot || 0, carX: carX, st: state });
   var k = h / ih(im), w = iw(im) * k;
@@ -225,7 +282,14 @@ function spr(name, x, y, h, o) {
   g.restore();
   return w;
 }
-function sprW(name, h) { var im = imgOf(name); return ok(im) ? iw(im) * (h / ih(im)) : h; }
+/* Ширина к высоте у самих файлов: хитбоксы и тени в 3D считаются по ним, а картинку ради этого не качаем.
+   Скины машинок — того же размера, что база. Сверяет tools/assets-test.mjs. */
+var ASPECT = { monster: 640 / 549, fire: 640 / 624, race: 640 / 369, police: 640 / 501, house: 640 / 621, star: 640 / 628, fuel: 563 / 640,
+               cone: 485 / 640, ball: 611 / 640, hedgehog: 624 / 640, haystack: 640 / 487, balloon: 339 / 640 };
+function sprW(name, h) {
+  if (LEAN && ASPECT[name]) return h * ASPECT[name];
+  var im = imgOf(name); return ok(im) ? iw(im) * (h / ih(im)) : h;
+}
 
 function roundRect(x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);

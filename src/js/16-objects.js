@@ -84,7 +84,7 @@ function drawObjs() {
     } else if (o.t === 'star') {
       var bob = Math.sin(o.ph * 2.4) * 10 * S;
       g.save(); g.translate(sx, GY - o.y - bob); g.rotate(Math.sin(o.ph * 1.7) * 0.22);
-      var im = IMG.star;
+      var im = imgOf('star');
       if (ok(im)) { var h = 60 * S, w = iw(im) * (h / ih(im));
                     g.drawImage(im, -w / 2, -h / 2, w, h); }
       g.restore();
@@ -258,7 +258,7 @@ function drawObjs() {
       g.save(); g.globalAlpha = 0.3; g.fillStyle = shColor();
       g.beginPath(); g.ellipse(sx, GY + 8 * S, 34 * S, 8 * S, 0, 0, TAU); g.fill(); g.restore();
       var msk = (o.skin || 'monster_a') + (Math.floor(T * 3.6 + (o.ph || 0)) % 2 ? '_run' : '');   // 1,8 шага в секунду, и соседи не в такт
-      if (!ok(IMG[msk])) msk = o.skin || 'monster_a';
+      if (!ok(imgOf(msk))) msk = o.skin || 'monster_a';
       spr(msk, sx, GY + 6 * S - hop2, mh2, { rot: Math.sin(o.ph * 5) * 0.08 });
     } else if (o.t === 'tlight') {
       var base = GY + 6 * S;

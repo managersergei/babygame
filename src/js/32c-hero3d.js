@@ -323,5 +323,8 @@ var Hero3D = (function () {
     return SHOT[key];
   }
 
-  return { wheelShot: wheelShot, load: load, has: has, wait: wait, make: make, blink: blink, shot: shot, pose: pose, frame: frameOf3, state: function () { return st; } };
+  return { wheelShot: wheelShot, load: load, has: has, wait: wait, make: make, blink: blink, shot: shot, pose: pose, frame: frameOf3,
+    got: function () { return Object.keys(M).length; },
+    files: function () { return ['vendor/three/loaders/GLTFLoader.js', 'vendor/three/utils/BufferGeometryUtils.js', DIR + 'Textures/colormap.png'].concat(Object.keys(FILES).map(function (n) { return DIR + FILES[n]; })); },
+    state: function () { return st; } };
 })();
