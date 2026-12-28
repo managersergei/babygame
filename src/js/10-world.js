@@ -5,6 +5,7 @@ function resetWorld() {
   carX = 0; carY = 0; vy = 0; spd = easy ? EASYSPD : CRUISE;
   grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = -1e9; breakN = 0; railT = 0;
   stars = 0; row = 0; combo = 0; nextX = W * 0.9; lastFuelX = 0; fuelPicks = 0; tankMul = 1; bestShown = 0; tune();
+  lowX = 0; obsRun = 0;
   archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; idleN = 0;
   fuel = 1; outOfFuel = false; emptyShown = false; beepT = 0; lowT = 0; refuels = 0;
 }
@@ -18,8 +19,12 @@ function spawnAhead() {
   var guard = 0;
   while (nextX < carX + W * 1.5 && guard++ < 40) {
     var x = obsFrom(nextX), r = RNG();
+    var rhythm = !story && metEl.jump0;              // после ПРЫЖКА дорогу ведёт правило низких звёзд
 
+    /* Переезд или предмет слова отодвинул дорогу слишком далеко — звёзды встают до него. */
+    if (rhythm && x > nextX && x + LOW.lead * S > lowX + LOW.max * S) { nextX = lowTrail(nextX, 3); continue; }
     if (archPending) {
+      if (rhythm && lowLate(x + 900 * S)) lowStars(x, 3);          // дорожка подводит к радуге
       objs.push({ t:'arch', x: x + 260 * S, h: 340 * S, used: false, gate: true });   // радуга-ворота: за ней новая локация
       nextX = x + 900 * S; archPending = false; continue;
     }
@@ -32,6 +37,7 @@ function spawnAhead() {
     }
     // канистра обязательно появляется раз в ~1100 px пути
     if (x - lastFuelX > TUNE.fuelEvery * S || (!story && wantEl === 'fuel')) {
+      if (rhythm && lowLate(x + 720 * S)) { lowStars(x, 3); x += 290 * S; }   // …и к канистре
       spawnFuel(x);
       if (!story) markFirst(objs[objs.length - 1], 'fuel');
       nextX = x + rnd(560, 720) * S;
@@ -206,6 +212,7 @@ function forceSpawn(k) {
   else if (k === 'fuel')     o = { t:'fuel', x:x, y: 58 * S, ph: rnd(0, TAU) };   // без y канистра ложилась на асфальт
   else if (k === 'bucket')   o = { t:'bucket', x:x, ph: rnd(0, TAU), col: pick(BUCKETS) };   // без col падала и отрисовка, и сбор
   if (!o) { wantEl = null; return; }
+  if (o.t === 'star') lowX = Math.max(lowX, x);
   if (/^(cone|puddle|ball|pit|mon)$/.test(o.t)) obsMark(x);
   objs.push(o);
   EV('force', k);
@@ -301,8 +308,8 @@ var PATTERNS = [
       {t:'balloon',dx:0,y:180}, {t:'balloon',dx:110,y:255}, {t:'balloon',dx:220,y:180} ] },
   { need:['cone'],        len: 480, rest:[520, 700], items:[
       {t:'cone',dx:0}, {t:'cone',dx:440} ] },
-  { need:['cone'],        len: 920, rest:[560, 760], w: 3, items:[      // редко — ряд из трёх
-      {t:'cone',dx:0}, {t:'cone',dx:440}, {t:'cone',dx:880} ] },
+  { need:['cone'],        len: 920, rest:[560, 760], w: 3, items:[      // редко — ряд из трёх, между ними по низкой звезде
+      {t:'cone',dx:0}, {t:'star',dx:220}, {t:'cone',dx:440}, {t:'star',dx:660}, {t:'cone',dx:880} ] },
   { need:['puddle'],      len: 200, rest:[480, 660], items:[ {t:'puddle',dx:0} ] },
   { need:['cone','puddle'], len: 560, rest:[560, 760], items:[
       {t:'cone',dx:0}, {t:'puddle',dx:460} ] },
@@ -326,13 +333,76 @@ var PATTERNS = [
       {t:'mon',dx:0}, {t:'star',dx:60,y:210}, {t:'star',dx:180,y:130} ] }
 ];
 
+/* ═════ НИЗКИЕ ЗВЁЗДЫ: НЕ РЕЖЕ 8 С ═════
+   Низкая — не выше LOW.top: берётся с дороги, прыгать не надо. lowX — мировой x последней из них,
+   obsRun — сколько препятствий подряд уже поставлено после неё. Сброс — resetWorld().
+   due: столько пути без низкой звезды — следующей идёт дорожка; max: дальше этого звезду не
+   отодвигает ничто, ни связка, ни канистра, ни радуга (1880 px — 8 с на крейсерских 235 px/с).
+   slow: помеха тормозит машинку, и за те же 8 с она проедет на столько меньше. */
+var LOW = { top: 100, due: 1410, max: 1880, lead: 300, slow: { pit: 110, mon: 110, puddle: 40 } };
+var lowX = 0, obsRun = 0;
+function lowLate(end) { return end > lowX + LOW.max * S; }
+function pushStar(x, y) {
+  var o = { t:'star', x:x, y:y, ph: rnd(0, TAU) };
+  objs.push(o);
+  if (y <= LOW.top * S) { lowX = Math.max(lowX, x); obsRun = 0; }
+  return o;
+}
+/* n низких звёзд с шагом 92·S. Возвращает x последней. */
+function lowStars(x, n) {
+  for (var i = 0; i < n; i++) markFirst(pushStar(x + i * 92 * S, 86 * S), 'star');
+  return x + (n - 1) * 92 * S;
+}
+/* Свободно ли место для низкой звезды: рядом нет ни помехи, ни канистры. */
+function lowFree(x) {
+  for (var i = 0; i < objs.length; i++)
+    if (/^(cone|puddle|ball|pit|mon|rail|fuel)$/.test(objs[i].t) && Math.abs(objs[i].x - x) < 100 * S) return false;
+  return true;
+}
+/* Дорожка с отдыхом после неё. Занятое место звезда пропускает и встаёт за ним. Если так первая
+   звезда уходит за предел (на пути переезд), одну ставим перед помехой. */
+function lowTrail(x, n) {
+  var a = x, b = x, k;
+  for (k = 0; k < 20 && !lowFree(a); k++) a += 92 * S;
+  if (lowLate(a)) {
+    for (k = 0; k < 8 && !lowFree(b); k++) b -= 46 * S;
+    if (b < a && scr({ x: b }) > W + 40 * S) lowStars(b, 1);
+  }
+  for (k = 0; n > 0 && k < 40; k++, a += 92 * S)
+    if (lowFree(a)) { lowStars(a, 1); n--; }
+  return a + rnd(330, 470) * S;
+}
+/* Связка не должна увести следующую низкую звезду дальше LOW.max: ни до первой своей звезды, ни после последней. */
+function patternLate(pt, x) {
+  var from = lowX, it, i;
+  if (pt.chain && platN % 2) return lowLate(x + 500 * S);   // следующая — эстакада: там низкие звёзды стоят в разрывах
+  for (i = 0; i < pt.items.length; i++) {
+    it = pt.items[i];
+    from -= (LOW.slow[it.t] || 0) * S;
+    if (it.t !== 'star' || it.onPlat || (it.y || 95) > LOW.top) continue;
+    if (x + it.dx * S > from + LOW.max * S) return true;
+    from = x + it.dx * S;
+  }
+  return x + (pt.len + pt.rest[1]) * S > from + LOW.max * S;
+}
+
+/* После мастерской машинка трогается с места — первые звёзды ждут рядом. */
+function starsAfterStop() {
+  if (story || !metEl.jump0) return;
+  for (var i = 0; i < objs.length; i++)
+    if (objs[i].t === 'star' && objs[i].y <= LOW.top * S && objs[i].x > carX && objs[i].x < carX + 360 * S) return;
+  lowTrail(carX + 330 * S, 3);
+}
+
 function welcomeStars(x) {
-  for (var i = 0; i < 3; i++) objs.push({ t:'star', x: x + i * 96 * S, y: 86 * S, ph: rnd(0, TAU) });
+  for (var i = 0; i < 3; i++) pushStar(x + i * 96 * S, 86 * S);
 }
 function spawnEndless(x) {
   if (!metEl.jump0) { welcomeStars(x); return x + 520 * S; }   // до урока прыжка — только звёзды, которые берутся сами
   x = obsFrom(x);                                  // правило дистанции (после переезда и прошлой связки)
+  if (x - lowX > LOW.due * S || obsRun >= 2) return lowTrail(x, ri(3, 5));   // давно без звёзд или два препятствия подряд
   if (wantEl === 'bucket' || RNG() < 0.06) {   // ведро с краской: по заказу слова или изредка
+    if (lowLate(x + 700 * S)) return lowTrail(x, 3);
     var ob = { t:'bucket', x:x, ph:0, col: pick(BUCKETS) };
     objs.push(ob); markFirst(ob, 'bucket');
     return gap(x, x + rnd(520, 700) * S);
@@ -350,7 +420,8 @@ function spawnEndless(x) {
   for (wi = 0; wi < pool.length; wi++) wsum += (pool[wi].w || 10);
   var roll = RNG() * wsum, pt = pool[pool.length - 1];
   for (wi = 0; wi < pool.length; wi++) { roll -= (pool[wi].w || 10); if (roll <= 0) { pt = pool[wi]; break; } }
-  var platH = 0;
+  if (patternLate(pt, x)) return lowTrail(x, ri(3, 5));
+  var platH = 0, obs0 = obsRun, lowWas = lowX;
 
   if (pt.chain && ++platN % 2 === 0) {             // каждая вторая — целая эстакада
     var tall = RNG() < 0.35;                 // иногда — высокая эстакада
@@ -362,6 +433,8 @@ function spawnEndless(x) {
       if (!first) { first = o3; markFirst(o3, 'plat'); }
       objs.push({ t:'star', x: px3 + w3 * 0.5, y: hh3 + 55 * S, ph: rnd(0, TAU) });
       if (c3 < cnt - 1) objs.push({ t:'star', x: px3 + w3 + 70 * S, y: hh3 + 110 * S, ph: rnd(0, TAU) });
+      /* Кто едет понизу, тоже собирает: в разрыве — низкая звезда. Обязательно в последнем, дальше — по пути. */
+      if (c3 < cnt - 1 && (c3 === cnt - 2 || px3 + w3 + 70 * S - lowX > 900 * S)) pushStar(px3 + w3 + 70 * S, 86 * S);
       px3 += w3 + rnd(115, 185) * S;               // разрыв, который перепрыгивается
       if (tall && step3 < 3) { hh3 += rnd(70, 100) * S; step3++; }   // ступеньками вверх
       else hh3 = clamp(hh3 + rnd(-28, 28) * S, 105 * S, 420 * S);
@@ -373,7 +446,7 @@ function spawnEndless(x) {
     var it = pt.items[i], px2 = x + it.dx * S, o = null;
     if (it.t === 'star') {
       var sy = it.onPlat ? platH + 55 * S : (it.y || 95) * S;
-      o = { t:'star', x:px2, y:sy, ph:rnd(0, TAU) };
+      markFirst(pushStar(px2, sy), 'star'); continue;
     } else if (it.t === 'balloon') o = { t:'balloon', x:px2, y:(it.y || 200) * S, ph:rnd(0, TAU) };
     else if (it.t === 'cone')      o = { t:'cone', x:px2, y:0, hit:false };
     else if (it.t === 'puddle')    o = { t:'puddle', x:px2, w:rnd(80, 120) * S, done:false };
@@ -396,10 +469,11 @@ function spawnEndless(x) {
     else if (it.t === 'hedgehog')  o = { t:'hedgehog', x:px2, ph: rnd(0, TAU) };
     else if (it.t === 'coin')      o = { t:'coin', x:px2, y: 95 * S, ph: rnd(0, TAU) };
     if (!o) continue;
-    if (/^(cone|puddle|ball|pit|mon)$/.test(it.t)) obsMark(px2);
+    if (/^(cone|puddle|ball|pit|mon)$/.test(it.t)) { obsMark(px2); obsRun++; lowX -= (LOW.slow[it.t] || 0) * S; }
     objs.push(o);
     markFirst(o, it.t === 'prop' ? o.kind : it.t);
   }
+  if (obsRun === obs0 && lowX === lowWas) obsRun = 0;   // связка без препятствий — счёт «подряд» прерван
   var len = pt.len * S + (pt.items[pt.items.length - 1].t === 'plat' ? 0 : 0);
   return x + len + rnd(pt.rest[0], pt.rest[1]) * S;   // связка, потом отдых
 }

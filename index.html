@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-704acdf70a';
+var BUILD_ID = 'src-0d6cbf15cd';
 
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -1941,6 +1941,7 @@ function resetWorld() {
   carX = 0; carY = 0; vy = 0; spd = easy ? EASYSPD : CRUISE;
   grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = -1e9; breakN = 0; railT = 0;
   stars = 0; row = 0; combo = 0; nextX = W * 0.9; lastFuelX = 0; fuelPicks = 0; tankMul = 1; bestShown = 0; tune();
+  lowX = 0; obsRun = 0;
   archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; idleN = 0;
   fuel = 1; outOfFuel = false; emptyShown = false; beepT = 0; lowT = 0; refuels = 0;
 }
@@ -1954,8 +1955,12 @@ function spawnAhead() {
   var guard = 0;
   while (nextX < carX + W * 1.5 && guard++ < 40) {
     var x = obsFrom(nextX), r = RNG();
+    var rhythm = !story && metEl.jump0;
 
+
+    if (rhythm && x > nextX && x + LOW.lead * S > lowX + LOW.max * S) { nextX = lowTrail(nextX, 3); continue; }
     if (archPending) {
+      if (rhythm && lowLate(x + 900 * S)) lowStars(x, 3);
       objs.push({ t:'arch', x: x + 260 * S, h: 340 * S, used: false, gate: true });
       nextX = x + 900 * S; archPending = false; continue;
     }
@@ -1968,6 +1973,7 @@ function spawnAhead() {
     }
 
     if (x - lastFuelX > TUNE.fuelEvery * S || (!story && wantEl === 'fuel')) {
+      if (rhythm && lowLate(x + 720 * S)) { lowStars(x, 3); x += 290 * S; }
       spawnFuel(x);
       if (!story) markFirst(objs[objs.length - 1], 'fuel');
       nextX = x + rnd(560, 720) * S;
@@ -2142,6 +2148,7 @@ function forceSpawn(k) {
   else if (k === 'fuel')     o = { t:'fuel', x:x, y: 58 * S, ph: rnd(0, TAU) };
   else if (k === 'bucket')   o = { t:'bucket', x:x, ph: rnd(0, TAU), col: pick(BUCKETS) };
   if (!o) { wantEl = null; return; }
+  if (o.t === 'star') lowX = Math.max(lowX, x);
   if (/^(cone|puddle|ball|pit|mon)$/.test(o.t)) obsMark(x);
   objs.push(o);
   EV('force', k);
@@ -2238,7 +2245,7 @@ var PATTERNS = [
   { need:['cone'],        len: 480, rest:[520, 700], items:[
       {t:'cone',dx:0}, {t:'cone',dx:440} ] },
   { need:['cone'],        len: 920, rest:[560, 760], w: 3, items:[
-      {t:'cone',dx:0}, {t:'cone',dx:440}, {t:'cone',dx:880} ] },
+      {t:'cone',dx:0}, {t:'star',dx:220}, {t:'cone',dx:440}, {t:'star',dx:660}, {t:'cone',dx:880} ] },
   { need:['puddle'],      len: 200, rest:[480, 660], items:[ {t:'puddle',dx:0} ] },
   { need:['cone','puddle'], len: 560, rest:[560, 760], items:[
       {t:'cone',dx:0}, {t:'puddle',dx:460} ] },
@@ -2262,13 +2269,76 @@ var PATTERNS = [
       {t:'mon',dx:0}, {t:'star',dx:60,y:210}, {t:'star',dx:180,y:130} ] }
 ];
 
+
+
+
+
+
+
+var LOW = { top: 100, due: 1410, max: 1880, lead: 300, slow: { pit: 110, mon: 110, puddle: 40 } };
+var lowX = 0, obsRun = 0;
+function lowLate(end) { return end > lowX + LOW.max * S; }
+function pushStar(x, y) {
+  var o = { t:'star', x:x, y:y, ph: rnd(0, TAU) };
+  objs.push(o);
+  if (y <= LOW.top * S) { lowX = Math.max(lowX, x); obsRun = 0; }
+  return o;
+}
+
+function lowStars(x, n) {
+  for (var i = 0; i < n; i++) markFirst(pushStar(x + i * 92 * S, 86 * S), 'star');
+  return x + (n - 1) * 92 * S;
+}
+
+function lowFree(x) {
+  for (var i = 0; i < objs.length; i++)
+    if (/^(cone|puddle|ball|pit|mon|rail|fuel)$/.test(objs[i].t) && Math.abs(objs[i].x - x) < 100 * S) return false;
+  return true;
+}
+
+
+function lowTrail(x, n) {
+  var a = x, b = x, k;
+  for (k = 0; k < 20 && !lowFree(a); k++) a += 92 * S;
+  if (lowLate(a)) {
+    for (k = 0; k < 8 && !lowFree(b); k++) b -= 46 * S;
+    if (b < a && scr({ x: b }) > W + 40 * S) lowStars(b, 1);
+  }
+  for (k = 0; n > 0 && k < 40; k++, a += 92 * S)
+    if (lowFree(a)) { lowStars(a, 1); n--; }
+  return a + rnd(330, 470) * S;
+}
+
+function patternLate(pt, x) {
+  var from = lowX, it, i;
+  if (pt.chain && platN % 2) return lowLate(x + 500 * S);
+  for (i = 0; i < pt.items.length; i++) {
+    it = pt.items[i];
+    from -= (LOW.slow[it.t] || 0) * S;
+    if (it.t !== 'star' || it.onPlat || (it.y || 95) > LOW.top) continue;
+    if (x + it.dx * S > from + LOW.max * S) return true;
+    from = x + it.dx * S;
+  }
+  return x + (pt.len + pt.rest[1]) * S > from + LOW.max * S;
+}
+
+
+function starsAfterStop() {
+  if (story || !metEl.jump0) return;
+  for (var i = 0; i < objs.length; i++)
+    if (objs[i].t === 'star' && objs[i].y <= LOW.top * S && objs[i].x > carX && objs[i].x < carX + 360 * S) return;
+  lowTrail(carX + 330 * S, 3);
+}
+
 function welcomeStars(x) {
-  for (var i = 0; i < 3; i++) objs.push({ t:'star', x: x + i * 96 * S, y: 86 * S, ph: rnd(0, TAU) });
+  for (var i = 0; i < 3; i++) pushStar(x + i * 96 * S, 86 * S);
 }
 function spawnEndless(x) {
   if (!metEl.jump0) { welcomeStars(x); return x + 520 * S; }
   x = obsFrom(x);
+  if (x - lowX > LOW.due * S || obsRun >= 2) return lowTrail(x, ri(3, 5));
   if (wantEl === 'bucket' || RNG() < 0.06) {
+    if (lowLate(x + 700 * S)) return lowTrail(x, 3);
     var ob = { t:'bucket', x:x, ph:0, col: pick(BUCKETS) };
     objs.push(ob); markFirst(ob, 'bucket');
     return gap(x, x + rnd(520, 700) * S);
@@ -2286,7 +2356,8 @@ function spawnEndless(x) {
   for (wi = 0; wi < pool.length; wi++) wsum += (pool[wi].w || 10);
   var roll = RNG() * wsum, pt = pool[pool.length - 1];
   for (wi = 0; wi < pool.length; wi++) { roll -= (pool[wi].w || 10); if (roll <= 0) { pt = pool[wi]; break; } }
-  var platH = 0;
+  if (patternLate(pt, x)) return lowTrail(x, ri(3, 5));
+  var platH = 0, obs0 = obsRun, lowWas = lowX;
 
   if (pt.chain && ++platN % 2 === 0) {
     var tall = RNG() < 0.35;
@@ -2298,6 +2369,8 @@ function spawnEndless(x) {
       if (!first) { first = o3; markFirst(o3, 'plat'); }
       objs.push({ t:'star', x: px3 + w3 * 0.5, y: hh3 + 55 * S, ph: rnd(0, TAU) });
       if (c3 < cnt - 1) objs.push({ t:'star', x: px3 + w3 + 70 * S, y: hh3 + 110 * S, ph: rnd(0, TAU) });
+
+      if (c3 < cnt - 1 && (c3 === cnt - 2 || px3 + w3 + 70 * S - lowX > 900 * S)) pushStar(px3 + w3 + 70 * S, 86 * S);
       px3 += w3 + rnd(115, 185) * S;
       if (tall && step3 < 3) { hh3 += rnd(70, 100) * S; step3++; }
       else hh3 = clamp(hh3 + rnd(-28, 28) * S, 105 * S, 420 * S);
@@ -2309,7 +2382,7 @@ function spawnEndless(x) {
     var it = pt.items[i], px2 = x + it.dx * S, o = null;
     if (it.t === 'star') {
       var sy = it.onPlat ? platH + 55 * S : (it.y || 95) * S;
-      o = { t:'star', x:px2, y:sy, ph:rnd(0, TAU) };
+      markFirst(pushStar(px2, sy), 'star'); continue;
     } else if (it.t === 'balloon') o = { t:'balloon', x:px2, y:(it.y || 200) * S, ph:rnd(0, TAU) };
     else if (it.t === 'cone')      o = { t:'cone', x:px2, y:0, hit:false };
     else if (it.t === 'puddle')    o = { t:'puddle', x:px2, w:rnd(80, 120) * S, done:false };
@@ -2332,10 +2405,11 @@ function spawnEndless(x) {
     else if (it.t === 'hedgehog')  o = { t:'hedgehog', x:px2, ph: rnd(0, TAU) };
     else if (it.t === 'coin')      o = { t:'coin', x:px2, y: 95 * S, ph: rnd(0, TAU) };
     if (!o) continue;
-    if (/^(cone|puddle|ball|pit|mon)$/.test(it.t)) obsMark(px2);
+    if (/^(cone|puddle|ball|pit|mon)$/.test(it.t)) { obsMark(px2); obsRun++; lowX -= (LOW.slow[it.t] || 0) * S; }
     objs.push(o);
     markFirst(o, it.t === 'prop' ? o.kind : it.t);
   }
+  if (obsRun === obs0 && lowX === lowWas) obsRun = 0;
   var len = pt.len * S + (pt.items[pt.items.length - 1].t === 'plat' ? 0 : 0);
   return x + len + rnd(pt.rest[0], pt.rest[1]) * S;
 }
@@ -7426,7 +7500,7 @@ function updateCrash(dt) {
     P({ x: carX + rnd(-30, 20) * S, y: carY + car.h * S * 0.9, vx: rnd(-60, 40) * S, vy: rnd(90, 200) * S,
         r: rnd(10, 22) * S, c: pick(['#b9c0cc', '#d8dee8']), kind: 'puff', life: rnd(0.6, 1.2), ay: -140 * S });
   if (shake > 0) shake = Math.max(0, shake - dt * 22 * S);
-  if (crash.t > 2.6) toRepair();
+  if (crash.t > 2.6) { starsAfterStop(); toRepair(); }
 }
 
 function drawCrash() {

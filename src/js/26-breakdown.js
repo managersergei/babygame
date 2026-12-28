@@ -30,7 +30,7 @@ function updateCrash(dt) {
     P({ x: carX + rnd(-30, 20) * S, y: carY + car.h * S * 0.9, vx: rnd(-60, 40) * S, vy: rnd(90, 200) * S,
         r: rnd(10, 22) * S, c: pick(['#b9c0cc', '#d8dee8']), kind: 'puff', life: rnd(0.6, 1.2), ay: -140 * S });
   if (shake > 0) shake = Math.max(0, shake - dt * 22 * S);
-  if (crash.t > 2.6) toRepair();
+  if (crash.t > 2.6) { starsAfterStop(); toRepair(); }
 }
 
 function drawCrash() {
