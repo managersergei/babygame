@@ -6,13 +6,14 @@ var gv = { phase: 'idle', t: 0, tries: 0, miss: 0 };
 function gvReset() { gv.phase = 'idle'; gv.t = 0; gv.tries = 0; gv.miss = 0; Mic.cancel(); }
 
 function gvAsk() {
-  gv.phase = 'say'; gv.t = 0;
+  gv.phase = 'say'; gv.t = 0; idle.call = 0;
   A.say('Скажи: ' + CARS[sel].say);
 }
 
 function gvHeard(sample) {
   if (state !== 'garage' || gv.phase !== 'listen') return;
   if (sample) {
+    idleReset();
     Voice.add('car.' + CARS[sel].id, sample);
     Stats.bump(CARS[sel].name);
     gv.tries++; gv.phase = 'good'; gv.t = 0;
@@ -59,6 +60,15 @@ function garageVoice(dt) {
   else if (gv.phase === 'go') { if (gv.t > 4.2) toGameMode(true); }
 }
 
+/* Что с микрофоном — словами и только для взрослого, в окне ⚙. */
+function micNote() {
+  if (!Voice.on) return '🎤 Голос выключен — играем кнопками';
+  if (Mic.denied()) return '🎤 Микрофон запрещён в браузере — играем кнопками';
+  if (!Mic.ready()) return Mic.err() ? '🎤 Микрофон занят или недоступен — закройте лишние вкладки'
+                                     : '🎤 Разрешите микрофон в браузере';
+  return Mic.alive() ? '🎤 Микрофон работает' : '🎤 Нет сигнала с микрофона';
+}
+
 function drawMicBubble(cx, cy, title, word, listening) {
   var w = Math.min(W * 0.8, Math.max(360 * S, word.length * 30 * S)), h = 96 * S;
   g.save();
@@ -71,9 +81,8 @@ function drawMicBubble(cx, cy, title, word, listening) {
   if (listening) {                                  // индикатор громкости
     var lw = w * 0.7, lv = Mic.level(), dead = !Mic.alive();
     g.fillStyle = 'rgba(0,0,0,.12)'; roundRect(cx - lw / 2, cy + h * 0.36, lw, 10 * S, 5 * S); g.fill();
-    g.fillStyle = dead ? '#ff8f8f' : '#4ade80';
+    g.fillStyle = dead ? '#b8c0cc' : '#4ade80';       // ребёнку — ничего красного: он принимает это за свою ошибку
     roundRect(cx - lw / 2, cy + h * 0.36, Math.max(6 * S, lw * lv), 10 * S, 5 * S); g.fill();
-    if (dead) outText('нет сигнала с микрофона', cx, cy + h * 0.66, Math.max(13, 17 * S), '#c0392b', '#fff');
   }
   g.restore();
 }

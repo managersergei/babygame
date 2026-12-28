@@ -196,6 +196,7 @@ var Mic = (function () {
                                 err: err, ctx: ac ? ac.state : '-', tries: tries, perm: perm,
                                 dev: devName || '-', devs: devList.length }; },
     busy: function () { return listening; },
+    hearing: function () { return listening && speaking && spokeT > 0.25; },   // ребёнок сейчас говорит (стук пальца короче)
     record: recBegin,
     recording: function () { return !!rec; },
     src: function () { return src; },

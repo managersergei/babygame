@@ -1,5 +1,6 @@
 /* ═══════════════ 18. ПЕРЕХОДЫ ═══════════════ */
 function setPad() {
+  idleReset();                                   // новый экран — отсчёт бездействия заново
   var big = document.getElementById('kS').querySelector('.big');
   var cap = document.getElementById('kSCap');
   if (cap && TOUCH) cap.textContent = '';        // подпись «ПРОБЕЛ» на планшете указывает в пустоту
@@ -85,7 +86,7 @@ function startGame() {
 }
 
 function moveSel(dir) {
-  A.init();
+  A.init(); idleReset();
   if (state === 'garage') {
     sel = ((sel + dir) % CARS.length + CARS.length) % CARS.length;
     /* Имя произносим не сразу, а когда карусель доехала: при удержании стрелки

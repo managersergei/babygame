@@ -656,7 +656,7 @@ var Lane = {
     });
     drawStarCount();
     if (ln.best > 0) drawBest(ln.best, HUDTOP());
-    if (!Pult.on && !REC && ln.t < 8) { g.save(); g.globalAlpha = 0.8; outText('📱 телефон-руль — кнопка 📱 ' + (W <= 1000 ? 'вверху справа' : 'внизу справа'), W / 2, H * 0.06, Math.max(14, 20 * S), '#fff', '#2b6cb0'); g.restore(); }
+    if (!Pult.on && !REC && !TOUCH && ln.t < 8) { g.save(); g.globalAlpha = 0.8; outText('📱 телефон-руль — кнопка 📱 ' + (W <= 1000 ? 'вверху справа' : 'внизу справа'), W / 2, H * 0.06, Math.max(14, 20 * S), '#fff', '#2b6cb0'); g.restore(); }
     if (celebrate > 0) { g.save(); g.globalAlpha = Math.min(1, celebrate); outText('УРА!', W / 2, H * 0.3, 90 * S, '#ffd93d', '#e0691f'); g.restore(); }
   },
   auto: function () {                        // автоигра: полоса без препятствий, лучше со звездой

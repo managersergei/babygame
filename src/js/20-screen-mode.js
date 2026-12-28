@@ -11,7 +11,7 @@ function drawKeyCap(x, y, w, h, label, hot) {
 }
 
 function drawMode(dt) {
-  modeT += dt; tapReset();
+  modeT += dt; tapReset(); idleStep(dt, 'Поехали!');
   drawSky(); drawClouds(); drawFar(); drawRoad();
 
   // выбранная машинка на облачке

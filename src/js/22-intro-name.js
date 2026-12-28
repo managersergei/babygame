@@ -1,7 +1,7 @@
 /* ═══════════════ 17bb. ЗНАКОМСТВО — ПЕРВАЯ КАЛИБРОВКА ═══════════════
    «Как тебя зовут?» три раза. Ребёнок привыкает, что игра слушает,
    а игра снимает базовый уровень его голоса и шума в комнате.        */
-var nm = { got: 0, phase: '', t: 0 };
+var nm = { got: 0, phase: '', t: 0, age: 0 };           // age — сколько открыт экран
 
 /* Знакомый ли ребёнок. Раньше «Как тебя зовут?» спрашивали на КАЖДОМ старте: факт знакомства
    нигде не сохранялся. Есть имя, пройденное знакомство или любой прогресс — уже знакомы. */
@@ -32,7 +32,7 @@ function drawHello() {
 }
 
 function toName() {
-  state = 'name'; nm.got = 0; nm.phase = 'ask'; nm.t = 0;
+  state = 'name'; nm.got = 0; nm.phase = 'ask'; nm.t = 0; nm.age = 0;
   parts.length = 0;
   Mic.request();
   A.say('Привет! Как тебя зовут?');
@@ -58,8 +58,23 @@ function nameStep(good) {
                     : (nm.got === 1 ? 'Как-как? Ещё раз!' : 'И ещё разок!'));
 }
 
+/* Большая кнопка или касание экрана: реплика обрывается, и знакомство идёт дальше. С микрофоном первое
+   нажатие сразу открывает «ГОВОРИ!», следующее пропускает ответ; если ребёнок уже говорит — дослушиваем.
+   Первые 0,25 с не слушаем: сюда попадает двойное нажатие с прошлого экрана. */
+function nameSpace() {
+  if (nm.age < 0.25 || Mic.hearing()) return;
+  A.hush();
+  if (nm.phase === 'good') nameNext();
+  else if (nm.phase === 'ask' && Mic.ready() && Voice.on) nm.t = 1;
+  else { Mic.cancel(); nameStep(false); }
+}
+function nameNext() {
+  if (nm.got >= 3) { Kid.setMet(); startStage(); }
+  else { nm.phase = 'ask'; nm.t = 1.4; }
+}
+
 function updateName(dt) {
-  nm.t += dt;
+  nm.t += dt; nm.age += dt;
   if (!story && !voiceCtl) { Kid.setMet(); startStage(); return; }
   if (nm.phase === 'ask') {
     if (nm.t > 0.15 && !A.talking()) {
@@ -69,10 +84,7 @@ function updateName(dt) {
   } else if (nm.phase === 'listen') {
     if ((!Mic.ready() || !Voice.on) && nm.t > 1.2) nameStep(false);   // без микрофона (или его выключили) просто идём дальше
   } else if (nm.phase === 'good') {
-    if (nm.t > (nm.got >= 3 ? 1.4 : 0.35) && !A.talking()) {
-      if (nm.got >= 3) { Kid.setMet(); startStage(); }
-      else { nm.phase = 'ask'; nm.t = 1.4; }
-    }
+    if (nm.t > (nm.got >= 3 ? 1.4 : 0.35) && !A.talking()) nameNext();
   }
 }
 
@@ -91,7 +103,7 @@ function drawName() {
   /* Прогресс — звёздочками игры, а не безымянными белыми кружками: звезда для
      ребёнка уже что-то значит, кружок не значит ничего. */
   for (var i = 0; i < 3; i++) {
-    var x = W / 2 + (i - 1) * 62 * S, y = Math.min(168 * S, H * 0.24) + 122 * S;   // ниже строки «нет сигнала с микрофона»
+    var x = W / 2 + (i - 1) * 62 * S, y = Math.min(168 * S, H * 0.24) + 122 * S;   // под пузырём
     g.save(); g.globalAlpha = i < nm.got ? 1 : 0.3;
     if (!spr('star', x, y + 22 * S, 46 * S)) {
       g.fillStyle = i < nm.got ? '#4ade80' : 'rgba(255,255,255,.5)';
@@ -101,11 +113,5 @@ function drawName() {
     g.restore();
   }
   drawParts(false);
-  if (!Mic.ready()) {
-    var msg = Mic.denied() ? 'микрофон запрещён — играем кнопкой'
-            : Mic.err() ? 'микрофон занят или недоступен — закрой лишние вкладки'
-            : 'разреши микрофон в браузере';
-    outWrap(msg, W / 2, Math.min(H - 132 * S, H * 0.76), 24 * S, W * 0.8, '#fff', '#c0392b');   // на низком экране — над кнопкой, а не под ней
-  }
 }
 

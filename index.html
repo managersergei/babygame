@@ -46,25 +46,43 @@
   body.padlock #lockNote { display:block; }
 
   #tools { position:fixed; bottom:max(14px,env(safe-area-inset-bottom)); right:14px; z-index:6; display:flex; gap:8px; }
-  /* На узких экранах ряд из восьми кнопок накрывал игровые кнопки внизу — уводим его наверх и уменьшаем. */
+  /* На узких экранах ряд накрывал игровые кнопки внизу — уводим его наверх. Размер 48 и зазор 8 — везде:
+     меньше палец не попадает. Высота ряда заложена в HUDTOP() (18-hud). */
   @media (max-width: 1000px) {
-    #tools { top:max(8px,env(safe-area-inset-top)); bottom:auto; right:8px; gap:5px; }
-    .tool { width:32px; height:32px; line-height:32px; font-size:15px; }
+    #tools { top:max(8px,env(safe-area-inset-top)); bottom:auto; right:8px; }
   }
   /* Восемь значков взрослого закрывали заголовки и кнопку «ВПРАВО». Видны три: дом, звук и ☰;
      остальные раскрываются по ☰ сеткой 3×3 и сами сворачиваются. 📱 в «руле» виден всегда. */
   #tools:not(.open) .tool:not(.pin) { display:none; }
-  #tools.open { width:136px; flex-wrap:wrap; justify-content:flex-end; }
-  .tool { pointer-events:auto; cursor:pointer; border:none; width:40px; height:40px; border-radius:50%;
+  #tools.open { width:160px; flex-wrap:wrap; justify-content:flex-end; }
+  .tool { pointer-events:auto; cursor:pointer; border:none; width:48px; height:48px; border-radius:50%;
     background:rgba(255,255,255,.72); box-shadow:0 3px 10px rgba(0,0,0,.22), 0 0 0 2px rgba(43,33,64,.14);
-    font-size:19px; line-height:40px; text-align:center; padding:0; opacity:.92; }
+    font-size:23px; line-height:48px; text-align:center; padding:0; opacity:.92; }
+  /* 🏠 в поездке срабатывает удержанием 0,6 с: кольцо снаружи кнопки, чтобы его не закрывал палец. */
+  #bHome { position:relative; touch-action:none; -webkit-touch-callout:none; }
+  #bHome svg { position:absolute; left:-7px; top:-7px; width:62px; height:62px; transform:rotate(-90deg);
+    pointer-events:none; opacity:0; }
+  #bHome circle { fill:none; stroke-width:6; }
+  #bHome .trk { stroke:rgba(255,255,255,.85); }
+  #bHome .run { stroke:#ff8f1f; stroke-linecap:round; stroke-dasharray:100; stroke-dashoffset:100; }
+  #bHome.hold svg { opacity:1; }
+  #bHome.hold .run { stroke-dashoffset:0; transition:stroke-dashoffset .6s linear; }
+  #bHome.shy { animation:shy .4s ease-in-out; }
+  @keyframes shy { 25% { transform:rotate(-11deg); } 60% { transform:rotate(9deg); } 85% { transform:rotate(-4deg); } }
+  /* Зов в меню: ребёнок отвлёкся — главная кнопка покачивается и светится, пока он не вернётся. */
+  #kS.call { animation:call 1.5s ease-in-out infinite; }
+  @keyframes call {
+    0%,60%,100% { transform:none; box-shadow:0 7px 0 #9aa8bd, 0 12px 22px rgba(0,0,0,.28), 0 0 0 0 rgba(255,143,31,0); }
+    15% { transform:translateY(-9px) rotate(-2.5deg) scale(1.05); }
+    30% { transform:translateY(-3px) rotate(2.5deg) scale(1.06); box-shadow:0 9px 0 #9aa8bd, 0 14px 24px rgba(0,0,0,.28), 0 0 0 11px rgba(255,143,31,.6); }
+    45% { transform:translateY(-6px) rotate(-1.5deg) scale(1.03); } }
 
   /* Кнопка для взрослого — держим вверху, чтобы не лезла в игровые карточки. */
   #micAsk { position:fixed; z-index:10; left:12px; top:23vh;   /* слева под шкалой бензина: героя, заголовок и кнопки не закрывает */
     border:none; border-radius:16px; padding:9px 13px; font:inherit; font-weight:900; font-size:13px;
     background:#ffcf3d; color:#2b2140; box-shadow:0 6px 18px rgba(0,0,0,.28); cursor:pointer; opacity:.92; }
 
-  #stats { position:fixed; z-index:9; right:14px; bottom:66px; width:330px; max-height:70vh; overflow:auto;
+  #stats { position:fixed; z-index:9; right:14px; bottom:70px; width:330px; max-height:70vh; overflow:auto;
     padding:16px 18px; background:rgba(255,255,255,.97); border-radius:20px;
     box-shadow:0 10px 30px rgba(0,0,0,.25); font-weight:900; color:#2b2140; }
   #stats h3 { margin:0 0 10px; font-size:16px; color:#e0691f; }
@@ -89,7 +107,7 @@
   #stats button { width:100%; margin-top:10px; border:none; border-radius:12px; padding:10px;
     background:#ffcf3d; font:inherit; font-weight:900; cursor:pointer; }
 
-  #settings { position:fixed; z-index:9; right:14px; bottom:66px; width:280px; padding:16px 18px;
+  #settings { position:fixed; z-index:9; right:14px; bottom:70px; width:280px; padding:16px 18px;
     background:rgba(255,255,255,.97); border-radius:20px; box-shadow:0 10px 30px rgba(0,0,0,.25);
     font-weight:900; color:#2b2140; }
   #settings .row { display:flex; align-items:center; gap:10px; margin:10px 0; font-size:15px; }
@@ -182,7 +200,7 @@
 
 <div id="lockNote">🔒 ЭКРАННЫЕ КНОПКИ ВЫКЛЮЧЕНЫ · TAB — ВКЛЮЧИТЬ</div>
 <div id="tools">
-  <button class="tool pin" id="bHome" title="Гараж">🏠</button>
+  <button class="tool pin" id="bHome" title="Гараж (в поездке — подержать)">🏠<svg viewBox="0 0 62 62"><circle class="trk" cx="31" cy="31" r="27"/><circle class="run" cx="31" cy="31" r="27" pathLength="100"/></svg></button>
   <button class="tool" id="bStats" title="Выученные слова">📊</button>
   <button class="tool" id="bSet" title="Громкость">⚙</button>
   <button class="tool" id="bMic" title="Голос">🎤</button>
@@ -265,6 +283,7 @@
   <div class="row"><span>🎤 Чуткость</span><input type="range" id="vSens" min="0" max="100"></div>
   <div style="font-size:12px;font-weight:700;color:#8a94a6;margin:-4px 0 6px">
     ◀ — реагирует только на громкую речь, ▶ — ловит тихую</div>
+  <div id="micState" style="font-size:12px;font-weight:700;color:#5b6472;margin:0 0 6px"></div>
   <button id="setClose">ГОТОВО</button>
 </div>
 
@@ -275,7 +294,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-5dd2d081f2';                    // tools/build.mjs: хеш исходников
+var BUILD_ID = 'src-2771c43f6b';                    // tools/build.mjs: хеш исходников
 /* dev: сообщаем родителю о падениях, чтобы ловить их автопроверкой */
 window.addEventListener('error', function (e) {
   try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -883,7 +902,11 @@ var A = (function () {
       if (cur && !cur.paused && !cur.ended) return true;
       try { return !!(window.speechSynthesis && speechSynthesis.speaking); } catch (e) { return false; }
     },
-    hush: function () { if (cur) { try { cur.pause(); } catch (e) {} } },
+    hush: function () {                               // обрываем и хвост очереди, и робо-голос браузера
+      qq = [];
+      if (cur) { try { cur.pause(); } catch (e) {} }
+      if ('speechSynthesis' in window) try { speechSynthesis.cancel(); } catch (e) {}
+    },
     vol: { voice: 1, sfx: 0.55, mus: 0.35 },
     applyVol: function () {
       if (master) master.gain.value = muted ? 0 : this.vol.sfx * (this.ducked ? 0.06 : 1);
@@ -1167,6 +1190,7 @@ var Mic = (function () {
                                 err: err, ctx: ac ? ac.state : '-', tries: tries, perm: perm,
                                 dev: devName || '-', devs: devList.length }; },
     busy: function () { return listening; },
+    hearing: function () { return listening && speaking && spokeT > 0.25; },   // ребёнок сейчас говорит (стук пальца короче)
     record: recBegin,
     recording: function () { return !!rec; },
     src: function () { return src; },
@@ -5997,7 +6021,7 @@ function outWrap(txt, x, y, size, maxW, fill, stroke, lh) {
 /* Счётчик звёзд рисуется одинаково в обоих режимах: спрайт игры, а не эмодзи,
    на полупрозрачной капсуле — та же подложка, что у шкалы бензина. Иконка ставится
    по ИЗМЕРЕННОЙ ширине числа, иначе на трёхзначном счёте она заезжает под цифры. */
-function HUDTOP() { return W <= 1000 ? 46 : 0; }   // на узких экранах ряд #tools стоит сверху справа
+function HUDTOP() { return W <= 1000 ? 54 : 0; }   // на узких экранах ряд #tools стоит сверху справа
 
 /* Рекорд показан сундуком — тем же, что на экране проигрыша. Слово «рекорд» ребёнок
    не читает, а две разные формы одного и того же в одной игре сбивают и взрослого. */
@@ -6078,6 +6102,23 @@ function drawHUD() {
 }
 
 /* ═══════════════ 16. ЭКРАН 1 — ГАРАЖ ═══════════════ */
+/* Ребёнок отошёл или засмотрелся: через 9 с без нажатий меню зовёт голосом и покачивает главную
+   кнопку, дальше — не чаще раза в 12 с. Сама игра не запускается. t — сколько не трогали,
+   call — сколько прошло с последнего зова (просьба «Скажи: …» — тоже зов). */
+var IDLE_WAIT = 9, IDLE_GAP = 12;
+var idle = { t: 0, call: 99 };
+function idleReset() { idle.t = 0; idleMark(false); }
+function idleMark(on) { document.getElementById('kS').classList.toggle('call', on); }
+function idleStep(dt, line) {
+  if (REC) return;
+  if (pickT > 0 || topOverlay() || (typeof Admin !== 'undefined' && Admin.open())) { idleReset(); return; }   // окно открыл взрослый
+  idle.t += dt; idle.call += dt;
+  if (idle.t < IDLE_WAIT) return;
+  idleMark(true);
+  if (idle.call < IDLE_GAP || A.talking() || Mic.busy()) return;     // не перебиваем диктора и не говорим поверх ответа
+  idle.call = 0; A.say(line);
+}
+
 function drawGarage(dt) {
   garageT += dt; tapReset();
   slide += (0 - slide) * Math.min(1, dt * 9);
@@ -6171,6 +6212,7 @@ function drawGarage(dt) {
 
   drawHello();
   garageVoice(dt);
+  idleStep(dt, 'Выбирай машинку!');
   if (Voice.on && Mic.ready() && gv.phase !== 'idle' && gv.phase !== 'quiet')
     drawMicBubble(W / 2, Math.min(252 * S, H * 0.34),   // абсолютный y на телефоне уводил пузырь в пустое небо
       gv.phase === 'go' ? '🎤 СКАЖИ ТОЖЕ!' : gv.phase === 'listen' ? '🎤 ГОВОРИ!'
@@ -6200,7 +6242,7 @@ function drawKeyCap(x, y, w, h, label, hot) {
 }
 
 function drawMode(dt) {
-  modeT += dt; tapReset();
+  modeT += dt; tapReset(); idleStep(dt, 'Поехали!');
   drawSky(); drawClouds(); drawFar(); drawRoad();
 
   // выбранная машинка на облачке
@@ -6273,13 +6315,14 @@ var gv = { phase: 'idle', t: 0, tries: 0, miss: 0 };
 function gvReset() { gv.phase = 'idle'; gv.t = 0; gv.tries = 0; gv.miss = 0; Mic.cancel(); }
 
 function gvAsk() {
-  gv.phase = 'say'; gv.t = 0;
+  gv.phase = 'say'; gv.t = 0; idle.call = 0;
   A.say('Скажи: ' + CARS[sel].say);
 }
 
 function gvHeard(sample) {
   if (state !== 'garage' || gv.phase !== 'listen') return;
   if (sample) {
+    idleReset();
     Voice.add('car.' + CARS[sel].id, sample);
     Stats.bump(CARS[sel].name);
     gv.tries++; gv.phase = 'good'; gv.t = 0;
@@ -6326,6 +6369,15 @@ function garageVoice(dt) {
   else if (gv.phase === 'go') { if (gv.t > 4.2) toGameMode(true); }
 }
 
+/* Что с микрофоном — словами и только для взрослого, в окне ⚙. */
+function micNote() {
+  if (!Voice.on) return '🎤 Голос выключен — играем кнопками';
+  if (Mic.denied()) return '🎤 Микрофон запрещён в браузере — играем кнопками';
+  if (!Mic.ready()) return Mic.err() ? '🎤 Микрофон занят или недоступен — закройте лишние вкладки'
+                                     : '🎤 Разрешите микрофон в браузере';
+  return Mic.alive() ? '🎤 Микрофон работает' : '🎤 Нет сигнала с микрофона';
+}
+
 function drawMicBubble(cx, cy, title, word, listening) {
   var w = Math.min(W * 0.8, Math.max(360 * S, word.length * 30 * S)), h = 96 * S;
   g.save();
@@ -6338,9 +6390,8 @@ function drawMicBubble(cx, cy, title, word, listening) {
   if (listening) {                                  // индикатор громкости
     var lw = w * 0.7, lv = Mic.level(), dead = !Mic.alive();
     g.fillStyle = 'rgba(0,0,0,.12)'; roundRect(cx - lw / 2, cy + h * 0.36, lw, 10 * S, 5 * S); g.fill();
-    g.fillStyle = dead ? '#ff8f8f' : '#4ade80';
+    g.fillStyle = dead ? '#b8c0cc' : '#4ade80';       // ребёнку — ничего красного: он принимает это за свою ошибку
     roundRect(cx - lw / 2, cy + h * 0.36, Math.max(6 * S, lw * lv), 10 * S, 5 * S); g.fill();
-    if (dead) outText('нет сигнала с микрофона', cx, cy + h * 0.66, Math.max(13, 17 * S), '#c0392b', '#fff');
   }
   g.restore();
 }
@@ -6348,7 +6399,7 @@ function drawMicBubble(cx, cy, title, word, listening) {
 /* ═══════════════ 17bb. ЗНАКОМСТВО — ПЕРВАЯ КАЛИБРОВКА ═══════════════
    «Как тебя зовут?» три раза. Ребёнок привыкает, что игра слушает,
    а игра снимает базовый уровень его голоса и шума в комнате.        */
-var nm = { got: 0, phase: '', t: 0 };
+var nm = { got: 0, phase: '', t: 0, age: 0 };           // age — сколько открыт экран
 
 /* Знакомый ли ребёнок. Раньше «Как тебя зовут?» спрашивали на КАЖДОМ старте: факт знакомства
    нигде не сохранялся. Есть имя, пройденное знакомство или любой прогресс — уже знакомы. */
@@ -6379,7 +6430,7 @@ function drawHello() {
 }
 
 function toName() {
-  state = 'name'; nm.got = 0; nm.phase = 'ask'; nm.t = 0;
+  state = 'name'; nm.got = 0; nm.phase = 'ask'; nm.t = 0; nm.age = 0;
   parts.length = 0;
   Mic.request();
   A.say('Привет! Как тебя зовут?');
@@ -6405,8 +6456,23 @@ function nameStep(good) {
                     : (nm.got === 1 ? 'Как-как? Ещё раз!' : 'И ещё разок!'));
 }
 
+/* Большая кнопка или касание экрана: реплика обрывается, и знакомство идёт дальше. С микрофоном первое
+   нажатие сразу открывает «ГОВОРИ!», следующее пропускает ответ; если ребёнок уже говорит — дослушиваем.
+   Первые 0,25 с не слушаем: сюда попадает двойное нажатие с прошлого экрана. */
+function nameSpace() {
+  if (nm.age < 0.25 || Mic.hearing()) return;
+  A.hush();
+  if (nm.phase === 'good') nameNext();
+  else if (nm.phase === 'ask' && Mic.ready() && Voice.on) nm.t = 1;
+  else { Mic.cancel(); nameStep(false); }
+}
+function nameNext() {
+  if (nm.got >= 3) { Kid.setMet(); startStage(); }
+  else { nm.phase = 'ask'; nm.t = 1.4; }
+}
+
 function updateName(dt) {
-  nm.t += dt;
+  nm.t += dt; nm.age += dt;
   if (!story && !voiceCtl) { Kid.setMet(); startStage(); return; }
   if (nm.phase === 'ask') {
     if (nm.t > 0.15 && !A.talking()) {
@@ -6416,10 +6482,7 @@ function updateName(dt) {
   } else if (nm.phase === 'listen') {
     if ((!Mic.ready() || !Voice.on) && nm.t > 1.2) nameStep(false);   // без микрофона (или его выключили) просто идём дальше
   } else if (nm.phase === 'good') {
-    if (nm.t > (nm.got >= 3 ? 1.4 : 0.35) && !A.talking()) {
-      if (nm.got >= 3) { Kid.setMet(); startStage(); }
-      else { nm.phase = 'ask'; nm.t = 1.4; }
-    }
+    if (nm.t > (nm.got >= 3 ? 1.4 : 0.35) && !A.talking()) nameNext();
   }
 }
 
@@ -6438,7 +6501,7 @@ function drawName() {
   /* Прогресс — звёздочками игры, а не безымянными белыми кружками: звезда для
      ребёнка уже что-то значит, кружок не значит ничего. */
   for (var i = 0; i < 3; i++) {
-    var x = W / 2 + (i - 1) * 62 * S, y = Math.min(168 * S, H * 0.24) + 122 * S;   // ниже строки «нет сигнала с микрофона»
+    var x = W / 2 + (i - 1) * 62 * S, y = Math.min(168 * S, H * 0.24) + 122 * S;   // под пузырём
     g.save(); g.globalAlpha = i < nm.got ? 1 : 0.3;
     if (!spr('star', x, y + 22 * S, 46 * S)) {
       g.fillStyle = i < nm.got ? '#4ade80' : 'rgba(255,255,255,.5)';
@@ -6448,12 +6511,6 @@ function drawName() {
     g.restore();
   }
   drawParts(false);
-  if (!Mic.ready()) {
-    var msg = Mic.denied() ? 'микрофон запрещён — играем кнопкой'
-            : Mic.err() ? 'микрофон занят или недоступен — закрой лишние вкладки'
-            : 'разреши микрофон в браузере';
-    outWrap(msg, W / 2, Math.min(H - 132 * S, H * 0.76), 24 * S, W * 0.8, '#fff', '#c0392b');   // на низком экране — над кнопкой, а не под ней
-  }
 }
 
 /* ═══════════════ 17bb2. КАМЕРА УРОКА ═══════════════
@@ -7833,7 +7890,7 @@ function drawRepair() {
 
 /* ═══════════════ 17d. ЭКРАН «ВО ЧТО ИГРАЕМ» ═══════════════ */
 function drawGameMode(dt) {
-  gmT += dt; tapReset();
+  gmT += dt; tapReset(); idleStep(dt, 'Поехали!');
   drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();
 
   var hh = car.h * S * 1.0, bob = Math.sin(gmT * 2) * 6 * S, cwid = vehW(car.id, hh);
@@ -8554,7 +8611,7 @@ var Lane = {
     });
     drawStarCount();
     if (ln.best > 0) drawBest(ln.best, HUDTOP());
-    if (!Pult.on && !REC && ln.t < 8) { g.save(); g.globalAlpha = 0.8; outText('📱 телефон-руль — кнопка 📱 ' + (W <= 1000 ? 'вверху справа' : 'внизу справа'), W / 2, H * 0.06, Math.max(14, 20 * S), '#fff', '#2b6cb0'); g.restore(); }
+    if (!Pult.on && !REC && !TOUCH && ln.t < 8) { g.save(); g.globalAlpha = 0.8; outText('📱 телефон-руль — кнопка 📱 ' + (W <= 1000 ? 'вверху справа' : 'внизу справа'), W / 2, H * 0.06, Math.max(14, 20 * S), '#fff', '#2b6cb0'); g.restore(); }
     if (celebrate > 0) { g.save(); g.globalAlpha = Math.min(1, celebrate); outText('УРА!', W / 2, H * 0.3, 90 * S, '#ffd93d', '#e0691f'); g.restore(); }
   },
   auto: function () {                        // автоигра: полоса без препятствий, лучше со звездой
@@ -10099,6 +10156,7 @@ var TG = {
 
 /* ═══════════════ 18. ПЕРЕХОДЫ ═══════════════ */
 function setPad() {
+  idleReset();                                   // новый экран — отсчёт бездействия заново
   var big = document.getElementById('kS').querySelector('.big');
   var cap = document.getElementById('kSCap');
   if (cap && TOUCH) cap.textContent = '';        // подпись «ПРОБЕЛ» на планшете указывает в пустоту
@@ -10184,7 +10242,7 @@ function startGame() {
 }
 
 function moveSel(dir) {
-  A.init();
+  A.init(); idleReset();
   if (state === 'garage') {
     sel = ((sel + dir) % CARS.length + CARS.length) % CARS.length;
     /* Имя произносим не сразу, а когда карусель доехала: при удержании стрелки
@@ -10215,13 +10273,14 @@ try { localStorage.removeItem('babygame.swap'); } catch (e) {}   // настро
 var repeatT = 0;
 
 function keyDown(k) {
-  A.init(); A.music();
+  A.init(); A.music(); idleReset();
   if (Voice.on) { Mic.request(true); Mic.resume(); }
   if (k === 'space') {
     /* В меню пробел перебивает диктора: он называет машинку, и первое нажатие пропадало без отклика.
        Первые 0,25 с экрана не слушаем — иначе двойное нажатие в гараже проскочит выбор режима. */
     if (state === 'gamemode' || state === 'mode') { if ((state === 'mode' ? modeT : gmT) < 0.25) return; A.hush(); }
-    else if (state !== 'play' && state !== 'garage' && state !== 'lane' && A.talking()) return;   // не перебиваем диктора
+    else if (state === 'intro') { if (intro.t < 0.25) return; A.hush(); }   // карточка поездки: нажал — поехали
+    else if (state !== 'play' && state !== 'garage' && state !== 'lane' && state !== 'name' && A.talking()) return;   // не перебиваем диктора
     if (state === 'garage') {
       /* Мгновенный срез кадра ощущался как «ничего не произошло». Даём машинке
          0,35 с завестись: рёв, дым из-под колёс, рывок — и только потом уходим. */
@@ -10234,7 +10293,7 @@ function keyDown(k) {
     }
     else if (state === 'gamemode') { if (GAMEMODES[gmSel].id === 'lane') Lane.start(); else if (MODES.length < 2) startGame(); else toMode(); }
     else if (state === 'repair') repairSpace();
-    else if (state === 'name')   { if (nm.phase !== 'good') { Mic.cancel(); nameStep(false); } }
+    else if (state === 'name')   nameSpace();
     else if (state === 'ask')    { askAnswer(ask.sel === 0); }
     else if (state === 'result')  { nextStage(); }
     else if (state === 'intro')   { beginStage(); }
@@ -10321,7 +10380,8 @@ bindKey(document.getElementById('kG'), 'gas');
 cv.addEventListener('pointerdown', function (e) {
   if (e.button > 0 || padLock || topOverlay()) return;
   if (typeof Admin !== 'undefined' && Admin.open()) return;
-  var z = tapAt(e.clientX, e.clientY);
+  /* Знакомство и карточка поездки: главное действие одно, поэтому нажимается весь экран. */
+  var z = state === 'name' || state === 'intro' ? { fn: function () { keyDown('space'); } } : tapAt(e.clientX, e.clientY);
   if (!z) return;
   e.preventDefault();
   if (navigator.vibrate) try { navigator.vibrate(10); } catch (e2) {}
@@ -10351,9 +10411,35 @@ document.getElementById('bSound').addEventListener('click', function () { A.init
     if (box.classList.toggle('open')) tm = setTimeout(function () { box.classList.remove('open'); }, 8000);
   });
 })();
-document.getElementById('bHome').addEventListener('click', function () { toGarage(); });
+/* 🏠 в меню срабатывает сразу. В поездке — только удержанием 0,6 с: случайное касание обрывало её. */
+(function () {
+  var b = document.getElementById('bHome'), tm = 0, done = false, x0 = 0, y0 = 0;
+  function now() { return state === 'garage' || state === 'gamemode' || state === 'mode' || state === 'name' || state === 'over' || state === 'result'; }
+  function stop() { clearTimeout(tm); tm = 0; b.classList.remove('hold'); }
+  b.addEventListener('pointerdown', function (e) {
+    done = false; stop();
+    if (e.button > 0 || now()) return;
+    x0 = e.clientX; y0 = e.clientY;
+    b.classList.remove('shy'); b.classList.add('hold');
+    tm = setTimeout(function () {
+      stop(); done = true;                         // отпускание после удержания — ещё один click, его пропускаем
+      if (navigator.vibrate) try { navigator.vibrate(20); } catch (e2) {}
+      toGarage();
+    }, 600);
+  });
+  b.addEventListener('pointermove', function (e) { if (tm && Math.hypot(e.clientX - x0, e.clientY - y0) > 40) stop(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { b.addEventListener(ev, stop); });
+  b.addEventListener('contextmenu', function (e) { e.preventDefault(); });      // долгое касание на Android
+  b.addEventListener('animationend', function () { b.classList.remove('shy'); });
+  b.addEventListener('click', function () {
+    if (done) { done = false; return; }
+    if (now()) { toGarage(); return; }
+    b.classList.remove('shy'); void b.offsetWidth; b.classList.add('shy');
+  });
+})();
 ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
   window.addEventListener(ev, function () {
+    idleReset();
     if (Voice.on) { Mic.request(true); Mic.resume(); }     // явное действие ребёнка
   }, true);
 });
@@ -10368,11 +10454,14 @@ setMicIcon();
 
 (function () {                                   // пока доступа нет — показываем кнопку
   var b = document.getElementById('micAsk');
+  function note() { document.getElementById('micState').textContent = micNote(); }
+  document.getElementById('bSet').addEventListener('click', note);
   b.addEventListener('click', function () { Mic.request(true); Mic.resume(); });
   setInterval(function () {
     /* Только в меню: во время езды и урока кнопка для взрослого висела поверх игры. */
     var menu = state === 'garage' || state === 'gamemode' || state === 'mode' || state === 'name';
     b.style.display = (menu && Voice.on && !Mic.ready() && !Mic.denied()) ? 'block' : 'none';
+    if (document.getElementById('settings').style.display !== 'none') note();
   }, 700);
 })();
 

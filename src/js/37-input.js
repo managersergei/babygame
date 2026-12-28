@@ -4,13 +4,14 @@ try { localStorage.removeItem('babygame.swap'); } catch (e) {}   // настро
 var repeatT = 0;
 
 function keyDown(k) {
-  A.init(); A.music();
+  A.init(); A.music(); idleReset();
   if (Voice.on) { Mic.request(true); Mic.resume(); }
   if (k === 'space') {
     /* В меню пробел перебивает диктора: он называет машинку, и первое нажатие пропадало без отклика.
        Первые 0,25 с экрана не слушаем — иначе двойное нажатие в гараже проскочит выбор режима. */
     if (state === 'gamemode' || state === 'mode') { if ((state === 'mode' ? modeT : gmT) < 0.25) return; A.hush(); }
-    else if (state !== 'play' && state !== 'garage' && state !== 'lane' && A.talking()) return;   // не перебиваем диктора
+    else if (state === 'intro') { if (intro.t < 0.25) return; A.hush(); }   // карточка поездки: нажал — поехали
+    else if (state !== 'play' && state !== 'garage' && state !== 'lane' && state !== 'name' && A.talking()) return;   // не перебиваем диктора
     if (state === 'garage') {
       /* Мгновенный срез кадра ощущался как «ничего не произошло». Даём машинке
          0,35 с завестись: рёв, дым из-под колёс, рывок — и только потом уходим. */
@@ -23,7 +24,7 @@ function keyDown(k) {
     }
     else if (state === 'gamemode') { if (GAMEMODES[gmSel].id === 'lane') Lane.start(); else if (MODES.length < 2) startGame(); else toMode(); }
     else if (state === 'repair') repairSpace();
-    else if (state === 'name')   { if (nm.phase !== 'good') { Mic.cancel(); nameStep(false); } }
+    else if (state === 'name')   nameSpace();
     else if (state === 'ask')    { askAnswer(ask.sel === 0); }
     else if (state === 'result')  { nextStage(); }
     else if (state === 'intro')   { beginStage(); }
@@ -110,7 +111,8 @@ bindKey(document.getElementById('kG'), 'gas');
 cv.addEventListener('pointerdown', function (e) {
   if (e.button > 0 || padLock || topOverlay()) return;
   if (typeof Admin !== 'undefined' && Admin.open()) return;
-  var z = tapAt(e.clientX, e.clientY);
+  /* Знакомство и карточка поездки: главное действие одно, поэтому нажимается весь экран. */
+  var z = state === 'name' || state === 'intro' ? { fn: function () { keyDown('space'); } } : tapAt(e.clientX, e.clientY);
   if (!z) return;
   e.preventDefault();
   if (navigator.vibrate) try { navigator.vibrate(10); } catch (e2) {}
@@ -140,9 +142,35 @@ document.getElementById('bSound').addEventListener('click', function () { A.init
     if (box.classList.toggle('open')) tm = setTimeout(function () { box.classList.remove('open'); }, 8000);
   });
 })();
-document.getElementById('bHome').addEventListener('click', function () { toGarage(); });
+/* 🏠 в меню срабатывает сразу. В поездке — только удержанием 0,6 с: случайное касание обрывало её. */
+(function () {
+  var b = document.getElementById('bHome'), tm = 0, done = false, x0 = 0, y0 = 0;
+  function now() { return state === 'garage' || state === 'gamemode' || state === 'mode' || state === 'name' || state === 'over' || state === 'result'; }
+  function stop() { clearTimeout(tm); tm = 0; b.classList.remove('hold'); }
+  b.addEventListener('pointerdown', function (e) {
+    done = false; stop();
+    if (e.button > 0 || now()) return;
+    x0 = e.clientX; y0 = e.clientY;
+    b.classList.remove('shy'); b.classList.add('hold');
+    tm = setTimeout(function () {
+      stop(); done = true;                         // отпускание после удержания — ещё один click, его пропускаем
+      if (navigator.vibrate) try { navigator.vibrate(20); } catch (e2) {}
+      toGarage();
+    }, 600);
+  });
+  b.addEventListener('pointermove', function (e) { if (tm && Math.hypot(e.clientX - x0, e.clientY - y0) > 40) stop(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { b.addEventListener(ev, stop); });
+  b.addEventListener('contextmenu', function (e) { e.preventDefault(); });      // долгое касание на Android
+  b.addEventListener('animationend', function () { b.classList.remove('shy'); });
+  b.addEventListener('click', function () {
+    if (done) { done = false; return; }
+    if (now()) { toGarage(); return; }
+    b.classList.remove('shy'); void b.offsetWidth; b.classList.add('shy');
+  });
+})();
 ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
   window.addEventListener(ev, function () {
+    idleReset();
     if (Voice.on) { Mic.request(true); Mic.resume(); }     // явное действие ребёнка
   }, true);
 });
@@ -157,11 +185,14 @@ setMicIcon();
 
 (function () {                                   // пока доступа нет — показываем кнопку
   var b = document.getElementById('micAsk');
+  function note() { document.getElementById('micState').textContent = micNote(); }
+  document.getElementById('bSet').addEventListener('click', note);
   b.addEventListener('click', function () { Mic.request(true); Mic.resume(); });
   setInterval(function () {
     /* Только в меню: во время езды и урока кнопка для взрослого висела поверх игры. */
     var menu = state === 'garage' || state === 'gamemode' || state === 'mode' || state === 'name';
     b.style.display = (menu && Voice.on && !Mic.ready() && !Mic.denied()) ? 'block' : 'none';
+    if (document.getElementById('settings').style.display !== 'none') note();
   }, 700);
 })();
 

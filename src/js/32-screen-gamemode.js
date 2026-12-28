@@ -1,6 +1,6 @@
 /* ═══════════════ 17d. ЭКРАН «ВО ЧТО ИГРАЕМ» ═══════════════ */
 function drawGameMode(dt) {
-  gmT += dt; tapReset();
+  gmT += dt; tapReset(); idleStep(dt, 'Поехали!');
   drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();
 
   var hh = car.h * S * 1.0, bob = Math.sin(gmT * 2) * 6 * S, cwid = vehW(car.id, hh);

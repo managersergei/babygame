@@ -217,7 +217,11 @@ var A = (function () {
       if (cur && !cur.paused && !cur.ended) return true;
       try { return !!(window.speechSynthesis && speechSynthesis.speaking); } catch (e) { return false; }
     },
-    hush: function () { if (cur) { try { cur.pause(); } catch (e) {} } },
+    hush: function () {                               // обрываем и хвост очереди, и робо-голос браузера
+      qq = [];
+      if (cur) { try { cur.pause(); } catch (e) {} }
+      if ('speechSynthesis' in window) try { speechSynthesis.cancel(); } catch (e) {}
+    },
     vol: { voice: 1, sfx: 0.55, mus: 0.35 },
     applyVol: function () {
       if (master) master.gain.value = muted ? 0 : this.vol.sfx * (this.ducked ? 0.06 : 1);

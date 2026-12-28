@@ -116,7 +116,7 @@ async function garage(args) {
   await p.goto(B + "?s=play&rec=1&test=1&seed=5&admin=1");
   const up = () => window.__bg && window.__bg().p3d.calls > 0;
   await p.waitForFunction(up, null, { timeout: 40000 }).catch(() => {});
-  await p.evaluate(() => document.getElementById("bHome").click()); await p.waitForTimeout(2500);
+  await p.evaluate(() => document.getElementById("bHome").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))); await p.waitForTimeout(2500);   // в поездке 🏠 удерживают 0,6 с
   const g = await p.evaluate(() => ({ state: window.__bg().state, ctx: window.__ctx, st: window.__bg().p3d.st }));
   await p.keyboard.press("Escape");                        // закрыть админку: при ней клавиши до игры не доходят
   let again = false;                                     // пробел ведёт из гаража через меню обратно в заезд

@@ -1,4 +1,21 @@
 /* ═══════════════ 16. ЭКРАН 1 — ГАРАЖ ═══════════════ */
+/* Ребёнок отошёл или засмотрелся: через 9 с без нажатий меню зовёт голосом и покачивает главную
+   кнопку, дальше — не чаще раза в 12 с. Сама игра не запускается. t — сколько не трогали,
+   call — сколько прошло с последнего зова (просьба «Скажи: …» — тоже зов). */
+var IDLE_WAIT = 9, IDLE_GAP = 12;
+var idle = { t: 0, call: 99 };
+function idleReset() { idle.t = 0; idleMark(false); }
+function idleMark(on) { document.getElementById('kS').classList.toggle('call', on); }
+function idleStep(dt, line) {
+  if (REC) return;
+  if (pickT > 0 || topOverlay() || (typeof Admin !== 'undefined' && Admin.open())) { idleReset(); return; }   // окно открыл взрослый
+  idle.t += dt; idle.call += dt;
+  if (idle.t < IDLE_WAIT) return;
+  idleMark(true);
+  if (idle.call < IDLE_GAP || A.talking() || Mic.busy()) return;     // не перебиваем диктора и не говорим поверх ответа
+  idle.call = 0; A.say(line);
+}
+
 function drawGarage(dt) {
   garageT += dt; tapReset();
   slide += (0 - slide) * Math.min(1, dt * 9);
@@ -92,6 +109,7 @@ function drawGarage(dt) {
 
   drawHello();
   garageVoice(dt);
+  idleStep(dt, 'Выбирай машинку!');
   if (Voice.on && Mic.ready() && gv.phase !== 'idle' && gv.phase !== 'quiet')
     drawMicBubble(W / 2, Math.min(252 * S, H * 0.34),   // абсолютный y на телефоне уводил пузырь в пустое небо
       gv.phase === 'go' ? '🎤 СКАЖИ ТОЖЕ!' : gv.phase === 'listen' ? '🎤 ГОВОРИ!'

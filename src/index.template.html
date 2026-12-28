@@ -46,25 +46,43 @@
   body.padlock #lockNote { display:block; }
 
   #tools { position:fixed; bottom:max(14px,env(safe-area-inset-bottom)); right:14px; z-index:6; display:flex; gap:8px; }
-  /* На узких экранах ряд из восьми кнопок накрывал игровые кнопки внизу — уводим его наверх и уменьшаем. */
+  /* На узких экранах ряд накрывал игровые кнопки внизу — уводим его наверх. Размер 48 и зазор 8 — везде:
+     меньше палец не попадает. Высота ряда заложена в HUDTOP() (18-hud). */
   @media (max-width: 1000px) {
-    #tools { top:max(8px,env(safe-area-inset-top)); bottom:auto; right:8px; gap:5px; }
-    .tool { width:32px; height:32px; line-height:32px; font-size:15px; }
+    #tools { top:max(8px,env(safe-area-inset-top)); bottom:auto; right:8px; }
   }
   /* Восемь значков взрослого закрывали заголовки и кнопку «ВПРАВО». Видны три: дом, звук и ☰;
      остальные раскрываются по ☰ сеткой 3×3 и сами сворачиваются. 📱 в «руле» виден всегда. */
   #tools:not(.open) .tool:not(.pin) { display:none; }
-  #tools.open { width:136px; flex-wrap:wrap; justify-content:flex-end; }
-  .tool { pointer-events:auto; cursor:pointer; border:none; width:40px; height:40px; border-radius:50%;
+  #tools.open { width:160px; flex-wrap:wrap; justify-content:flex-end; }
+  .tool { pointer-events:auto; cursor:pointer; border:none; width:48px; height:48px; border-radius:50%;
     background:rgba(255,255,255,.72); box-shadow:0 3px 10px rgba(0,0,0,.22), 0 0 0 2px rgba(43,33,64,.14);
-    font-size:19px; line-height:40px; text-align:center; padding:0; opacity:.92; }
+    font-size:23px; line-height:48px; text-align:center; padding:0; opacity:.92; }
+  /* 🏠 в поездке срабатывает удержанием 0,6 с: кольцо снаружи кнопки, чтобы его не закрывал палец. */
+  #bHome { position:relative; touch-action:none; -webkit-touch-callout:none; }
+  #bHome svg { position:absolute; left:-7px; top:-7px; width:62px; height:62px; transform:rotate(-90deg);
+    pointer-events:none; opacity:0; }
+  #bHome circle { fill:none; stroke-width:6; }
+  #bHome .trk { stroke:rgba(255,255,255,.85); }
+  #bHome .run { stroke:#ff8f1f; stroke-linecap:round; stroke-dasharray:100; stroke-dashoffset:100; }
+  #bHome.hold svg { opacity:1; }
+  #bHome.hold .run { stroke-dashoffset:0; transition:stroke-dashoffset .6s linear; }
+  #bHome.shy { animation:shy .4s ease-in-out; }
+  @keyframes shy { 25% { transform:rotate(-11deg); } 60% { transform:rotate(9deg); } 85% { transform:rotate(-4deg); } }
+  /* Зов в меню: ребёнок отвлёкся — главная кнопка покачивается и светится, пока он не вернётся. */
+  #kS.call { animation:call 1.5s ease-in-out infinite; }
+  @keyframes call {
+    0%,60%,100% { transform:none; box-shadow:0 7px 0 #9aa8bd, 0 12px 22px rgba(0,0,0,.28), 0 0 0 0 rgba(255,143,31,0); }
+    15% { transform:translateY(-9px) rotate(-2.5deg) scale(1.05); }
+    30% { transform:translateY(-3px) rotate(2.5deg) scale(1.06); box-shadow:0 9px 0 #9aa8bd, 0 14px 24px rgba(0,0,0,.28), 0 0 0 11px rgba(255,143,31,.6); }
+    45% { transform:translateY(-6px) rotate(-1.5deg) scale(1.03); } }
 
   /* Кнопка для взрослого — держим вверху, чтобы не лезла в игровые карточки. */
   #micAsk { position:fixed; z-index:10; left:12px; top:23vh;   /* слева под шкалой бензина: героя, заголовок и кнопки не закрывает */
     border:none; border-radius:16px; padding:9px 13px; font:inherit; font-weight:900; font-size:13px;
     background:#ffcf3d; color:#2b2140; box-shadow:0 6px 18px rgba(0,0,0,.28); cursor:pointer; opacity:.92; }
 
-  #stats { position:fixed; z-index:9; right:14px; bottom:66px; width:330px; max-height:70vh; overflow:auto;
+  #stats { position:fixed; z-index:9; right:14px; bottom:70px; width:330px; max-height:70vh; overflow:auto;
     padding:16px 18px; background:rgba(255,255,255,.97); border-radius:20px;
     box-shadow:0 10px 30px rgba(0,0,0,.25); font-weight:900; color:#2b2140; }
   #stats h3 { margin:0 0 10px; font-size:16px; color:#e0691f; }
@@ -89,7 +107,7 @@
   #stats button { width:100%; margin-top:10px; border:none; border-radius:12px; padding:10px;
     background:#ffcf3d; font:inherit; font-weight:900; cursor:pointer; }
 
-  #settings { position:fixed; z-index:9; right:14px; bottom:66px; width:280px; padding:16px 18px;
+  #settings { position:fixed; z-index:9; right:14px; bottom:70px; width:280px; padding:16px 18px;
     background:rgba(255,255,255,.97); border-radius:20px; box-shadow:0 10px 30px rgba(0,0,0,.25);
     font-weight:900; color:#2b2140; }
   #settings .row { display:flex; align-items:center; gap:10px; margin:10px 0; font-size:15px; }
@@ -182,7 +200,7 @@
 
 <div id="lockNote">🔒 ЭКРАННЫЕ КНОПКИ ВЫКЛЮЧЕНЫ · TAB — ВКЛЮЧИТЬ</div>
 <div id="tools">
-  <button class="tool pin" id="bHome" title="Гараж">🏠</button>
+  <button class="tool pin" id="bHome" title="Гараж (в поездке — подержать)">🏠<svg viewBox="0 0 62 62"><circle class="trk" cx="31" cy="31" r="27"/><circle class="run" cx="31" cy="31" r="27" pathLength="100"/></svg></button>
   <button class="tool" id="bStats" title="Выученные слова">📊</button>
   <button class="tool" id="bSet" title="Громкость">⚙</button>
   <button class="tool" id="bMic" title="Голос">🎤</button>
@@ -265,6 +283,7 @@
   <div class="row"><span>🎤 Чуткость</span><input type="range" id="vSens" min="0" max="100"></div>
   <div style="font-size:12px;font-weight:700;color:#8a94a6;margin:-4px 0 6px">
     ◀ — реагирует только на громкую речь, ▶ — ловит тихую</div>
+  <div id="micState" style="font-size:12px;font-weight:700;color:#5b6472;margin:0 0 6px"></div>
   <button id="setClose">ГОТОВО</button>
 </div>
 
