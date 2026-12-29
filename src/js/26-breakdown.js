@@ -2,9 +2,9 @@
    Машинка чихает, кренится и теряет колесо — и только потом едем в мастерскую. */
 var crash = { t: 0, wx: 0, wy: 0, vx: 0, vy: 0, rot: 0, tilt: 0 }, fromCrash = false;
 
-function toBreakdown(why) {
+function toBreakdown() {
   if (state !== 'play') return;
-  state = 'crash'; crash.t = 0; crash.tilt = 0; crash.all = why === 'train';
+  state = 'crash'; crash.t = 0; crash.tilt = 0;
   damage = 3; spd = 0; crash.off = 0;
   crash.wx = carX + 30 * S; crash.wy = 50 * S;
   crash.vx = rnd(220, 380) * S; crash.vy = rnd(360, 520) * S; crash.rot = 0;

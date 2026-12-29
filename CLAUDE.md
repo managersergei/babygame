@@ -5,7 +5,7 @@
 `index.html` — **результат сборки**, а не исходник. Любая правка руками в нём
 пропадёт при следующем `npm run build`.
 
-* исходники: `src/index.template.html` (вёрстка и стили) и `src/js/*.js` (41 модуль);
+* исходники: `src/index.template.html` (вёрстка и стили) и `src/js/*.js`;
 * порядок склейки: `src/build.json`;
 * собрать: `npm run build` → перезаписывает `index.html`;
 * собранный `index.html` **коммитится** — GitHub Pages раздаёт репозиторий как есть;

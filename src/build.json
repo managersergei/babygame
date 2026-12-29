@@ -46,8 +46,8 @@
     "35-telegram.js",
     "36-transitions.js",
     "37-input.js",
-    "37b-admin.js",
+    "37a-admin-load.js",
     "38-loop.js"
   ],
-  "lazy": { "lane3d.js": "33b-lane3d.js" }
+  "lazy": { "lane3d.js": "33b-lane3d.js", "admin.js": "37b-admin.js" }
 }

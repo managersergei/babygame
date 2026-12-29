@@ -6,7 +6,7 @@ var last = 0;
    прогон было нельзя — половина ощущения «физика ненастоящая» отсюда.
    1/120, а не 1/60: при экране 60 Гц на кадр приходится ровно два шага, и симуляция
    не дёргается между «ноль шагов» и «два». Рисуем по-прежнему как успевает железо. */
-var SIM = CFG.reg('SIM', { hz: 120 }, { hz: [30, 240, 10, 'шагов физики в секунду'] });
+var SIM = CFG.reg('SIM', { hz: 120 });
 var SIM_STEP = 1 / SIM.hz;
 var SIM_MAXF = 1800;                 // потолок шагов за кадр: и защита от «спирали смерти», и запас для ?fast=300
 var simAcc = 0;
@@ -326,7 +326,7 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
       else if (k === 'home') toGarage();
       else if (k === 'again') { over.sel = 0; overGo(); }
       else if (k === 'dry') fuel = 1e-6;
-      else if (k === 'crash') toBreakdown('test');
+      else if (k === 'crash') toBreakdown();
       else if (k === 'fly') { rep.phase = 'fix'; rep.wheels.forEach(function (w) { w.y = 0; w.vy = 0; w.fly = 0.01; }); }
       else if (k === 'wash') toWashStage();
     };

@@ -30,7 +30,7 @@ const probe = await page.evaluate(() => {
 console.log(probe.length ? "НЕ ЗАГРУЗИЛИСЬ: " + probe.join(", ") : "все 18 новых спрайтов доступны");
 /* Таблица ASPECT (03-images.js): в 3D хитбокс машинки считается по ней, а не по картинке. Разошлась с файлом — физика 2D и 3D разная. */
 const aspect = await page.evaluate(async () => {
-  const src = [...document.scripts].map(s => s.textContent).find(t => /var ASPECT = /.test(t)), A = Function("return " + src.match(/var ASPECT = (\{[^}]*\})/)[1])(), bad = [];
+  const src = [...document.scripts].map(s => s.textContent).find(t => /var ASPECT\s*=/.test(t)), A = Function("return " + src.match(/var ASPECT\s*=\s*(\{[^}]*\})/)[1])(), bad = [];
   const names = Object.keys(A).concat(...["monster", "fire", "race", "police"].map(c => ["black", "red", "yellow", "d1", "d2", "d3"].map(v => c + "_" + v)));
   for (const n of names) {
     const i = new Image(); i.src = "assets/" + ASSET_PATH[n] + ".webp";

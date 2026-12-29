@@ -172,31 +172,6 @@
   #bot button.mini { padding:6px 14px; font-size:14px; box-shadow:0 3px 0 #d9a52a; }
   #turn { flex-direction:column; font-size:28px; font-weight:900; color:#fff; text-align:center; z-index:30;
     pointer-events:none; background:rgba(43,33,64,.85); }
-/* Админка настроек (?admin=1 или Ctrl+Shift+A). Полупрозрачная — чтобы видеть игру под ней. */
-#admin{position:fixed;top:0;right:0;width:min(400px,100vw);height:100%;z-index:60;display:none;
-  flex-direction:column;background:rgba(18,22,30,.94);color:#e8eef7;font:13px/1.35 system-ui,sans-serif;
-  box-shadow:-8px 0 30px rgba(0,0,0,.45);backdrop-filter:blur(6px)}
-#admin .ahead{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;
-  border-bottom:1px solid rgba(255,255,255,.12);font-size:15px}
-#admin .ax{background:none;border:0;color:#9fb0c6;font-size:26px;line-height:1;cursor:pointer;padding:0 4px}
-#admin .ax:hover{color:#fff}
-#admin .abody{flex:1;overflow:auto;padding:6px 12px 14px}
-#admin .agrp{margin:10px 0;border:1px solid rgba(255,255,255,.09);border-radius:8px;padding:6px 8px}
-#admin .agrp>summary{cursor:pointer;font-weight:600;color:#8fd3ff;padding:2px 0}
-#admin .arow{display:grid;grid-template-columns:1fr 96px 62px;gap:8px;align-items:center;padding:3px 0}
-#admin .arow .alab{color:#b9c6d6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#admin .arow.chg .alab{color:#ffd479}
-#admin .arow.chg .alab::after{content:" •";color:#ffd479}
-#admin .asld{width:100%}
-#admin .anum{width:100%;background:#0e1219;border:1px solid rgba(255,255,255,.18);color:#e8eef7;
-  border-radius:5px;padding:3px 5px;font:12px system-ui,sans-serif}
-#admin .arow:not(:has(.asld)) .anum{grid-column:2/4}
-#admin .afoot{display:flex;gap:8px;padding:10px 12px;border-top:1px solid rgba(255,255,255,.12)}
-#admin .afoot button{flex:1;padding:9px;border-radius:7px;border:1px solid rgba(255,255,255,.2);
-  background:#222a36;color:#e8eef7;cursor:pointer;font:13px system-ui,sans-serif}
-#admin .afoot button:hover{background:#2c3644}
-#admin .afoot .aprim{background:#2b6cb0;border-color:#3a82cf}
-#admin .afoot .aprim:hover{background:#3479c2}
 </style>
 </head>
 <body>

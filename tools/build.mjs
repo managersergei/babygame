@@ -31,28 +31,41 @@ async function strip(code) {
   let out = "", at = 0;
   for (const [a, b] of cuts) { out += code.slice(at, a) + code.slice(a, b).replace(/[^\n]/g, ""); at = b; }
   out = (out + code.slice(at)).replace(/[ \t]+$/gm, "");
-  /* Отступы в начале строк тоже не идут в собранный файл (ещё ~5 КБ сжатого). Строку не трогаем, если её начало
-     попадает внутрь многострочной строки-шаблона: там пробелы — часть текста. Проверка — тот же поток лексем до и после. */
-  const toks = (code) => { const r = []; for (const t of acorn.tokenizer(code, opt)) r.push([t.type.label, t.value === undefined ? "" : String(t.value), t.start, t.end]); return r; };
-  const before = toks(out);
-  const inside = before.filter((t) => t[0] === "template" || t[0] === "string" || t[0] === "regexp").map((t) => [t[2], t[3]]);
-  let res = "", pos = 0, ii = 0;
-  for (const line of out.split("\n")) {
-    while (ii < inside.length && inside[ii][1] <= pos) ii++;
-    const locked = ii < inside.length && inside[ii][0] < pos && pos < inside[ii][1];
-    res += (locked ? line : line.replace(/^[ \t]+/, "")) + "\n";
-    pos += line.length + 1;
+  /* Пробелы, без которых код читается так же, тоже не идут (сжатый index.html — минус 8 КБ). Переводы строк остаются все:
+     от них зависят номера строк и автоточки с запятой. Внутрь строк, шаблонов и регулярок не заходим — идём по лексемам,
+     а промежуток с лицензией не трогаем. 0.5 пишется как .5. Проверка — дерево разбора до и после обязано совпасть. */
+  const word = /[\w$\u0080-\uffff]/;
+  let res = "", pos = 0, prev = null;
+  for (const t of acorn.tokenizer(out, opt)) {
+    let gap = out.slice(pos, t.start);
+    const tplEdge = prev && [prev, t].some((x) => x.type.label === "template" || x.type.label === "`");
+    if (!tplEdge && !/\S/.test(gap)) {
+      const nl = gap.replace(/[^\n]/g, ""), a = res.slice(-1), b = out[t.start] || "";
+      const need = word.test(a) && word.test(b) || a === b && /[-+\/]/.test(a) || /\d/.test(a) && (b === "." || out.startsWith("0.", t.start)) ||
+        a === "/" && (b === "*" || word.test(b)) || a === "<" && (b === "!" || b === "/") || a === "-" && b === ">";
+      gap = nl || (gap && need ? " " : "");
+    }
+    let text = out.slice(t.start, t.end);
+    if (t.type.label === "num" && /^0\.\d/.test(text)) text = text.slice(1);      // 0.5 → .5
+    res += gap + text; pos = t.end; prev = t;
   }
-  res = res.slice(0, -1);
-  const after = toks(res);
-  if (after.length !== before.length || after.some((t, i) => t[0] !== before[i][0] || t[1] !== before[i][1])) {
-    console.error("снятие отступов изменило код — сборка остановлена"); process.exit(1);
-  }
+  res += out.slice(pos);
+  const tree = (c) => JSON.stringify(acorn.parse(c, opt), (k, v) => k === "start" || k === "end" || k === "raw" ? undefined : typeof v === "bigint" ? v + "n" : v instanceof RegExp ? String(v) : v);
+  if (tree(res) !== tree(out)) { console.error("снятие пробелов изменило код — сборка остановлена"); process.exit(1); }
   out = res;
   acorn.parse(out, opt);                                   // результат обязан разбираться
   if (out.split("\n").length !== code.split("\n").length) { console.error("вырезка комментариев сдвинула строки"); process.exit(1); }
   return out;
 }
+/* Шаблон: комментарии, отступы и пробелы вокруг знаков в стилях (содержимое кавычек не трогаем); в вёрстке — только
+   комментарии и отступы: между тегами остаётся перевод строки, поэтому раскладка та же. */
+function squeezeTpl(t) {
+  const css = (c) => c.split(/("[^"]*")/).map((s, i) => i % 2 ? s :
+    s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ").replace(/ ?([{};,]) ?/g, "$1").replace(/;}/g, "}")).join("");
+  return t.split(/(<style>[\s\S]*?<\/style>)/).map((s, i) => i % 2 ? "<style>" + css(s.slice(7, -8)) + "</style>" :
+    s.replace(/<!--(?!BUILD)[\s\S]*?-->/g, "").replace(/\n\s+/g, "\n")).join("");
+}
+const page = cfg.stripComments ? squeezeTpl(tpl) : tpl;
 const body = cfg.stripComments ? await strip(src) : src;
 const lazy = Object.entries(cfg.lazy || {}).map(([out, f]) => [out, f, readFileSync(ROOT + "src/js/" + f, "utf8").replace(/\n$/, "")]);
 
@@ -60,7 +73,7 @@ const lazy = Object.entries(cfg.lazy || {}).map(([out, f]) => [out, f, readFileS
    src/ всегда даёт байт-в-байт тот же index.html, и --check в CI сходится. SHA коммита в файл,
    который сам в этот коммит входит, не вписать. Админка показывает BUILD_ID в шапке. */
 const BUILD_ID = "src-" + createHash("sha256").update(tpl).update("\0").update(src + lazy.map((l) => "\0" + l[2]).join("")).digest("hex").slice(0, 10);
-const out = tpl.replace(MARK, () => `var BUILD_ID = '${BUILD_ID}';\n` + body);
+const out = page.replace(MARK, () => `var BUILD_ID = '${BUILD_ID}';\n` + body);
 const outs = [[cfg.out, out]];
 /* Отдельный файл: в первой строке версия сборки (33a-lane3d-load.js сверяет её со своей), строки — как в исходном
    модуле, sourceURL — чтобы ошибка с телефона указывала «lane3d.js:строка». */

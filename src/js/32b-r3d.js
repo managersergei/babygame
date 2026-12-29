@@ -13,10 +13,7 @@
    Авто остаётся на 2D, если WebGL нет, рендерер программный или устройство уже не справилось.
    Не справилось = медиана кадра за guardSec хуже guardMs, хотя плотность уже снижена до 1.
    Решение помнит localStorage babygame.r3d — до новой сборки или 14 дней, потом ещё одна попытка. */
-var G3 = CFG.reg('R3D', { guardMs: 30, guardSec: 3 }, {
-  guardMs:  [20, 100, 1,   '3D авто: кадр дольше, мс — уходим в 2D'],
-  guardSec: [1,  15,  0.5, '3D авто: сколько секунд мерить']
-});
+var G3 = CFG.reg('R3D', { guardMs: 30, guardSec: 3 });
 var R3D = (function () {
   var st = 0;                     // 0 — не грузили, 1 — грузим, 2 — three.js в памяти, −1 — отказ (навсегда 2D)
   var T3 = null, R = null, glc = null, users = [], drew = false, shown = false;

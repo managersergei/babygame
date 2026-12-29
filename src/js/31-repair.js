@@ -16,7 +16,6 @@ function toRepair() {
   rep.lesson = st && st.lesson ? st.lesson : null;
   var forcedN = rep.lesson === 'one' ? 1 : rep.lesson === 'two' ? 2 : rep.lesson === 'three' ? 3 : 0;
   if (forcedN) rep.n = forcedN;                                    // сюжетный урок счёта
-  else if (crash.all) { crash.all = false; rep.n = 4; }            // снесло все колёса (поезд)
   else { breakN++; rep.n = (breakN % TUNE.fourEvery === 0) ? 4 : ri(1, 3); }   // числа озвучены до четырёх
   var wnq = +((location.search.match(/[?&]wn=(\d)/) || [])[1]) || 0;   // dev: ?wn=4 — принудительно
   if (wnq) rep.n = Math.min(4, Math.max(1, wnq));

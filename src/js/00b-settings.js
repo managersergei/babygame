@@ -33,12 +33,12 @@ var CFG = (function () {
   function clone(o) { try { return JSON.parse(JSON.stringify(o)); } catch (e) { return {}; } }
 
   /* Регистрируем объект настроек. Возвращает его же — чтобы писать
-     `var TUNE = CFG.reg('TUNE', { ... }, { ... });` одной строкой.
-     schema[k] = [мин, макс, шаг, 'подпись'] — из этого админка рисует ползунок.
+     `var TUNE = CFG.reg('TUNE', { ... });` одной строкой.
+     Границы ползунков приносит панель (37b-admin.js): schema(name, { ключ: [мин, макс, шаг, 'подпись'] }).
      Ключ без схемы не пропадает: панель покажет его полем ввода. */
-  function reg(name, obj, schema) {
+  function reg(name, obj) {
     DEF[name] = clone(obj);                        // снимок обязателен ДО правок, иначе «сбросить» вернёт не туда
-    GROUPS[name] = { obj: obj, schema: schema || {} };
+    GROUPS[name] = { obj: obj, schema: {} };
     var o = over[name];
     if (o) for (var k in o) {
       if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
@@ -91,7 +91,7 @@ var CFG = (function () {
   }
 
   return {
-    reg: reg, set: set, reset: reset, exportJs: exportJs,
+    reg: reg, schema: function (name, s) { GROUPS[name].schema = s; }, set: set, reset: reset, exportJs: exportJs,
     groups: function () { return GROUPS; },
     def: function (name) { return DEF[name]; },
     changed: function (name, key) { return DEF[name] && GROUPS[name].obj[key] !== DEF[name][key]; }
