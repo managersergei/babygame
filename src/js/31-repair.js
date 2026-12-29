@@ -1,7 +1,7 @@
 /* ═══════════════ 17c. УРОВЕНЬ-МАСТЕРСКАЯ ═══════════════ */
 var repairsDone = 0, breakN = 0;   // breakN — случайные поломки (для «каждой третьей на 4 колеса»)
 var rep = { n: 0, fixed: 0, phase: '', t: 0, wheels: [], listening: false, numT: 0, lesson: null,
-            echoPhase: '', echoT: 0, echoWord: '', idle: 0, nudge: 0 };   // idle — сколько секунд не ставят колесо, nudge — сколько раз напомнили
+            echoPhase: '', echoT: 0, echoWord: '', idle: 0, auto: false };   // idle — сколько секунд не ставят колесо, auto — прошлое колесо встало само
 var NUMKEY = ['', 'one', 'two', 'three', 'four'];
 var COUNTED = ['', LESSONS.one.tip, LESSONS.two.tip, LESSONS.three.tip, 'Четыре! Скажи четыре!'];   // после четвёрки — rep.hush секунд тишины: ребёнок повторяет
 var level = 0, pendingRepair = false;
@@ -20,7 +20,7 @@ function toRepair() {
   else { breakN++; rep.n = (breakN % TUNE.fourEvery === 0) ? 4 : ri(1, 3); }   // числа озвучены до четырёх
   var wnq = +((location.search.match(/[?&]wn=(\d)/) || [])[1]) || 0;   // dev: ?wn=4 — принудительно
   if (wnq) rep.n = Math.min(4, Math.max(1, wnq));
-  rep.fixed = 0; rep.echoPhase = ''; rep.echoT = 0; rep.phase = 'intro'; rep.t = 0; rep.listening = false; rep.numT = 0;
+  rep.fixed = 0; rep.echoPhase = ''; rep.echoT = 0; rep.phase = 'intro'; rep.t = 0; rep.look = fromCrash ? FIX.look : 3; rep.listening = false; rep.numT = 0;
   rep.wheels = [];
   for (var i = 0; i < rep.n; i++)
     rep.wheels.push({ dx: (i - (rep.n - 1) / 2) * 175 * S, y: Math.min(rnd(380, 520) * S, (GY - 290 * S) * rnd(0.82, 1)), vy: 0,   // падают из-под строк заголовка, а не поверх них
@@ -56,10 +56,14 @@ function answerRepair(silent) {
    Единственная подходящая — «Его надо поставить на место!». Она про одно колесо, поэтому вместе с ней
    всегда подпрыгивает то, которое встанет следующим: «его» — вот это. И стрелка над кнопкой. */
 function toFix(afterLesson) {
-  rep.phase = 'fix'; rep.t = 0; rep.idle = 0; rep.nudge = 0;
+  rep.phase = 'fix'; rep.t = 0; rep.idle = 0; rep.auto = false;
   fixSay(afterLesson);
 }
-var FIX_FIRST = 9, FIX_NEXT = 5.5, FIX_HINT = 6;   // с без нажатий: первое колесо само, каждое следующее, подсказка голосом
+/* Секунды мастерской. Молчун не ждёт: договорили просьбу — через first колесо встаёт само, дальше каждые auto; ребёнок ставит сам —
+   следующее ждём next. look — после поломки на дороге осмотреться (фразу про неё уже сказали), ask + askN на колесо — без микрофона
+   называем ответ сами (вопрос звучит 2 с, остальное — тишина на счёт), mic / echo — сколько слушаем микрофон на вопросе и после колеса,
+   которое встало само, hint — когда при открытом микрофоне переспрашиваем «Посчитай…». */
+var FIX = { first: 2.6, auto: 3, next: 5.5, look: 1, ask: 3.1, askN: 0.6, hint: 4, mic: 5, echo: 2.5 };
 function fixSay(afterLesson) {
   if (!TOUCH) A.say(afterLesson ? 'А теперь нажимай пробел — ставим колёса!' : 'Нажимай пробел! Ставим колёса!');
   else { hopWheel(nextWheel()); A.say('Нажимай на кнопку — ставим колёса!'); }
@@ -76,7 +80,7 @@ function tapWheel(w) {                             // палец прямо в �
   repairSpace(w);
 }
 
-function repairSpace(tapped) {
+function repairSpace(tapped, auto) {
   if (rep.phase === 'intro') { askRepair(); return; }
   if (rep.phase === 'ask') { answerRepair(); return; }
   if (rep.phase === 'answer') {
@@ -86,7 +90,7 @@ function repairSpace(tapped) {
   if (rep.phase !== 'fix') return;
   var w = tapped || nextWheel();
   if (!w) return;
-  rep.idle = 0; rep.nudge = 0;
+  rep.idle = 0; rep.auto = !!auto;
   w.fly = 0.001;
   rep.fixed++; rep.numT = 1;
   A.bolt(); A.coin(rep.fixed * 2);   // clunk означает поломку — закрученный болт так звучать не должен
@@ -115,7 +119,7 @@ function updateRepair(dt) {
     else if (!Mic.ready()) { Mic.request(false); if (rep.echoT > 1.6) rep.echoPhase = ''; }
     else if (rep.echoT > 0.12 && !A.talking() && !Mic.busy()) {
       rep.echoT = 0; rep.echoPhase = 'listen';
-      Mic.listen(4, function (sm) {
+      Mic.listen(rep.auto ? FIX.echo : 4, function (sm) {
         if (state !== 'repair' || rep.echoPhase !== 'listen') return;
         if (sm) { Voice.add('cmd.' + NUMKEY[rep.echoNum || rep.fixed], sm); A.coin(9); }
         rep.echoPhase = '';
@@ -150,7 +154,7 @@ function updateRepair(dt) {
   });
 
   if (rep.phase === 'intro') {
-    if (rep.t > 3.0 && !A.talking()) {
+    if (rep.t > rep.look && !A.talking()) {
       if (!metEl.wheel && repairsDone >= 1 && Stats.canTeach('КОЛЕСО')) {   // на второй починке, вне очереди
         metEl.wheel = 1;
         toLesson('el_wheel', { x: carX + (W * 0.56 + rep.wheels[0].dx - CARX), h: 70 * S });
@@ -160,23 +164,20 @@ function updateRepair(dt) {
     }
   }
   else if (rep.phase === 'ask') {
-    if (rep.listening && !rep.hinted && rep.t > 5 && !A.talking()) {
+    if (rep.listening && !rep.hinted && rep.t > FIX.hint && !A.talking()) {
       rep.hinted = 1; A.say('Посчитай, сколько колёс на экране!');
     }
     if (!rep.listening && rep.t > 0.2 && !A.talking() && Voice.on && Mic.ready() && !Mic.busy()) {
       rep.listening = true;
-      Mic.listen(12, function (sample) {
+      Mic.listen(FIX.mic, function (sample) {
         rep.listening = false;
         if (state !== 'repair' || rep.phase !== 'ask') return;
         if (sample) Voice.add('num.' + rep.n, sample);
         answerRepair(!sample);         // молчание — диктор сам называет ответ
       });
     }
-    /* Без микрофона экран ждал ответа вечно: напоминаем посчитать, потом называем сами. */
-    if (!rep.listening && !A.talking()) {
-      if (rep.t > 8) answerRepair(true);
-      else if (!rep.hinted && rep.t > 4) { rep.hinted = 1; A.say('Посчитай, сколько колёс на экране!'); }
-    }
+    /* Без микрофона экран ждал ответа вечно: пауза на счёт — и называем сами. */
+    if (!rep.listening && !A.talking() && rep.t > FIX.ask + FIX.askN * rep.n) answerRepair(true);
   }
   else if (rep.phase === 'answer') {
     if (rep.hush > 0 && !A.talking()) rep.hush -= dt;
@@ -186,13 +187,9 @@ function updateRepair(dt) {
     }
   }
   else if (rep.phase === 'fix') {
-    /* Никто не нажимает: раз в 6 с зовём голосом, первое колесо встаёт само через 9 с, дальше по одному
-       каждые 5,5 с — было 20 с на каждое, и ребёнок сидел в тишине. Повтор слова в микрофон не перебиваем. */
-    rep.idle += dt;
-    if (!A.talking() && !rep.echoPhase) {
-      if (rep.idle > (rep.fixed ? FIX_NEXT : FIX_FIRST)) repairSpace();
-      else if (rep.idle > FIX_HINT * (rep.nudge + 1)) { rep.nudge++; hopWheel(nextWheel()); fixSay(); }
-    }
+    /* Никто не нажимает — колёса встают сами (FIX). До первого счёт идёт с конца просьбы. Повтор слова в микрофон не перебиваем. */
+    if (rep.fixed || !A.talking()) rep.idle += dt;
+    if (!A.talking() && !rep.echoPhase && rep.idle > (!rep.fixed ? FIX.first : rep.auto ? FIX.auto : FIX.next)) repairSpace(null, true);
   }
   else if (rep.phase === 'done')   {
     if (rep.t > 3.0 && !A.talking() && !rep.echoPhase) {
@@ -230,11 +227,11 @@ function repairShed(x, base, h) {
   drawWrench(x, sy, sh * 0.86);
 }
 
-/* Стрелка над большой кнопкой: «нажимай сюда» без слов. После напоминания скачет сильнее. */
+/* Стрелка над большой кнопкой: «нажимай сюда» без слов. Ребёнок ждёт — скачет сильнее. */
 function drawPadArrow() {
   var el = document.getElementById('kS');
   if (REC || !el || !el.offsetHeight) return;
-  var top = el.getBoundingClientRect().top, z = Math.max(26, 34 * S), amp = rep.nudge ? 12 : 7,
+  var top = el.getBoundingClientRect().top, z = Math.max(26, 34 * S), amp = rep.idle > 1.5 ? 12 : 7,
       y = top - 10 - amp - Math.sin(T * 6) * amp;
   g.save();
   g.translate(W / 2, y);

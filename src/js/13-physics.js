@@ -1,15 +1,18 @@
 /* ═══════════════ 10. ФИЗИКА ═══════════════ */
 /* Первая минута: один урок с остановкой мира. ПРЫЖОК — у учебного конуса (12–20-я секунда), ГАЗ —
    с 60-й; если ПРЫЖОК уже знаком, единственный урок минуты — ГАЗ. Начинаем только на земле. */
+var firstLate = false;                             // первый урок заждался: ребёнок прыгает без остановки, берём первое же касание дороги
 function firstLessons() {
+  firstLate = false;
   var k = !metEl.jump0 ? 'jump0' : !metEl.gas0 && nextLessonKey() === 'gas0' ? 'gas0' : null;
   if (!k || outOfFuel || trainNear()) return false;
   if (!Stats.canTeach(LESSONS['el_' + k].word)) { metEl[k] = 1; return false; }   // уже знает — очередь идёт дальше
   if (k === 'jump0' && !schoolCone && rideT >= TUNE.firstCone) spawnSchoolCone();
   if (rideT < (rideLes ? TUNE.secondLesson : TUNE.firstLesson)) return false;
   if (k === 'jump0' && rideT < TUNE.firstWait && (!schoolCone || schoolCone.x - carX > schoolLead())) return false;
-  if (!grounded || groundT < 0.3 || ghRamp) return false;       // в воздухе и на трамплине мир не замораживаем
-  metEl[k] = 1; idleT = 0;
+  firstLate = rideT >= TUNE.firstWait + 5;
+  if (!grounded || (groundT < 0.3 && !firstLate) || ghRamp || railOffT < LES.rail) return false;   // в воздухе, на трамплине и сразу за поездом мир не замораживаем; прыгает без остановки — хватит касания дороги
+  metEl[k] = 1; idleT = 0; firstLate = false;
   toLesson('el_' + k);
   return true;
 }
@@ -17,6 +20,43 @@ function firstLessons() {
 function trainNear() {
   return !story && objs.some(function (o) {
     return o.t === 'rail' && !o.done && carX < o.x + 60 * S && (o.train || o.x - carX < Math.max(spd, CRUISE) * (trainTime() + TUNE.trainCalm)); });
+}
+/* ═════ УРОК ЖДЁТ ДОРОГУ ═════
+   Предмет слова въехал в окно урока (LES.lo..LES.hi ширины экрана), но мир останавливаем, только когда машинка стоит на колёсах
+   LES.land секунд и диктор договорил. Осталась последняя LES.last ширины или прыгает уже LES.hop секунд
+   подряд — хватает касания дороги: дальше предмет уедет. Нижний край окна — перед носом машинки (она стоит на 0,3 ширины).
+   После поезда — LES.rail секунд просто езды. Не дождались — слово возвращается в очередь и придёт с другим предметом.
+   Нижний край окна у того, что бьёт, дальше: после урока остаётся LES.react секунд пути, чтобы успеть прыгнуть. */
+var LES = { lo: 0.36, hi: 0.68, land: 0.3, last: 0.16, rail: 2, react: 1, train: 0.6, hop: 0.9 };
+var railOffT = 99;                                // секунды езды с тех пор, как проехали рельсы; сброс — resetRhythm()
+function lessonLo(o) {
+  return Math.max(W * LES.lo, DANG[o.t] ? CARX + (Math.max(spd, CRUISE * 0.8) + (o.t === 'mon' ? TUNE.monSpeed * S : 0)) * LES.react : 0);
+}
+function lessonWaits() {                          // предмет слова уже в окне: запомненное нажатие не подбрасывает машинку сразу после посадки
+  var o = armedObj();
+  return firstLate || !!o && o.t !== 'rail' && scr(o) < W * LES.hi && scr(o) > lessonLo(o);
+}
+function dropWord(o) {                            // проскочили: бесконечный — слово снова в очереди, сюжет — этап поставит предмет ещё раз
+  o.lesson = false;
+  if (story) stageFired = false;
+  else if (o.lessonKey && o.lessonKey.indexOf('el_') === 0) { delete metEl[o.lessonKey.slice(3)]; wordArmed = false; }
+}
+/* Диктор ещё говорит — сначала дослушаем; начался урок или мастерская — фраза уже не нужна. */
+function sayNext(text) { if (A.talking()) sayAfter(text, 'play'); else A.say(text); }
+/* true — урок начался. У поезда ждать некогда: просьба прыгнуть важнее слова. */
+function stepLesson(o, dt) {
+  var x = scr(o), lo = lessonLo(o);
+  if (x <= lo) { dropWord(o); return false; }
+  if (x >= W * LES.hi) return false;
+  if (!grounded || ghRamp) {
+    o.air = (o.air || 0) + dt;
+    if (o.t === 'rail' && o.air > LES.train) dropWord(o);
+    return false;
+  }
+  if (o.t === 'rail') o.said = 1;
+  else if (railOffT < LES.rail || (x > lo + W * LES.last && !(o.air > LES.hop) && (groundT < LES.land || A.talking()))) return false;
+  o.lesson = false; toLesson(o.lessonKey || 'jump', o);
+  return true;
 }
 /* ═════ ПОДСКАЗКА ПРО КНОПКУ ═════
    Звучит перед препятствием, а не по часам: договорили — до него около секунды. Не чаще раза в TUNE.hintRest, не у поезда, не в погоне
@@ -102,7 +142,7 @@ function updatePlay(dt) {
       if (beepT <= 0 && !A.talking()) { var kb = 1 - clamp(fuel / 0.25, 0, 1); A.beep(kb); beepT = 0.9 - kb * 0.55; }
       /* Один раз на бак сказать словами — писк сам по себе ребёнку ничего не объясняет.
          Не перебиваем ни урок, ни другую реплику. */
-      if (!lowT && state === 'play' && !A.talking() && !trainNear()) { lowT = 1; A.say('Мало бензина!'); }
+      if (!lowT && state === 'play' && !A.talking() && !trainNear() && !wordArmed) { lowT = 1; A.say('Мало бензина!'); }
     }
     if (fuel <= 0) { fuel = 0; if (dryPlace(dt)) runDry(); }   // 12-fuel: встаём на ровном свободном месте
     else dryT = 0;
@@ -125,7 +165,7 @@ function updatePlay(dt) {
             r: rnd(7,19)*S, c: pick(['#e6ddc9','#cfc4ab','#fff']), kind:'puff', land: 1,   // land — в 3D не рисуется: там своя пыль
             life: rnd(0.35,0.75), ay: -40*S });
       coyoteT = 0;
-      if (jumpBufT > 0) jumpGo(cw);           // нажали чуть раньше посадки — прыгаем сразу, как коснулись
+      if (jumpBufT > 0 && !lessonWaits()) jumpGo(cw);   // нажали чуть раньше посадки — прыгаем сразу, как коснулись
     }
   } else {
     if (gh > lastGroundH + 0.01) carY = gh;
@@ -181,6 +221,7 @@ function updatePlay(dt) {
   groundT = grounded ? groundT + dt : 0;
   if (!story && firstLessons()) return;
 
+  railOffT += dt;
   if (!outOfFuel) railT += dt;                   // очень редко — железнодорожный переезд
   if (!story && railT > 95 && stars > 20) {
     var rx = obsFrom(carX + W * 1.6);
@@ -225,8 +266,9 @@ function updatePlay(dt) {
      кадром (night = 0 в один присест). Теперь светает за те же ~1,3 секунды. */
   if (Math.abs(night - nightTo) > 0.002) {
     night += (nightTo - night) * Math.min(1, dt * 1.6);
-    if (nightTo > 0 && night >= 0.9 && story && !outOfFuel && !learned.light && curStage().lesson === 'light') { toLesson('light'); return; }
   } else night = nightTo;
+
+  if (nightTo > 0 && night >= 0.9 && story && !outOfFuel && grounded && !learned.light && curStage().lesson === 'light') { toLesson('light'); return; }
 
   if (!story && !outOfFuel) {                          // ритм бесконечного режима: слово важнее робота; у пустого бака стоит
     if (wordDue <= 0 || robotDue <= 0) resetRhythm();  // старт мимо beginStage (?s=play)
@@ -236,12 +278,13 @@ function updatePlay(dt) {
       if (wantT > 5 && !wordArmed) forceSpawn(wantEl);   // не выпало само — ставим сами
       if (wantT > 12) wantEl = null;                     // и совсем не вышло — забываем
     }
-    if (wordArmed && !armedObj()) wordArmed = false;                       // тег потерян — не ждём
+    if (wordArmed && !armedObj()) { wordArmed = false; delete metEl[armedKey]; }   // предмет исчез раньше урока (звезду собрали) — слово снова в очереди
     var nk = nextLessonKey();
     robotSoon = (nk === 'robot' && wordT >= wordDue - TUNE.monQuiet)
              || (!nk && !robot.on && robotT >= robotDue - TUNE.monQuiet && !!unlockedNow().robot);
     var hold = rideLes > 0 && rideT < TUNE.secondLesson;   // урок в этой минуте уже был — новых слов не заказываем
     if (nk && nk !== 'jump0' && nk !== 'gas0' && !hold && !wantEl && !wordArmed && !robot.on && !tn
+        && (nk !== 'robot' || (grounded && !ghRamp && groundT >= LES.land && railOffT >= LES.rail))   // РОБОТ останавливает мир сразу
         && wordT >= wordDue - (nk === 'robot' ? 0 : TUNE.wordLead)) {
       orderWord(nk);
       if (state !== 'play') return;                    // слово РОБОТ начало урок прямо сейчас
@@ -260,7 +303,7 @@ function updatePlay(dt) {
       var close = carX - robot.x < cw * 0.5 + 150 * S;
       if (close || robot.life > TUNE.robotLife || carX - robot.x > 1500 * S) {
         robot.flee = true; A.cheer();
-        A.say('Я тебя ещё потом догоню!');
+        sayNext('Я тебя ещё потом догоню!');
       }
     }
   }
@@ -297,14 +340,7 @@ function updatePlay(dt) {
     if (o.x < carX - Math.max(W * 0.7, CARX + 420 * S)) {   // на узком экране платформа исчезала ещё в кадре
       objs.splice(q, 1); continue; }
     o.ph = (o.ph || 0) + dt;
-    if (o.lesson && !outOfFuel && (!tn || o.t === 'rail')) {
-      var lsx = (o.x - carX) + CARX;                              // где предмет на экране
-      if (lsx < W * 0.68 && lsx > W * 0.22) { o.lesson = false; if (o.t === 'rail') o.said = 1; toLesson(o.lessonKey || 'jump', o); return; }
-      if (lsx <= W * 0.22) {                                       // проскочили — слово подождёт следующего раза
-        o.lesson = false;
-        if (!story && o.lessonKey && o.lessonKey.indexOf('el_') === 0) { delete metEl[o.lessonKey.slice(3)]; wordArmed = false; }
-      }
-    }
+    if (o.lesson && !outOfFuel && (!tn || o.t === 'rail') && stepLesson(o, dt)) return;
     if (o.t === 'sheep' && o.run) { o.x += 430 * S * dt; o.run += dt; }
     if (o.t === 'pit' && o.bite > 0) o.bite = Math.max(0, o.bite - dt);
     if (o.t === 'cloudy') o.x -= o.sp * dt;
@@ -341,6 +377,7 @@ function updatePlay(dt) {
     }
     if (o.t === 'rail') {                          // переезд: поезд идёт ПОПЕРЁК дороги
       var rd = o.x - carX;                         // голова доезжает до полосы за trainLead c до машинки, при её текущей скорости
+      if (!o.past && rd < -60 * S) { o.past = 1; railOffT = 0; }   // проехали рельсы — урок подождёт LES.rail
       if (!o.train && !o.done && rd < Math.max(spd, CRUISE) * trainTime()) {
         o.train = 1; o.p = 0; o.cars = TUNE.trainCars; A.bell();
       }
@@ -384,7 +421,7 @@ function updatePlay(dt) {
     if (o.t === 'bucket' && bx1 > o.x - 46 * S && bx0 < o.x + 46 * S && by0 < 120 * S) {
       carPaint = o.col.skin; damage = 0; paintRevT = 0.8; paintT = TUNE.paintHold;
       A.fanfare(stars); A.splash(); flash = 0.12;   // мягкий отблеск вместо вспышки на весь экран
-      if (!lessonSoon() && !trainNear()) A.say('Ух ты! Какая красивая машинка!');   // урок или поезд оборвал бы на полуслове
+      if (!lessonSoon() && !trainNear()) sayNext('Ух ты! Какая красивая машинка!');   // урок или поезд оборвал бы на полуслове
       popText(o.col.name + '!', o.x, 150 * S, o.col.c);
       burst(o.x, 90 * S, 30, [o.col.c, '#fff', '#ffd93d'], 320 * S, 'conf');
       paintPuffs(o.col.c, mix(o.col.c, '#ffffff', 0.45));
@@ -494,7 +531,8 @@ function updatePlay(dt) {
         /* Радуга-ворота посреди заезда — это смена места, а не конец уровня:
            ни очков за уровень, ни мастерской, ни реплики «Уровень пройден». */
         if (o.gate) {
-          setTheme(themeIx + 1); stars += 2; A.fanfare(stars); A.cheer(); A.say('Молодец! Поехали!');
+          setTheme(themeIx + 1); stars += 2; A.fanfare(stars); A.cheer();
+          sayNext('Молодец! Поехали!');
           popText('НОВОЕ МЕСТО!', carX, carY + ch, '#ffd93d');
           for (var cg = 0; cg < 40; cg++)
             P({ x: o.x + rnd(-120, 120) * S, y: rnd(40, 300) * S, vx: rnd(-160, 160) * S, vy: rnd(60, 260) * S,

@@ -254,13 +254,13 @@ function updateStage(dt) {
       }
     } else if (stageSub === 1) {
       subT += dt;
-      if (subT > 3.6 && !A.talking()) { stageSub = 2; toLesson('fuel'); }
+      if (subT > 3.6 && !A.talking() && grounded && !ghRamp) { stageSub = 2; toLesson('fuel'); }
     }
     return;
   }
 
   if (st.t === 'chase') {
-    if (!stageFired && !robot.flee && carX - robot.x < 440 * S) { stageFired = true; toLesson('gas'); }
+    if (!stageFired && !robot.flee && carX - robot.x < 440 * S && grounded && !ghRamp) { stageFired = true; toLesson('gas'); }
     return;
   }
   if (stageFired || st.t !== 'drive') return;

@@ -202,14 +202,14 @@ var LESSON_ORDER = [
    • chaseN — номер погони; первые TUNE.monFreeChases идут без монстриков навстречу,
      и за TUNE.monQuiet c до них монстриков уже не ставим.
    Сброс всего — resetRhythm() (startGame и beginStage).                            */
-var wordT = 0, wordDue = 0, wantEl = null, wantT = 0, wordArmed = false;
+var wordT = 0, wordDue = 0, wantEl = null, wantT = 0, wordArmed = false, armedKey = '';   // armedKey — чьё слово ждёт урока
 var robotT = 0, robotDue = 0, chaseN = 0, robotSoon = false;
 function rollWord()  { wordT = 0; wordDue = rnd(TUNE.wordMin, TUNE.wordMax); }
 function rollRobot() { robotT = 0; robotDue = rnd(TUNE.robotMin, TUNE.robotMax); }
 /* Начало поездки. rideT — секунды от старта ВМЕСТЕ с уроками, rideLes — сколько уроков в ней уже было,
    groundT — сколько машинка стоит на земле после посадки, schoolCone — учебный конус для ПРЫЖКА. */
 var rideT = 0, rideLes = 0, groundT = 0, schoolCone = null;
-function resetRhythm() { rideT = 0; rideLes = 0; groundT = 0; schoolCone = null; rollWord(); rollRobot(); wantEl = null; wantT = 0; wordArmed = false; chaseN = 0; robotSoon = false; }
+function resetRhythm() { rideT = 0; rideLes = 0; groundT = 0; railOffT = 99; schoolCone = null; rollWord(); rollRobot(); wantEl = null; wantT = 0; wordArmed = false; chaseN = 0; robotSoon = false; }
 
 /* Чем дорога может показать слово. Нет записи — показать нечем (солнце, радуга): очередь их пропускает. */
 var PROP_KIND = { tree:1, house:1, bush:1, fence:1, cow:1, haystack:1, chicken:1, windmill:1, daisies:1, horse:1,
@@ -287,7 +287,7 @@ function newMon(x) {                               // бежит навстре�
    Без этого промежуток между словами растягивался до минуты. */
 function forceSpawn(k) {
   var x = obsFrom(carX + W * 1.15), o = null;
-  x = freeX(DANG[k] ? Math.max(x, dangX + TUNE.dangGap * S) : x);
+  x = freeX(Math.max(x, dangFrom(k)));
   if (k === 'star')          o = { t:'star', x:x, y: 95 * S, ph: rnd(0, TAU) };
   else if (k === 'balloon')  o = { t:'balloon', x:x, y: 200 * S, ph: rnd(0, TAU) };
   else if (k === 'cone')     o = { t:'cone', x:x, y:0, hit:false };
@@ -305,7 +305,7 @@ function forceSpawn(k) {
   else if (k === 'bucket')   o = newBucket(x);   // без col падала и отрисовка, и сбор
   if (!o) { wantEl = null; return; }
   if (o.t === 'star') lowX = Math.max(lowX, x);
-  if (DANG[k]) dangX = x;
+  dangMark(k, x);
   if (OBS.indexOf(k) >= 0 || k === 'ball') kindX[k] = obsMark(x + (k === 'plat' ? o.w : 0));
   objs.push(o);
   EV('force', k);
@@ -344,7 +344,7 @@ function startChase(lesson) {
     toLesson('el_robot', { x: robot.x });
     return;
   }
-  A.say('Я тебя догоню!');
+  sayNext('Я тебя догоню!');
 }
 /* Что ребёнок уже знает — помечаем сразу на старте, иначе известное слово держит очередь,
    пока его предмет не выпадет на дороге (у робота это могло не случиться вовсе). */
@@ -358,7 +358,7 @@ function markFirst(o, t) {                         // предмет заказ�
   if (!o || metEl[t] || !LESSONS['el_' + t] || wantEl !== t) return;
   wantEl = null;
   if (!Stats.canTeach(LESSONS['el_' + t].word)) { metEl[t] = 1; return; }   // уже знает — не повторяем
-  metEl[t] = 1; wordArmed = true; o.lesson = true; o.lessonKey = 'el_' + t;
+  metEl[t] = 1; wordArmed = true; armedKey = t; o.lesson = true; o.lessonKey = 'el_' + t;
 }
 var lastObsX = -1e9;   // мировой x последнего препятствия: конус, лужа, мяч, яма, монстрик, переезд
 /* Правило дистанции: следующее препятствие не ближе TUNE.minGap к предыдущему — иначе между
@@ -367,7 +367,13 @@ function obsFrom(x) { return Math.max(x, lastObsX + TUNE.minGap * S); }
 function obsMark(x) { if (x > lastObsX) lastObsX = x; return x; }
 /* Что бьёт машинку. dangX — где стоит (а монстрик — встретится) последнее такое: следующее не ближе TUNE.dangGap. */
 var DANG = { pit:1, mon:1, ball:1 }, dangX = -1e9;
-function dangSoon(t, x) { return !!DANG[t] && x < dangX + TUNE.dangGap * S; }
+/* Монстрик бежит навстречу: в кадр он въезжает дальше места встречи на monRun() — на столько же дальше встаёт следующая опасность,
+   чтобы и на экране, и на полном ходу между ними было не меньше TUNE.dangGap. */
+function monRun() { var m = TUNE.monSpeed * S; return (W - CARX) * m / (m + (easy ? EASYSPD : CRUISE)); }
+function dangMark(t, x) { if (DANG[t]) dangX = x + (t === 'mon' ? monRun() : 0); }
+/* Откуда можно ставить t. Монстрику — с запасом: ударились о прошлое препятствие, замедлились — и он добежит раньше. */
+function dangFrom(t) { return DANG[t] ? dangX + (TUNE.dangGap + (t === 'mon' ? LOW.slow.pit : 0)) * S : -1e9; }
+function dangSoon(t, x) { return x < dangFrom(t); }
 
 /* Похвала одна на поездку, «руль» и урок: семь озвученных фраз, две последние не повторяются. Вне урока между
    похвалами не меньше 20 с и речь не перебивается — раньше прыжок, веха и «руль» хвалили каждый сам по себе,
@@ -625,7 +631,7 @@ function spawnEndless(x) {
     else if (it.t === 'hedgehog')  o = { t:'hedgehog', x:px2, ph: rnd(0, TAU) };
     else if (it.t === 'coin')      o = { t:'coin', x:px2, y: 95 * S, ph: rnd(0, TAU) };
     if (!o) continue;
-    if (OBS.indexOf(it.t) >= 0 || it.t === 'ball') { kindX[it.t] = obsMark(px2); if (DANG[it.t]) dangX = px2; lowX -= (LOW.slow[it.t] || 0) * S; }
+    if (OBS.indexOf(it.t) >= 0 || it.t === 'ball') { kindX[it.t] = obsMark(px2); dangMark(it.t, px2); lowX -= (LOW.slow[it.t] || 0) * S; }
     objs.push(o);
     markFirst(o, it.t === 'prop' ? o.kind : it.t);
   }

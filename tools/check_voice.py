@@ -13,7 +13,7 @@ def fnv(s):
         h ^= b; h = (h * 0x01000193) & 0xffffffff
     return '%08x' % h
 texts = set()
-for m in re.finditer(r"(?:A\.say|sayAfter)\((.*?)\);", src, re.S):
+for m in re.finditer(r"(?:A\.say|sayAfter|sayNext)\((.*?)\);", src, re.S):
     texts.update(re.findall(r"'((?:[^'\\]|\\.)*)'", m.group(1)))
 for m in re.finditer(r"\b(?:say|ask|tip|keySay)\s*:\s*'((?:[^'\\]|\\.)*)'", src):
     texts.add(m.group(1))

@@ -110,6 +110,18 @@ for (const n of [1, 2, 3, 4]) for (const press of [false, true]) {
   ck(w + "дальше ставим колёса", r.next === "fix" && (press || n < 4 ? r.quiet <= 2.7 : r.quiet >= 2.9 && r.quiet <= 3.2), `тишина ${r.quiet.toFixed(1)} с`);
   await p.done(w.slice(0, -2));
 }
+/* 4. Молчун не застревает: от поломки до езды — 22 с при одном колесе, 35 с при четырёх; первое колесо — через ~3 с после просьбы */
+for (const [n, max] of [[1, 22], [4, 35]]) {
+  const p = await open(`s=play&seed=3&wn=${n}`);
+  const r = await p.evaluate(() => {
+    __step(3); __phys().quiet(); __act("clear"); __act("crash");
+    const fix = __step(40, b => b.rep.phase === "fix"), talk = __step(9, b => !b.talking), wait = __step(9, b => b.rep.fixed > 0), rest = __step(60, b => b.state === "play");
+    return { wait, all: fix + talk + wait + rest, ok: fix > 0 && wait > 0 && rest > 0 };
+  });
+  ck(`${n} кол., молчит: первое колесо само`, r.ok && r.wait <= 3.2, r.wait.toFixed(1) + " с после просьбы");
+  ck(`${n} кол., молчит: мир стоит не дольше ${max} с`, r.ok && r.all <= max, r.all.toFixed(1) + " с");
+  await p.done(`${n} кол., молчун`);
+}
 await browser.close();
 console.log(fail ? `\nПРОВАЛОВ: ${fail}` : "\nВСЁ ОК");
 process.exit(fail ? 1 : 0);
