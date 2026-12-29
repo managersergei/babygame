@@ -3,18 +3,18 @@ function resetWorld() {
   objs.length = 0; parts.length = 0; texts.length = 0;
   rowEpoch++;                                      // деревья у обочины расставляем заново
   carX = 0; carY = 0; vy = 0; spd = easy ? EASYSPD : CRUISE;
-  grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = -1e9; breakN = 0; railT = 0;
+  grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = dangX = -1e9; breakN = 0; railT = 0;
   stars = 0; row = 0; combo = 0; nextX = W * 0.9; lastFuelX = 0; fuelPicks = 0; tankMul = 1; bestShown = 0; tune();
   lowX = 0; kindX = {}; roadT = 0; placeN = 0; repairT = 0;
-  archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; idleN = 0;
+  archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; hopN = idleN = 0; hopK = {}; hintT = 99; hintO = null;
   fuel = 1; outOfFuel = false; emptyShown = false; beepT = 0; lowT = 0; refuels = 0;
   dryT = 0; dryRun = 0; emptyT = 0; helpCan = null; totSeen = 0;
 }
 
 /* ═════ ПОЕЗД ПРОПУСКАЕМ ═════
-   Поезд машинку не ломает. Прыгнули после просьбы, пока катимся, — летим над составом; не прыгнули — плавно тормозим за
-   TUNE.trainStop до рельсов, ждём последний вагон и едем дальше. o.said — попросили, o.ok — прыгнул вовремя, o.brk — начали
-   тормозить, o.wait — сколько уже стоим (прыжок на стоянке — подскок на месте), o.gone — путь свободен.
+   Поезд машинку не ломает. Прыгнули после просьбы — хоть на ходу, хоть на стоянке, пока состав не прошёл, — летим над ним;
+   не прыгнули — плавно тормозим за TUNE.trainStop до рельсов, ждём последний вагон и едем дальше. o.said — попросили, o.q — сколько
+   секунд прошло после просьбы, o.ok — прыгнул, o.brk — начали тормозить, o.wait — сколько уже стоим, o.gone — путь свободен.
    railWait — стоим: робот, монстрики и бензин тоже ждут. */
 var railWait = false;
 function trainGone(o) { var s = trainSegs(o); return s[s.length - 1] >= 0.84; }   // хвост съехал с полосы (0.62 в trainOnLane) и отошёл от носа машинки
@@ -25,6 +25,12 @@ function trainRush(o) {
   return Math.max(1, (e.p - o.p) * TUNE.trainPass / TUNE.trainStay);
 }
 /* Переезд; перед ним, до места стоянки, — низкая звезда: на торможение и разгон уходит 380 px пути (LOW.slow.rail). */
+function trainTime() { return 0.30 * TUNE.trainPass + TUNE.trainLead; }          // за столько секунд до приезда машинки выходит поезд
+/* Рядом с радугой переезд не ставим: её «Молодец! Поехали!» звучало поверх просьбы прыгнуть. И сразу за ямой или монстриком тоже. */
+function railFree(x) {
+  return !archPending && !robot.on && x > dangX + CRUISE * (trainTime() + 1) && !objs.some(function (o) {
+    return o.t === 'arch' && !o.used && Math.abs(x - o.x) < CRUISE * (trainTime() + TUNE.trainCalm); });
+}
 function putRail(x) {
   objs.push({ t:'rail', x: x });
   for (var i = 0, a = x - 380 * S; i < 6; i++, a -= 60 * S) if (lowFree(a)) { pushStar(a, 86 * S); break; }
@@ -37,9 +43,10 @@ function railBrake(dt) {
   for (var i = 0; i < objs.length; i++) {
     var o = objs[i], v = easy ? EASYSPD : CRUISE, left;
     if (o.t !== 'rail' || !o.train || !o.said || o.gone || o.x - carX < 60 * S) continue;
-    if (o.ok) {                                     // прыгнул, когда уже тормозили, — разбегаемся снова
+    if (o.ok) {                                     // прыгнул, когда уже тормозили, — разбегаемся снова, с места — рывком
+      if (o.wait != null) v = Math.max(v, 380 * S);
       if (!o.brk || spd >= v) return false;
-      spd = Math.min(v, spd + 700 * S * dt); return true;
+      spd = Math.min(v, spd + (o.wait != null ? 2400 : 700) * S * dt); return true;
     }
     left = o.x - TUNE.trainStop * S - carX;
     if (o.wait == null) {
@@ -50,7 +57,7 @@ function railBrake(dt) {
       o.wait = 0; idleT = 0;
     }
     spd = 0; railWait = true; o.wait += dt;
-    if (!o.told && !A.talking()) { o.told = 1; A.say('Его надо пропустить!'); }
+    if (!o.told && o.q > 1.5) { o.told = 1; A.say('Его надо пропустить!'); }
     if (trainGone(o)) { o.gone = 1; railWait = false; }
     return true;
   }
@@ -97,6 +104,7 @@ function spawnAhead() {
     if (archPending) {
       if (rhythm && lowLate(x + 900 * S)) lowStars(x, 3);          // дорожка подводит к радуге
       objs.push({ t:'arch', x: x + 260 * S, h: 340 * S, used: false, gate: true });   // радуга-ворота: за ней новая локация
+      dangX = Math.max(dangX, x + (1560 - TUNE.dangGap) * S);      // пока звучит «Молодец! Поехали!», про яму не предупредить — она на 1300 px дальше
       nextX = x + 900 * S; archPending = false; continue;
     }
     if (!story && !metEl.jump0 && !objs.length && carX < 40 * S) {
@@ -278,7 +286,8 @@ function newMon(x) {                               // бежит навстре�
 /* Заказ завис (связка с нужным предметом не выпала) — ставим предмет сами, впереди по дороге.
    Без этого промежуток между словами растягивался до минуты. */
 function forceSpawn(k) {
-  var x = freeX(obsFrom(carX + W * 1.15)), o = null;
+  var x = obsFrom(carX + W * 1.15), o = null;
+  x = freeX(DANG[k] ? Math.max(x, dangX + TUNE.dangGap * S) : x);
   if (k === 'star')          o = { t:'star', x:x, y: 95 * S, ph: rnd(0, TAU) };
   else if (k === 'balloon')  o = { t:'balloon', x:x, y: 200 * S, ph: rnd(0, TAU) };
   else if (k === 'cone')     o = { t:'cone', x:x, y:0, hit:false };
@@ -296,18 +305,19 @@ function forceSpawn(k) {
   else if (k === 'bucket')   o = newBucket(x);   // без col падала и отрисовка, и сбор
   if (!o) { wantEl = null; return; }
   if (o.t === 'star') lowX = Math.max(lowX, x);
+  if (DANG[k]) dangX = x;
   if (OBS.indexOf(k) >= 0 || k === 'ball') kindX[k] = obsMark(x + (k === 'plat' ? o.w : 0));
   objs.push(o);
   EV('force', k);
   markFirst(o, o.t === 'prop' ? o.kind : o.t);
 }
-/* За сколько пикселей до конуса начинается ПРЫЖОК: ~2,2 с пути, но конус обязан быть в кадре. */
-function schoolLead() { return clamp(spd * TUNE.firstLead, 500 * S, 750 * S); }
+/* За сколько пикселей до конуса начинается ПРЫЖОК: ~3,8 с пути, но конус обязан быть в кадре. */
+function schoolLead() { return clamp(spd * TUNE.firstLead, 500 * S, 900 * S); }
 /* Учебный конус: рождается за правым краем и не раньше, чем через firstLesson доедет до места урока
    (на полном газу — дальше). Не ставим его в звёзды, канистру и радугу. Слова КОНУС он не приносит. */
 function spawnSchoolCone() {
   var x = freeX(obsFrom(carX + Math.max(W - CARX + 80 * S, spd * (TUNE.firstLesson - TUNE.firstCone) + schoolLead())));
-  schoolCone = { t:'cone', x: obsMark(x), y:0, hit:false, school:1 };
+  schoolCone = { t:'cone', x: obsMark(x), y:0, hit:false };
   objs.push(schoolCone); EV('school', 'cone');
 }
 /* Монстрикам навстречу нельзя: идёт одна из первых погонь или она вот-вот начнётся. */
@@ -355,6 +365,9 @@ var lastObsX = -1e9;   // мировой x последнего препятст
    ними не приземлиться и не взлететь снова (полкузова + радиусы + ~180 px на реакцию и разгон). */
 function obsFrom(x) { return Math.max(x, lastObsX + TUNE.minGap * S); }
 function obsMark(x) { if (x > lastObsX) lastObsX = x; return x; }
+/* Что бьёт машинку. dangX — где стоит (а монстрик — встретится) последнее такое: следующее не ближе TUNE.dangGap. */
+var DANG = { pit:1, mon:1, ball:1 }, dangX = -1e9;
+function dangSoon(t, x) { return !!DANG[t] && x < dangX + TUNE.dangGap * S; }
 
 /* Похвала одна на поездку, «руль» и урок: семь озвученных фраз, две последние не повторяются. Вне урока между
    похвалами не меньше 20 с и речь не перебивается — раньше прыжок, веха и «руль» хвалили каждый сам по себе,
@@ -375,7 +388,7 @@ function lessonSoon() {
     && rideT > (rideLes ? TUNE.secondLesson : TUNE.firstLesson) - 2)));
 }
 function praiseSay() {
-  if (T - praiseT < 20 || A.talking() || lessonSoon()) return false;
+  if (T - praiseT < 20 || A.talking() || lessonSoon() || trainNear()) return false;
   praiseT = T; A.say(praiseLine(false)); return true;
 }
 function praiseJump() {
@@ -485,10 +498,11 @@ function lowStars(x, n) {
   for (var i = 0; i < n; i++) markFirst(pushStar(x + i * 92 * S, 86 * S), 'star');
   return x + (n - 1) * 92 * S;
 }
-/* Свободно ли место для низкой звезды: рядом нет ни помехи, ни канистры. */
+/* Свободно ли место для низкой звезды: рядом нет ни помехи, ни канистры. Монстрик бежит — смотрим, где он встретится с машинкой. */
 function lowFree(x) {
-  for (var i = 0; i < objs.length; i++)
-    if (/^(cone|puddle|ball|pit|mon|rail|fuel)$/.test(objs[i].t) && Math.abs(objs[i].x - x) < 100 * S) return false;
+  for (var i = 0, v = easy ? EASYSPD : CRUISE; i < objs.length; i++)
+    if (/^(cone|puddle|ball|pit|mon|rail|fuel)$/.test(objs[i].t)
+        && Math.abs(carX + (objs[i].x - carX) * (objs[i].t === 'mon' ? v / (v + TUNE.monSpeed * S) : 1) - x) < 100 * S) return false;
   return true;
 }
 /* Дорожка с отдыхом после неё. Занятое место звезда пропускает и встаёт за ним. Если так первая
@@ -533,10 +547,10 @@ function welcomeStars(x) {
    Проехали obsMin..obsMax px (TUNE) от прошлого препятствия — следующая связка с препятствием, и вид берём тот,
    что давно не выпадал: только что открытый идёт первым (новых несколько — по порядку OBS: трамплин безопасен и радует), и ни один не пропадает надолго. kindX — где вид стоял. */
 var OBS = ['ramp', 'cone', 'puddle', 'plat', 'pit', 'mon'], kindX = {};
-function nextObs(un) {
+function nextObs(un, x) {
   var best = null, bv = 1e9, v, i;
   for (i = 0; i < OBS.length; i++) {
-    if (!un[OBS[i]] || (OBS[i] === 'mon' && monBlocked())) continue;
+    if (!un[OBS[i]] || dangSoon(OBS[i], x) || (OBS[i] === 'mon' && monBlocked())) continue;
     v = (kindX[OBS[i]] || -1e5 * (15 - i)) + rnd(0, 2000) * S;
     if (v < bv) { bv = v; best = OBS[i]; }
   }
@@ -552,11 +566,11 @@ function spawnEndless(x) {
     return x + rnd(520, 700) * S;
   }
   var un = unlockedNow(), pool = [], i;
-  var wantItem = wantEl && PROP_KIND[wantEl] ? 'prop' : (wantEl && ROAD_EL[wantEl] ? wantEl : null);   // заказ слова
-  var ob2 = nextObs(un);                           // ещё не виденный вид полного промежутка не ждёт
+  var wantItem = wantEl && PROP_KIND[wantEl] ? 'prop' : (wantEl && ROAD_EL[wantEl] && !dangSoon(wantEl, x) ? wantEl : null);   // заказ слова
+  var ob2 = nextObs(un, x);                         // ещё не виденный вид полного промежутка не ждёт
   var kind = wantItem || (x - lastObsX > (kindX[ob2] ? rnd(TUNE.obsMin, TUNE.obsMax) : TUNE.obsMin) * S ? ob2 : null);
   for (i = 0; i < PATTERNS.length; i++)
-    if (patternOk(PATTERNS[i], un) && (kind ? hasItem(PATTERNS[i], kind) : OBS.indexOf(PATTERNS[i].need[0]) < 0)) pool.push(PATTERNS[i]);
+    if (patternOk(PATTERNS[i], un) && (kind ? hasItem(PATTERNS[i], kind) : OBS.indexOf(PATTERNS[i].need[0]) < 0 && !(dangSoon('ball', x) && hasItem(PATTERNS[i], 'ball')))) pool.push(PATTERNS[i]);
   if (!pool.length) { wantEl = null; pool = [PATTERNS[0]]; }   // заказ сейчас невыполним — снимаем, едем как обычно
   var wsum = 0, wi;                                // w — как часто встречается связка (по умолчанию 10)
   for (wi = 0; wi < pool.length; wi++) wsum += (pool[wi].w || 10);
@@ -611,7 +625,7 @@ function spawnEndless(x) {
     else if (it.t === 'hedgehog')  o = { t:'hedgehog', x:px2, ph: rnd(0, TAU) };
     else if (it.t === 'coin')      o = { t:'coin', x:px2, y: 95 * S, ph: rnd(0, TAU) };
     if (!o) continue;
-    if (OBS.indexOf(it.t) >= 0 || it.t === 'ball') { kindX[it.t] = obsMark(px2); lowX -= (LOW.slow[it.t] || 0) * S; }
+    if (OBS.indexOf(it.t) >= 0 || it.t === 'ball') { kindX[it.t] = obsMark(px2); if (DANG[it.t]) dangX = px2; lowX -= (LOW.slow[it.t] || 0) * S; }
     objs.push(o);
     markFirst(o, it.t === 'prop' ? o.kind : it.t);
   }

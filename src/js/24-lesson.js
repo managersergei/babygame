@@ -1,11 +1,14 @@
 /* ═══════════════ 17bc. УРОК СЛОВА ═══════════════
    Игра замирает, диктор просит сказать новое слово (REPS раз) — и оно
    становится живой командой.                                            */
-function repsFor(key) { var L = LESSONS[key]; return (L && L.reps) || REPS; }
-var les = { key: '', got: 0, said: 0, phase: '', t: 0, obj: null, from: 'play' };   // said — попытки, где ребёнок что-то сказал
+function repsFor(key) { var L = LESSONS[key]; return les.short && key === les.key ? 1 : (L && L.reps) || REPS; }
+/* Урок молчуна. Два урока подряд без ответа (ни голоса, ни нажатия) — следующие короткие: одна просьба, одна пауза 3 с, без
+   «Ещё раз!». Ответил — со следующего урока снова полный вид. Подсказку «что с этим делать» молчуну говорим уже на ходу. */
+var quietN = 0;
+var les = { key: '', got: 0, said: 0, phase: '', t: 0, obj: null, from: 'play' };   // said — попытки, где ребёнок что-то сказал, ans — ответил хоть как-то
 
 function toLesson(key, obj) {
-  EV('lesson', key); rideLes++; les.from = state; state = 'lesson'; les.key = key; les.got = 0; les.said = 0; les.phase = 'ask'; les.t = 0; les.obj = obj || null;
+  EV('lesson', key); rideLes++; les.from = state; state = 'lesson'; les.key = key; les.got = 0; les.said = 0; les.ans = 0; les.road = ''; les.short = quietN > 1; les.phase = 'ask'; les.t = 0; les.obj = obj || null;
   les.low = false;
   setPad();                                        // до расчёта камеры: ей нужна высота кнопок урока
   var f = lessonFocus(key), box = lessonBox(f);
@@ -21,7 +24,7 @@ function toLesson(key, obj) {
 function lessonHeard(sample) {
   if (state !== 'lesson' || les.phase !== 'listen') return;
   if (sample) { les.said++; Voice.add(cmdKey(les.key), sample); lessonStep(true); }
-  else lessonStep(false);            // промолчал — не застреваем, идём дальше
+  else lessonStep(null);             // промолчал — не застреваем, идём дальше
 }
 
 /* «Жми пробел, чтобы прыгать!» на касании — совет в пустоту, а голосом в езде машинка не управляется
@@ -38,7 +41,9 @@ function sayAfter(text, st, fn, n) {
   }, 250);
 }
 
+/* good: true — сказал, false — нажал, null — промолчал. */
 function lessonStep(good) {
+  if (good !== null) les.ans = 1;
   les.got++; les.phase = 'good'; les.t = 0; les.ok = !!good;
   if (good) {
     A.coin(les.got * 3);
@@ -56,6 +61,7 @@ function lessonStep(good) {
     var tip = lessonTip(L2);
     if (les.said) A.say(tip ? ['Молодец! Ты выучил слово ' + L2.say + '!', tip]
                             : 'Молодец! Ты выучил слово ' + L2.say + '!');
+    else if (tip && !les.ans && les.from !== 'repair' && !L2.bg && les.key.indexOf('el_') === 0 && !/перепрыгнуть/.test(tip)) les.road = tip;
     else if (tip) A.say(tip);
   }
   else A.say(good ? [praiseLine(true), les.got === 1 ? 'Ещё раз!' : 'И ещё разок!']
@@ -74,17 +80,17 @@ function updateLesson(dt) {
            ребёнка первая попытка часто пустая, и запись не сохранялась вовсе.
            Пустую попытку выбросит сам recDone(!!sample). */
         if (les.got === 1) Mic.record({ word: LESSONS[les.key].word, key: les.key });
-        Mic.listen(7, lessonHeard);
+        Mic.listen(les.short ? 3 : 7, lessonHeard);
       }
     }
   } else if (les.phase === 'listen') {
     /* Молчание до 20 секунд без единого слова — ребёнок решает, что игра зависла.
        Один раз за попытку переспрашиваем; таймер слушания при этом не тратится
        (Mic.step замораживает его, пока диктор говорит). */
-    if (!les.hint && les.t > 3.5 && !A.talking() && Mic.ready() && Voice.on) { les.hint = 1; A.say(LESSONS[les.key].ask); }
-    if ((!Mic.ready() || !Voice.on) && les.t > 3.0 && !A.talking()) lessonStep(false);   // микрофон выключили посреди урока — не ждём вечно
+    if (!les.hint && !les.short && les.t > 3.5 && !A.talking() && Mic.ready() && Voice.on) { les.hint = 1; A.say(LESSONS[les.key].ask); }
+    if ((!Mic.ready() || !Voice.on) && les.t > 3.0 && !A.talking()) lessonStep(null);   // микрофон выключили посреди урока — не ждём вечно
   } else if (les.phase === 'good') {
-    if (les.t > (les.got >= repsFor(les.key) ? 1.6 : 0.35) && !A.talking()) {
+    if (les.t > (les.got >= repsFor(les.key) && les.ans ? 1.6 : 0.35) && !A.talking()) {
       if (les.got >= repsFor(les.key)) applyLesson();
       else { les.phase = 'ask'; les.t = 1.6; }
     }
@@ -95,6 +101,7 @@ function updateLesson(dt) {
 function applyLesson() {
   var key = les.key, L = LESSONS[key];
   learned[key] = true; lastWord = L.word;
+  quietN = les.ans ? 0 : quietN + 1;
   if (les.said) Stats.bump(L.word);   // в родительской панели — только реально сказанные слова
   /* Обещание игры — «сказал слово, и что-то произошло». У 52 предметных уроков своего
      чуда нет, поэтому отдача общая и на языке, который ребёнок уже понимает: звёзды. */
@@ -110,7 +117,10 @@ function applyLesson() {
   else if (L.after) L.after();
   else { state = 'play'; armCommands(); }
   setPad();
-  if (key === 'el_jump0') { padHint(true); if (TOUCH && state === 'play') sayAfter('Нажимай на кнопку — прыгай!', 'play'); }
+  if (les.road) A.say(les.road);
+  var jump = key === 'el_jump0';
+  if (jump || /перепрыгнуть/.test(L.tip)) { hintO = jump ? schoolCone : les.obj; hintT = idleT = 0; }   // прыжок после урока удаётся, как бы рано ни нажал
+  if (jump) { padHint(true); if (TOUCH && (state === 'play' || state === 'lane')) sayAfter('Нажимай на кнопку — прыгай!', state); }
 }
 
 function finishLine() { objs.push({ t: 'arch', x: carX + 2200 * S, h: 340 * S, used: false }); }   // тот же размер, что у радуги-ворот: было 260*S

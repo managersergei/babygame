@@ -37,10 +37,10 @@ async function open(q, view = { width: 1211, height: 908 }) {
   return p;
 }
 
-/* Конус прямо перед машинкой: удар без промаха. Возвращает урон после него и состояние игры. */
-const BUMP = () => { window.__bump = () => { const me = __car(), o = { t: "cone", x: me.x + 170 * me.S, y: 0, hit: false }; __put(o); __step(3, b => o.hit || b.state !== "play"); __step(0.05); const b = __bg(); return { dmg: b.damage, st: b.state }; };
+/* Яма прямо перед машинкой: удар без промаха. Возвращает урон после него и состояние игры. */
+const BUMP = () => { window.__bump = () => { const me = __car(), o = { t: "pit", x: me.x + 170 * me.S, w: 150 * me.S }; __put(o); __step(3, b => o.fell || b.state !== "play"); __step(0.05); const b = __bg(); return { dmg: b.damage, st: b.state }; };
   window.__ride = (sec) => { let t = 0; __step(sec * 3, () => t >= sec, () => { const b = __bg(); if (b.state === "play" && !b.empty.on) t += 1 / 60; }); return __bg(); }; };
-const HITS = 5, REST = 300;                                    // TUNE.hits, TUNE.repairRest
+const HITS = 2, REST = 300;                                    // TUNE.hits, TUNE.repairRest
 
 /* 1. Ремонт — не чаще раза в пять минут езды */
 {
@@ -76,6 +76,20 @@ const HITS = 5, REST = 300;                                    // TUNE.hits, TUN
   ck("второй раз подряд не ломается, в новом заезде — ломается", r.a === "crash" && r.b === "play" && r.c === "crash", JSON.stringify(r));
   ck("repairRest = 0 — без ограничения", r.d === "crash" && r.e === "crash", JSON.stringify(r));
   await p.done("новый заезд");
+}
+/* 2б. Конус — «Их можно сбивать!»: отлетает, но не ранит. Ни урона, ни «ОЙ!», ни потери скорости и звёзд, ни мастерской */
+{
+  const p = await open("s=play&seed=7");
+  const r = await p.evaluate(() => {
+    let shown = []; CanvasRenderingContext2D.prototype.fillText = function (s) { shown.push(String(s)); };
+    __step(3); __phys().quiet(); __act("clear"); const s0 = __bg(), out = []; shown = [];
+    for (let i = 0; i < 8; i++) { const me = __car(), o = { t: "cone", x: me.x + 170 * me.S, y: 0, hit: false }; __put(o); const x0 = o.x; __step(3, () => o.hit); const v = __bg().spd; __step(0.5); out.push({ hit: !!o.hit, fly: o.x - x0 > 100 * me.S, v }); }
+    const z = __bg(); return { out, dmg: z.damage, st: z.state, stars: z.stars - s0.stars, ouch: shown.filter(s => /ОЙ|АЙ|БАМ/.test(s)), says: __says.filter(s => /Ой|сломал/.test(s)) };
+  });
+  ck("восемь сбитых конусов: все отлетели", r.out.every(x => x.hit && x.fly), JSON.stringify(r.out.map(x => x.v)));
+  ck("ни урона, ни мастерской, ни «ОЙ!»", r.dmg === 0 && r.st === "play" && !r.ouch.length && !r.says.length, `урон ${r.dmg}, ${r.st}, ${r.ouch.concat(r.says).join()}`);
+  ck("скорость и звёзды не потеряны", r.stars >= 0 && r.out.every(x => x.v > 200), `звёзды ${r.stars}`);
+  await p.done("конус");
 }
 /* 3. Молчание не хвалим: счёт назвали, «Правильно!» нет ни голосом, ни на экране. Нажатие — хвалим, как раньше */
 const SAID = ["", "Один — это одно колесо!", "Два — это два колеса!", "Три — это три колеса!", "Четыре! Скажи четыре!"];

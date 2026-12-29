@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-c7024806ad';
+var BUILD_ID = 'src-abc793cc3f';
 
 window.addEventListener('error', function (e) {
 try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -1681,7 +1681,7 @@ fuelEvery:   1100,
 praiseEvery: 10,
 themeEvery:  25,
 firstPlace:  30,
-hits:        5,
+hits:        2,
 repairRest:  300,
 fourEvery:   3,
 robotMin:    45,
@@ -1692,12 +1692,14 @@ robotStart:  760,
 robotSpeed:  1.06,
 monSpeed:    110,
 minGap:      430,
+dangGap:    1500,
 obsMin:     1200,
 obsMax:     2800,
-trainPass:  5.0,
+trainPass:  8.0,
 trainCars:  2,
 trainSeg:   0.42,
-trainLead:  1.4,
+trainLead:  2.0,
+trainCalm:  3,
 trainStop:  270,
 trainStay:  5.3,
 wordMin:     15,
@@ -1705,7 +1707,8 @@ wordMax:     30,
 firstCone:   10,
 firstLesson: 12,
 firstWait:   20,
-firstLead:   2.2,
+firstLead:   3.8,
+hintRest:    20,
 secondLesson: 60,
 wordLead:    5,
 robotIdle:   2.0,
@@ -1736,12 +1739,14 @@ robotStart:    [ 200, 2000, 10,   'px позади появляется робо
 robotSpeed:    [   1,  1.6, 0.01, 'во сколько раз робот быстрее крейсерской'],
 monSpeed:      [  20,  400,  5,   'px/с монстрик навстречу'],
 minGap:        [ 150, 1200, 10,   'px минимум между элементами'],
+dangGap:       [ 430, 4000, 50,   'px между ямой, монстриком и мячом'],
 obsMin:        [ 430, 4000, 50,   'px от препятствия до следующего: мин'],
 obsMax:        [ 430, 8000, 50,   'px от препятствия до следующего: макс'],
 trainPass:     [   2,   12, 0.1,  'с поезд идёт от горизонта до низа'],
 trainCars:     [   1,    8,  1,   'вагонов за локомотивом'],
 trainSeg:      [ 0.2,    1, 0.01, 'шаг между вагонами'],
 trainLead:     [   0,    3, 0.05, 'с голова выходит на полотно заранее'],
+trainCalm:     [   0,   10, 0.5,  'с тишины перед поездом'],
 trainStop:     [ 180,  500, 10,   'px до переезда, где ждём поезд'],
 trainStay:     [   2,   10, 0.1,  'с от торможения до свободного пути'],
 wordMin:       [   5,   90,  1,   'с между новыми словами: мин'],
@@ -1749,7 +1754,8 @@ wordMax:       [  10,  180,  1,   'с между новыми словами: м
 firstCone:     [   2,   60,  1,   'с от старта до учебного конуса'],
 firstLesson:   [   2,   60,  1,   'с от старта: первый урок не раньше'],
 firstWait:     [   5,   90,  1,   'с от старта: дольше конуса не ждём'],
-firstLead:     [   1,    4, 0.1,  'с пути до конуса в начале урока ПРЫЖОК'],
+hintRest:      [   5,  120,  1,   'с между подсказками про кнопку'],
+firstLead:     [   1,    6, 0.1,  'с пути до конуса в начале урока ПРЫЖОК'],
 secondLesson:  [  10,  180,  1,   'с от старта: второй урок не раньше'],
 wordLead:      [   1,   20, 0.5,  'с предмет заказываем заранее'],
 robotIdle:     [   1,    5, 0.1,  'во сколько раз реже робот, пока есть чему учить'],
@@ -2052,10 +2058,10 @@ function resetWorld() {
 objs.length = 0; parts.length = 0; texts.length = 0;
 rowEpoch++;
 carX = 0; carY = 0; vy = 0; spd = easy ? EASYSPD : CRUISE;
-grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = -1e9; breakN = 0; railT = 0;
+grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = dangX = -1e9; breakN = 0; railT = 0;
 stars = 0; row = 0; combo = 0; nextX = W * 0.9; lastFuelX = 0; fuelPicks = 0; tankMul = 1; bestShown = 0; tune();
 lowX = 0; kindX = {}; roadT = 0; placeN = 0; repairT = 0;
-archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; idleN = 0;
+archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; hopN = idleN = 0; hopK = {}; hintT = 99; hintO = null;
 fuel = 1; outOfFuel = false; emptyShown = false; beepT = 0; lowT = 0; refuels = 0;
 dryT = 0; dryRun = 0; emptyT = 0; helpCan = null; totSeen = 0;
 }
@@ -2074,6 +2080,12 @@ for (var n = 0; n < 500 && !trainGone(e); n++) e.p += 0.02;
 return Math.max(1, (e.p - o.p) * TUNE.trainPass / TUNE.trainStay);
 }
 
+function trainTime() { return 0.30 * TUNE.trainPass + TUNE.trainLead; }
+
+function railFree(x) {
+return !archPending && !robot.on && x > dangX + CRUISE * (trainTime() + 1) && !objs.some(function (o) {
+return o.t === 'arch' && !o.used && Math.abs(x - o.x) < CRUISE * (trainTime() + TUNE.trainCalm); });
+}
 function putRail(x) {
 objs.push({ t:'rail', x: x });
 for (var i = 0, a = x - 380 * S; i < 6; i++, a -= 60 * S) if (lowFree(a)) { pushStar(a, 86 * S); break; }
@@ -2087,8 +2099,9 @@ for (var i = 0; i < objs.length; i++) {
 var o = objs[i], v = easy ? EASYSPD : CRUISE, left;
 if (o.t !== 'rail' || !o.train || !o.said || o.gone || o.x - carX < 60 * S) continue;
 if (o.ok) {
+if (o.wait != null) v = Math.max(v, 380 * S);
 if (!o.brk || spd >= v) return false;
-spd = Math.min(v, spd + 700 * S * dt); return true;
+spd = Math.min(v, spd + (o.wait != null ? 2400 : 700) * S * dt); return true;
 }
 left = o.x - TUNE.trainStop * S - carX;
 if (o.wait == null) {
@@ -2099,7 +2112,7 @@ if (spd > 9 * S) return true;
 o.wait = 0; idleT = 0;
 }
 spd = 0; railWait = true; o.wait += dt;
-if (!o.told && !A.talking()) { o.told = 1; A.say('Его надо пропустить!'); }
+if (!o.told && o.q > 1.5) { o.told = 1; A.say('Его надо пропустить!'); }
 if (trainGone(o)) { o.gone = 1; railWait = false; }
 return true;
 }
@@ -2146,6 +2159,7 @@ if (rhythm && firstPlaceDue(x)) { placeN = Math.max(1, Math.floor(stars / TUNE.t
 if (archPending) {
 if (rhythm && lowLate(x + 900 * S)) lowStars(x, 3);
 objs.push({ t:'arch', x: x + 260 * S, h: 340 * S, used: false, gate: true });
+dangX = Math.max(dangX, x + (1560 - TUNE.dangGap) * S);
 nextX = x + 900 * S; archPending = false; continue;
 }
 if (!story && !metEl.jump0 && !objs.length && carX < 40 * S) {
@@ -2327,7 +2341,8 @@ skin: pick(['monster_a','monster_b','monster_c','monster_d']) };
 
 
 function forceSpawn(k) {
-var x = freeX(obsFrom(carX + W * 1.15)), o = null;
+var x = obsFrom(carX + W * 1.15), o = null;
+x = freeX(DANG[k] ? Math.max(x, dangX + TUNE.dangGap * S) : x);
 if (k === 'star')          o = { t:'star', x:x, y: 95 * S, ph: rnd(0, TAU) };
 else if (k === 'balloon')  o = { t:'balloon', x:x, y: 200 * S, ph: rnd(0, TAU) };
 else if (k === 'cone')     o = { t:'cone', x:x, y:0, hit:false };
@@ -2345,18 +2360,19 @@ else if (k === 'fuel')     o = { t:'fuel', x:x, y: 58 * S, ph: rnd(0, TAU) };
 else if (k === 'bucket')   o = newBucket(x);
 if (!o) { wantEl = null; return; }
 if (o.t === 'star') lowX = Math.max(lowX, x);
+if (DANG[k]) dangX = x;
 if (OBS.indexOf(k) >= 0 || k === 'ball') kindX[k] = obsMark(x + (k === 'plat' ? o.w : 0));
 objs.push(o);
 EV('force', k);
 markFirst(o, o.t === 'prop' ? o.kind : o.t);
 }
 
-function schoolLead() { return clamp(spd * TUNE.firstLead, 500 * S, 750 * S); }
+function schoolLead() { return clamp(spd * TUNE.firstLead, 500 * S, 900 * S); }
 
 
 function spawnSchoolCone() {
 var x = freeX(obsFrom(carX + Math.max(W - CARX + 80 * S, spd * (TUNE.firstLesson - TUNE.firstCone) + schoolLead())));
-schoolCone = { t:'cone', x: obsMark(x), y:0, hit:false, school:1 };
+schoolCone = { t:'cone', x: obsMark(x), y:0, hit:false };
 objs.push(schoolCone); EV('school', 'cone');
 }
 
@@ -2405,6 +2421,9 @@ var lastObsX = -1e9;
 function obsFrom(x) { return Math.max(x, lastObsX + TUNE.minGap * S); }
 function obsMark(x) { if (x > lastObsX) lastObsX = x; return x; }
 
+var DANG = { pit:1, mon:1, ball:1 }, dangX = -1e9;
+function dangSoon(t, x) { return !!DANG[t] && x < dangX + TUNE.dangGap * S; }
+
 
 
 
@@ -2424,7 +2443,7 @@ return wordArmed || !!wantEl || (state === 'play' && !story && (robotSoon || (!(
 && rideT > (rideLes ? TUNE.secondLesson : TUNE.firstLesson) - 2)));
 }
 function praiseSay() {
-if (T - praiseT < 20 || A.talking() || lessonSoon()) return false;
+if (T - praiseT < 20 || A.talking() || lessonSoon() || trainNear()) return false;
 praiseT = T; A.say(praiseLine(false)); return true;
 }
 function praiseJump() {
@@ -2536,8 +2555,9 @@ return x + (n - 1) * 92 * S;
 }
 
 function lowFree(x) {
-for (var i = 0; i < objs.length; i++)
-if (/^(cone|puddle|ball|pit|mon|rail|fuel)$/.test(objs[i].t) && Math.abs(objs[i].x - x) < 100 * S) return false;
+for (var i = 0, v = easy ? EASYSPD : CRUISE; i < objs.length; i++)
+if (/^(cone|puddle|ball|pit|mon|rail|fuel)$/.test(objs[i].t)
+&& Math.abs(carX + (objs[i].x - carX) * (objs[i].t === 'mon' ? v / (v + TUNE.monSpeed * S) : 1) - x) < 100 * S) return false;
 return true;
 }
 
@@ -2582,10 +2602,10 @@ for (var i = 0; i < 3; i++) pushStar(x + i * 96 * S, 86 * S);
 
 
 var OBS = ['ramp', 'cone', 'puddle', 'plat', 'pit', 'mon'], kindX = {};
-function nextObs(un) {
+function nextObs(un, x) {
 var best = null, bv = 1e9, v, i;
 for (i = 0; i < OBS.length; i++) {
-if (!un[OBS[i]] || (OBS[i] === 'mon' && monBlocked())) continue;
+if (!un[OBS[i]] || dangSoon(OBS[i], x) || (OBS[i] === 'mon' && monBlocked())) continue;
 v = (kindX[OBS[i]] || -1e5 * (15 - i)) + rnd(0, 2000) * S;
 if (v < bv) { bv = v; best = OBS[i]; }
 }
@@ -2601,11 +2621,11 @@ objs.push(ob); markFirst(ob, 'bucket');
 return x + rnd(520, 700) * S;
 }
 var un = unlockedNow(), pool = [], i;
-var wantItem = wantEl && PROP_KIND[wantEl] ? 'prop' : (wantEl && ROAD_EL[wantEl] ? wantEl : null);
-var ob2 = nextObs(un);
+var wantItem = wantEl && PROP_KIND[wantEl] ? 'prop' : (wantEl && ROAD_EL[wantEl] && !dangSoon(wantEl, x) ? wantEl : null);
+var ob2 = nextObs(un, x);
 var kind = wantItem || (x - lastObsX > (kindX[ob2] ? rnd(TUNE.obsMin, TUNE.obsMax) : TUNE.obsMin) * S ? ob2 : null);
 for (i = 0; i < PATTERNS.length; i++)
-if (patternOk(PATTERNS[i], un) && (kind ? hasItem(PATTERNS[i], kind) : OBS.indexOf(PATTERNS[i].need[0]) < 0)) pool.push(PATTERNS[i]);
+if (patternOk(PATTERNS[i], un) && (kind ? hasItem(PATTERNS[i], kind) : OBS.indexOf(PATTERNS[i].need[0]) < 0 && !(dangSoon('ball', x) && hasItem(PATTERNS[i], 'ball')))) pool.push(PATTERNS[i]);
 if (!pool.length) { wantEl = null; pool = [PATTERNS[0]]; }
 var wsum = 0, wi;
 for (wi = 0; wi < pool.length; wi++) wsum += (pool[wi].w || 10);
@@ -2660,7 +2680,7 @@ else if (it.t === 'ball')      o = { t:'ball', x:px2, ph: rnd(0, TAU), hit:false
 else if (it.t === 'hedgehog')  o = { t:'hedgehog', x:px2, ph: rnd(0, TAU) };
 else if (it.t === 'coin')      o = { t:'coin', x:px2, y: 95 * S, ph: rnd(0, TAU) };
 if (!o) continue;
-if (OBS.indexOf(it.t) >= 0 || it.t === 'ball') { kindX[it.t] = obsMark(px2); lowX -= (LOW.slow[it.t] || 0) * S; }
+if (OBS.indexOf(it.t) >= 0 || it.t === 'ball') { kindX[it.t] = obsMark(px2); if (DANG[it.t]) dangX = px2; lowX -= (LOW.slow[it.t] || 0) * S; }
 objs.push(o);
 markFirst(o, it.t === 'prop' ? o.kind : it.t);
 }
@@ -2700,7 +2720,7 @@ return h;
 
 
 function action() {
-A.init(); idleT = 0; idleN = 0;
+A.init(); idleT = idleN = 0;
 if (outOfFuel) {
 if (emptyShown && emptyT >= EMPTY.tap) refuel();
 else squash = 0.12;
@@ -2740,6 +2760,10 @@ for (var i = 0; i < 12; i++)
 P({ x: carX + rnd(-cw*0.3, cw*0.3), y: carY + rnd(0, 20*S), vx: rnd(-90,90)*S, vy: rnd(20,150)*S,
 r: rnd(6,15)*S, c:'#ffffff', kind:'dot', life: rnd(0.3,0.6), ay: 200*S });
 }
+
+
+
+function hopOver(cw) { jumps = 0; jumpGo(cw); vy = Math.max(vy, 1000 * S); }
 
 function doFx(cw) {
 if (fxT > 0.1) return;
@@ -2942,7 +2966,40 @@ return true;
 }
 
 function trainNear() {
-return !story && objs.some(function (o) { return o.t === 'rail' && o.train && carX < o.x + 60 * S; });
+return !story && objs.some(function (o) {
+return o.t === 'rail' && !o.done && carX < o.x + 60 * S && (o.train || o.x - carX < Math.max(spd, CRUISE) * (trainTime() + TUNE.trainCalm)); });
+}
+
+
+
+
+
+var hopN = 0, hopK = {}, idleN = 0, hintT = 99, hintO = null;
+function goodHop(t) { if (idleT < 6) { hopN++; hopK[t] = 1; } }
+function hintFor() {
+var best = 1e9, r = null;
+for (var i = 0; i < objs.length; i++) {
+var o = objs[i], d = (o.x - carX) / (Math.max(spd, CRUISE * 0.8) + (o.t === 'mon' ? TUNE.monSpeed * S : 0));
+if (d > 0 && d < best && !o.hit && /^(cone|pit|mon|ramp|arch|plat|ball)$/.test(o.t)) { best = d; r = o; }
+}
+
+return best > 3.2 && best < 3.7 && (DANG[r.t] ? hopN < 2 || !hopK[r.t] : hopN < 2 && /cone|ramp/.test(r.t) && hintT > TUNE.hintRest * 1.8 && !unlockedNow().pit) ? r : null;
+}
+function stepHint(dt, cw) {
+var o = hintO, d;
+idleT += dt; hintT += dt;
+if (o) {
+d = o.x - carX;
+var z = o.t === 'pit' ? 67 * S : cw * 0.36 + (o.t === 'mon' ? 36 : 11) * S;
+if (o.hit || o.fell || d < -z) hintO = null;
+else if (idleT < hintT && vy <= 0 && carY < 70 * S && !outOfFuel
+&& d < z + (spd + (o.t === 'mon' ? TUNE.monSpeed * S : 0)) * 0.1) hopOver(cw);
+}
+if (idleT < 4 || hintT < TUNE.hintRest + idleN * 6 || outOfFuel || robot.on || A.talking() || lessonSoon() || trainNear() || !(o = hintFor())) return;
+hintT = 0; idleN++; hintO = o.t === 'ramp' ? null : o;
+padHint(true);
+A.say(voiceCtl && learned.jump ? 'Скажи прыжок — и машинка подпрыгнет!'
+: TOUCH ? 'Нажимай на кнопку — прыгай!' : 'Нажимай пробел — машинка подпрыгнет!');
 }
 function updatePlay(dt) {
 var cw = vehW(car.id, car.h * S), ch = car.h * S;
@@ -2996,7 +3053,7 @@ beepT -= dt;
 if (beepT <= 0 && !A.talking()) { var kb = 1 - clamp(fuel / 0.25, 0, 1); A.beep(kb); beepT = 0.9 - kb * 0.55; }
 
 
-if (!lowT && state === 'play' && !A.talking()) { lowT = 1; A.say('Мало бензина!'); }
+if (!lowT && state === 'play' && !A.talking() && !trainNear()) { lowT = 1; A.say('Мало бензина!'); }
 }
 if (fuel <= 0) { fuel = 0; if (dryPlace(dt)) runDry(); }
 else dryT = 0;
@@ -3076,7 +3133,10 @@ groundT = grounded ? groundT + dt : 0;
 if (!story && firstLessons()) return;
 
 if (!outOfFuel) railT += dt;
-if (!story && railT > 95 && stars > 20) { railT = 0; putRail(obsMark(obsFrom(carX + W * 1.6))); }
+if (!story && railT > 95 && stars > 20) {
+var rx = obsFrom(carX + W * 1.6);
+if (railFree(rx)) { railT = 0; putRail(obsMark(rx)); }
+}
 
 rocketT += dt;
 if (rocketT > 40) { rocketT = 0; objs.push({ t:'rocket', x: carX + W * 1.3, h: 0, wait: rnd(2.5, 5) }); }
@@ -3107,17 +3167,8 @@ y: rnd(H * 0.12, H * 0.34), ph: rnd(0, TAU), sp: rnd(30, 90) * S });
 }
 
 noteStars();
-
-
-
-idleT += dt;
+stepHint(dt, cw);
 var tn = trainNear();
-if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && !robot.on && !tn && idleN < 3) {
-idleT = 0; idleN++;
-if (voiceCtl && learned.jump) A.say('Скажи прыжок — и машинка подпрыгнет!');
-else if (TOUCH) { padHint(true); A.say('Нажимай на кнопку — прыгай!'); }
-else A.say('Нажимай пробел — машинка подпрыгнет!');
-}
 
 
 if (!outOfFuel) updateStage(dt);
@@ -3199,7 +3250,7 @@ objs.splice(q, 1); continue; }
 o.ph = (o.ph || 0) + dt;
 if (o.lesson && !outOfFuel && (!tn || o.t === 'rail')) {
 var lsx = (o.x - carX) + CARX;
-if (lsx < W * 0.68 && lsx > W * 0.22) { o.lesson = false; toLesson(o.lessonKey || 'jump', o); return; }
+if (lsx < W * 0.68 && lsx > W * 0.22) { o.lesson = false; if (o.t === 'rail') o.said = 1; toLesson(o.lessonKey || 'jump', o); return; }
 if (lsx <= W * 0.22) {
 o.lesson = false;
 if (!story && o.lessonKey && o.lessonKey.indexOf('el_') === 0) { delete metEl[o.lessonKey.slice(3)]; wordArmed = false; }
@@ -3233,27 +3284,32 @@ if (!o.met) { o.met = 1; markFirst(o, 'ball'); }
 
 
 
-var bh = ballH(o), bTop = bh + 62 * S;
-if (!o.hit && bx1 > o.x - 34*S && bx0 < o.x + 34*S && by0 < bTop && by1 > bh) { o.hit = 1; A.clunk(); hurt('ball'); }
+
+if (!o.hit && bx1 > o.x - 11*S && bx0 < o.x + 11*S && by0 < 34*S + ballH(o) * 0.4) { o.hit = 1; A.clunk(); hurt('ball'); }
 else if (!o.hit && !o.over && carX > o.x + 30 * S) {
-o.over = 1; stars += 1; bumpRow(); A.coin(5); praiseJump();
+o.over = 1; stars += 1; bumpRow(); A.coin(5); goodHop('ball'); praiseJump();
 }
 }
 if (o.t === 'rail') {
-
-if (!o.train && !o.done && o.x - carX < Math.max(spd, CRUISE) * (0.30 * TUNE.trainPass + TUNE.trainLead)) {
+var rd = o.x - carX;
+if (!o.train && !o.done && rd < Math.max(spd, CRUISE) * trainTime()) {
 o.train = 1; o.p = 0; o.cars = TUNE.trainCars; A.bell();
 }
 if (o.gone && !o.bye && !A.talking()) { o.bye = 1; A.say('Поехали!'); }
 if (o.train) {
-o.hz = lerp(o.hz || 1, o.brk && !o.ok ? o.rush : 1, Math.min(1, dt * 2));
-o.p += o.hz * dt / TUNE.trainPass;
-if (!o.met && o.p > 0.06) { o.met = 1; markFirst(o, 'train'); }
-if (o.p > 0.06 && !o.said && !o.lesson) { o.said = 1; if (!A.talking()) A.say('Его надо перепрыгнуть!'); }
 
-if (o.said && vy > 0 && o.wait == null) o.ok = 1;
-if (o.ok && !outOfFuel && vy <= 0 && carY < 70 * S && Math.abs(carX - o.x) < 60 * S + spd * 0.1 && o.p > 0.3 && !trainGone(o)) { jumps = 0; jumpGo(cw); }
-if (!outOfFuel && o.ok && o.p > 0.3 && !trainGone(o) && Math.abs(carX - o.x) < 60 * S) o.flying = 1;
+o.hz = lerp(o.hz || 1, o.ok ? clamp((0.6 - o.p) * TUNE.trainPass * spd / Math.max(rd, 60 * S), 0.5, 8) : o.brk ? o.rush : 1, Math.min(1, dt * (o.ok ? 8 : 2)));
+o.p += o.hz * dt / TUNE.trainPass;
+if (!o.met && o.p > 0.04) { o.met = 1; markFirst(o, 'train'); }
+
+if (o.said) o.q = A.talking() ? 0 : (o.q || 0) + dt;
+else if (o.p > 0.04 && !o.lesson && (!A.talking() || o.p > 0.07)) { o.said = 1; A.say('Его надо перепрыгнуть!'); }
+
+if (o.said && vy > 0 && !o.gone) o.ok = 1;
+if (o.ok && !outOfFuel && o.p > 0.3 && rd > -60 * S) {
+if (vy <= 0 && carY < 70 * S && rd > -20 * S && rd < 60 * S + spd * 0.42) hopOver(cw);
+if (rd < 60 * S) o.flying = 1;
+}
 if (o.flying && !o.over && carX > o.x + 60 * S) {
 o.over = 1; stars += 3; bumpRow(); A.coin(6);
 if (!A.talking() && !lessonSoon()) A.say('Здорово!');
@@ -3279,7 +3335,7 @@ popText('ОБГОН!', o.x, 170 * S, '#7bd66b');
 if (o.t === 'bucket' && bx1 > o.x - 46 * S && bx0 < o.x + 46 * S && by0 < 120 * S) {
 carPaint = o.col.skin; damage = 0; paintRevT = 0.8; paintT = TUNE.paintHold;
 A.fanfare(stars); A.splash(); flash = 0.12;
-A.say('Ух ты! Какая красивая машинка!');
+if (!lessonSoon() && !trainNear()) A.say('Ух ты! Какая красивая машинка!');
 popText(o.col.name + '!', o.x, 150 * S, o.col.c);
 burst(o.x, 90 * S, 30, [o.col.c, '#fff', '#ffd93d'], 320 * S, 'conf');
 paintPuffs(o.col.c, mix(o.col.c, '#ffffff', 0.45));
@@ -3287,7 +3343,7 @@ objs.splice(q, 1); continue;
 }
 if (o.t === 'mon') {
 if (!outOfFuel && !railWait) o.x -= TUNE.monSpeed * (o.bump ? 3 : 1) * S * dt;
-if (!o.said && !outOfFuel && o.x - carX < (W - CARX) * 0.9 && T - monTalk > 6 && !A.talking()) {
+if (!o.said && hintO !== o && !outOfFuel && o.x - carX < (W - CARX) * 0.9 && T - monTalk > 6 && !A.talking() && !tn) {
 o.said = 1; monTalk = T; A.say(pick(MONSTER_LINES));
 }
 if (!o.hit && !outOfFuel && bx1 > o.x - 36 * S && bx0 < o.x + 36 * S) {
@@ -3296,8 +3352,8 @@ o.hit = o.bump = true; spd *= 0.45; A.clunk(); hurt('mon');
 if (state !== 'play') return;
 continue;
 }
-o.hit = true; stars += 2; bumpRow(); A.coin(6);
-if (!A.talking()) { monTalk = T; A.say('Ой, перепрыгнул!'); }
+o.hit = true; stars += 2; bumpRow(); A.coin(6); goodHop('mon');
+if (!A.talking() && !tn) { monTalk = T; A.say('Ой, перепрыгнул!'); }
 popText('ПЕРЕПРЫГНУЛ!', o.x, 150 * S, '#7bd66b');
 burst(o.x, 60 * S, 14, ['#7bd66b', '#ffd93d', '#fff'], 280 * S, 'spark');
 }
@@ -3351,15 +3407,15 @@ objs.splice(q, 1); continue;
 if (bx1 > o.x - 11*S && bx0 < o.x + 11*S && by0 < 34*S) {
 o.jumped = false;
 o.hit = true; o.vx = rnd(240, 520) * S + spd * 0.4; o.vy = rnd(280, 520) * S; o.rot = 0; o.vr = rnd(5, 14);
-A.clatter();
-if (!o.school) hurt('cone');
-burst(o.x, 40 * S, 8, ['#fff','#ffb703'], 180 * S, 'dot');
-}
-} else if (o.t === 'cone' && !o.hit && !o.over && carX > o.x + 24 * S && carY > 26 * S) {
 
 
-o.over = 1; stars += 1; bumpRow(); A.coin(5); praiseJump();
+A.clatter(); A.coin(2);
+burst(o.x, 50 * S, 14, ['#ffd93d', '#fff3b0', '#ffb703'], 300 * S, 'spark');
+} else if (!o.over && carX > o.x + 24 * S && carY > 26 * S) {
+
+o.over = 1; stars += 1; bumpRow(); A.coin(5); goodHop('cone'); praiseJump();
 popText('+1', o.x, 150 * S, '#7bd66b');
+}
 } else if (o.t === 'cone' && o.hit) {
 o.vy -= GRAV * 0.55 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.rot += o.vr * dt;
 if (o.y < 0) { o.y = 0; o.vy *= -0.35; o.vx *= 0.6; o.vr *= 0.5; }
@@ -3380,7 +3436,7 @@ if (Math.abs(carX - o.x) < o.w * 0.45 && carY < 26 * S) {
 o.fell = true; o.bite = 1.1; A.fall(); A.clatter(); spd *= 0.45;
 hurt('pit');
 } else if (!o.fell && !o.over && carX > o.x + o.w * 0.5 && carY > 26 * S) {
-o.over = true; stars += 1; bumpRow(); A.coin(5); praiseJump();
+o.over = true; stars += 1; bumpRow(); A.coin(5); goodHop('pit'); praiseJump();
 popText('+1', o.x, 150 * S, '#7bd66b');
 }
 } else if (o.t === 'arch' && !o.used) {
@@ -6834,7 +6890,7 @@ return s;
 var was = { dmg: 0, stars: 0 };
 function feel(H3) {
 var ow = damage > was.dmg;
-for (var i = 0; i < objs.length; i++) { var o = objs[i]; if (o.t === 'cone' && o.hit && !o.__ow) { o.__ow = 1; ow = true; } }
+for (var i = 0; i < objs.length; i++) { var o = objs[i]; if (o.t === 'cone' && o.hit && !o.__ow) { o.__ow = 1; H3.jyT = T; } }
 if (ow) H3.scT = T;
 if (stars > was.stars) H3.jyT = T;
 was.dmg = damage; was.stars = stars;
@@ -7793,11 +7849,14 @@ return [CARX, GY - 90 * S];
 
 
 
-function repsFor(key) { var L = LESSONS[key]; return (L && L.reps) || REPS; }
+function repsFor(key) { var L = LESSONS[key]; return les.short && key === les.key ? 1 : (L && L.reps) || REPS; }
+
+
+var quietN = 0;
 var les = { key: '', got: 0, said: 0, phase: '', t: 0, obj: null, from: 'play' };
 
 function toLesson(key, obj) {
-EV('lesson', key); rideLes++; les.from = state; state = 'lesson'; les.key = key; les.got = 0; les.said = 0; les.phase = 'ask'; les.t = 0; les.obj = obj || null;
+EV('lesson', key); rideLes++; les.from = state; state = 'lesson'; les.key = key; les.got = 0; les.said = 0; les.ans = 0; les.road = ''; les.short = quietN > 1; les.phase = 'ask'; les.t = 0; les.obj = obj || null;
 les.low = false;
 setPad();
 var f = lessonFocus(key), box = lessonBox(f);
@@ -7813,7 +7872,7 @@ A.say(LA.keySay && !TOUCH ? [LA.ask, LA.keySay] : LA.ask);
 function lessonHeard(sample) {
 if (state !== 'lesson' || les.phase !== 'listen') return;
 if (sample) { les.said++; Voice.add(cmdKey(les.key), sample); lessonStep(true); }
-else lessonStep(false);
+else lessonStep(null);
 }
 
 
@@ -7830,7 +7889,9 @@ if (fn) fn(); A.say(text);
 }, 250);
 }
 
+
 function lessonStep(good) {
+if (good !== null) les.ans = 1;
 les.got++; les.phase = 'good'; les.t = 0; les.ok = !!good;
 if (good) {
 A.coin(les.got * 3);
@@ -7848,6 +7909,7 @@ var L2 = LESSONS[les.key];
 var tip = lessonTip(L2);
 if (les.said) A.say(tip ? ['Молодец! Ты выучил слово ' + L2.say + '!', tip]
 : 'Молодец! Ты выучил слово ' + L2.say + '!');
+else if (tip && !les.ans && les.from !== 'repair' && !L2.bg && les.key.indexOf('el_') === 0 && !/перепрыгнуть/.test(tip)) les.road = tip;
 else if (tip) A.say(tip);
 }
 else A.say(good ? [praiseLine(true), les.got === 1 ? 'Ещё раз!' : 'И ещё разок!']
@@ -7866,17 +7928,17 @@ if (Mic.ready()) {
 
 
 if (les.got === 1) Mic.record({ word: LESSONS[les.key].word, key: les.key });
-Mic.listen(7, lessonHeard);
+Mic.listen(les.short ? 3 : 7, lessonHeard);
 }
 }
 } else if (les.phase === 'listen') {
 
 
 
-if (!les.hint && les.t > 3.5 && !A.talking() && Mic.ready() && Voice.on) { les.hint = 1; A.say(LESSONS[les.key].ask); }
-if ((!Mic.ready() || !Voice.on) && les.t > 3.0 && !A.talking()) lessonStep(false);
+if (!les.hint && !les.short && les.t > 3.5 && !A.talking() && Mic.ready() && Voice.on) { les.hint = 1; A.say(LESSONS[les.key].ask); }
+if ((!Mic.ready() || !Voice.on) && les.t > 3.0 && !A.talking()) lessonStep(null);
 } else if (les.phase === 'good') {
-if (les.t > (les.got >= repsFor(les.key) ? 1.6 : 0.35) && !A.talking()) {
+if (les.t > (les.got >= repsFor(les.key) && les.ans ? 1.6 : 0.35) && !A.talking()) {
 if (les.got >= repsFor(les.key)) applyLesson();
 else { les.phase = 'ask'; les.t = 1.6; }
 }
@@ -7887,6 +7949,7 @@ else { les.phase = 'ask'; les.t = 1.6; }
 function applyLesson() {
 var key = les.key, L = LESSONS[key];
 learned[key] = true; lastWord = L.word;
+quietN = les.ans ? 0 : quietN + 1;
 if (les.said) Stats.bump(L.word);
 
 
@@ -7902,7 +7965,10 @@ if (les.from === 'lane') state = 'lane';
 else if (L.after) L.after();
 else { state = 'play'; armCommands(); }
 setPad();
-if (key === 'el_jump0') { padHint(true); if (TOUCH && state === 'play') sayAfter('Нажимай на кнопку — прыгай!', 'play'); }
+if (les.road) A.say(les.road);
+var jump = key === 'el_jump0';
+if (jump || /перепрыгнуть/.test(L.tip)) { hintO = jump ? schoolCone : les.obj; hintT = idleT = 0; }
+if (jump) { padHint(true); if (TOUCH && (state === 'play' || state === 'lane')) sayAfter('Нажимай на кнопку — прыгай!', state); }
 }
 
 function finishLine() { objs.push({ t: 'arch', x: carX + 2200 * S, h: 340 * S, used: false }); }
@@ -8384,12 +8450,11 @@ g.restore();
 
 
 var story = false, voiceCtl = false, stage = 0, stageStart = 0, stageFired = false, learned = {}, pendingNext = false;
-var idleN = 0;
 var autoJump = false, stageSub = 0, subT = 0, stopHold = 0, idleT = 0, chaseT = 0, lastWasRamp = false, flipT = 0, skyT = 0, railT = 0, rocketT = 0;
 
 function hurt(why) {
 if (state !== 'play') return;
-damage++; dmgHide = false;
+damage++; dmgHide = false; hopN = 0;
 shake = 0; squash = 0.22; flash = 0.10; dmgT = 1.5;
 A.crunch();
 popText(['ОЙ!', 'АЙ!', 'БАМ!'][Math.min(2, damage - 1)], carX, carY + car.h * S, '#ff8f8f');

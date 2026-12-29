@@ -1,6 +1,6 @@
 /* ═══════════════ 8. ДЕЙСТВИЕ (ПРОБЕЛ) ═══════════════ */
 function action() {
-  A.init(); idleT = 0; idleN = 0;
+  A.init(); idleT = idleN = 0;
   if (outOfFuel) {                                 // раньше — рано: частый нажиматель проскочил бы всю сцену
     if (emptyShown && emptyT >= EMPTY.tap) refuel();
     else squash = 0.12;                            // машинка только приседает: нажатие услышано
@@ -40,6 +40,10 @@ function jumpGo(cw) {
     P({ x: carX + rnd(-cw*0.3, cw*0.3), y: carY + rnd(0, 20*S), vx: rnd(-90,90)*S, vy: rnd(20,150)*S,
         r: rnd(6,15)*S, c:'#ffffff', kind:'dot', life: rnd(0.3,0.6), ay: 200*S });
 }
+
+/* Прыжок-помощник: у состава и у препятствия, перед которым просили нажать, машинка подскакивает сама — выше обычного,
+   чтобы любая машинка перелетела с запасом. */
+function hopOver(cw) { jumps = 0; jumpGo(cw); vy = Math.max(vy, 1000 * S); }
 
 function doFx(cw) {
   if (fxT > 0.1) return;                          // третье нажатие подряд играло полную сирену поверх предыдущей

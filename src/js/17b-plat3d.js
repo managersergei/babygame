@@ -1836,7 +1836,7 @@ var Plat3D = (function () {
   var was = { dmg: 0, stars: 0 };
   function feel(H3) {
     var ow = damage > was.dmg;
-    for (var i = 0; i < objs.length; i++) { var o = objs[i]; if (o.t === 'cone' && o.hit && !o.__ow) { o.__ow = 1; ow = true; } }
+    for (var i = 0; i < objs.length; i++) { var o = objs[i]; if (o.t === 'cone' && o.hit && !o.__ow) { o.__ow = 1; H3.jyT = T; } }
     if (ow) H3.scT = T;
     if (stars > was.stars) H3.jyT = T;
     was.dmg = damage; was.stars = stars;

@@ -15,9 +15,9 @@ let browser; try { browser = await chromium.launch(); } catch { browser = await 
 /* Одна поездка до секунды until. known — выученные слова; hop — ребёнок без конца жмёт пробел.
    Игрок перепрыгивает только монстриков, ямы и мячи (иначе поездка кончится раньше минуты),
    на уроках молчит, учебный конус не объезжает; в мастерской жмёт пробел — она ждёт кнопку. */
-async function ride({ seed, known = [], hop = false, until, view = { width: 1280, height: 800 } }) {
+async function ride({ seed, known = [], hop = false, answer = false, until, view = { width: 1280, height: 800 } }) {
   const ctx = await browser.newContext({ viewport: view });
-  await ctx.addInitScript(({ known, hop, until }) => {
+  await ctx.addInitScript(({ known, hop, answer, until }) => {
     try {
       localStorage.setItem("babygame.parent", "1"); localStorage.setItem("babygame.met", "1");   // знакомство — не поездка
       if (known.length) {
@@ -39,13 +39,13 @@ async function ride({ seed, known = [], hop = false, until, view = { width: 1280
         const near = r.objs.some(o => /^(mon|pit|ball)$/.test(o.t) && o.o.x > me.x && o.o.x - me.x < 240 * me.S);
         if (near || (hop && b.ride.ground > 0.4 && t < 40)) P.act();
       }
-      if (b.state === "repair" && !b.talking && ++idle % 24 === 0)
+      if (((answer && b.state === "lesson") || b.state === "repair") && !b.talking && ++idle % 24 === 0)
         for (const e of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(e, { code: "Space", key: " ", bubbles: true }));
       R.log.push({ t: b.ride.t, st: b.state, key: b.les.key, got: b.les.got, need: b.les.need, gr: b.grounded, g: b.ride.ground,
                    ramp: b.ride.ramp, cone: b.ride.cone, dmg: b.damage, next: b.word.next, stars: b.stars });
       if (b.ride.t >= until || b.state === "over") R.done = true;
     }
-  }, { known, hop, until });
+  }, { known, hop, answer, until });
   const p = await ctx.newPage(), errs = [];
   p.on("pageerror", e => errs.push(e.message));
   /* rec=1: микрофона нет, диктор — по счётчику слов в игровом времени, а не по часам. */
@@ -85,6 +85,12 @@ function coneSafe(r, mustHit) {
   if (i < 0) { ck("учебный конус стоял на дороге", !mustHit && r.log.some(s => s.cone), "машинка его перепрыгнула"); return; }
   ck("сбитый учебный конус не портит машинку", r.log[i - 1].dmg === r.log[i].dmg, `damage ${r.log[i - 1].dmg} → ${r.log[i].dmg} на ${r.log[i].t} с`);
 }
+/* Молчун: первые два урока полные, дальше короткие. Ответил (хотя бы нажал) — остаются полные. */
+function later(r, need) {
+  const w = r.les.slice(2).filter(l => l.end < r.last.t - 0.2);
+  ck(need === 1 ? "после двух уроков без ответа — короткие: один повтор, не дольше 8 с" : "ребёнок отвечает — уроки остаются полными, 2 повтора",
+    w.length > 0 && w.every(l => l.need === need && (need > 1 || l.end - l.t <= 8)), w.map(l => `${l.key} ${l.need} повт., ${(l.end - l.t).toFixed(1)} с`).join(", "));
+}
 const queueAlive = (r) => { const w = r.les.find(l => l.t >= 60 && l.key !== "el_gas0" && l.key !== "el_jump0"); ck("очередь слов не встала: после минуты пришло новое слово", !!w, list(r)); };
 
 /* Поездки идут по три сразу: время игровое, соседи друг другу не мешают. Отчёт — по порядку. */
@@ -93,9 +99,10 @@ const plan = [
   ...SEEDS.map((seed, i) => ({ name: `чистый профиль, seed ${seed}`, o: { seed, until: i ? 72 : 125 }, check(r) {
     common(r, this.o.until); jumpFirst(r); gasAt60(r); coneSafe(r, true);
     const j = r.first[0];
-    ck("на уроке ПРЫЖОК конус стоит впереди", !!j && !!j.cone && !j.cone.hit && j.cone.dx > 300 && j.cone.dx <= 760, j && j.cone && j.cone.dx);
-    if (!i) queueAlive(r);
+    ck("на уроке ПРЫЖОК конус стоит впереди", !!j && !!j.cone && !j.cone.hit && j.cone.dx > 300 && j.cone.dx <= 910, j && j.cone && j.cone.dx);   // край кадра — 945; ближе 850 не успеть дослушать «Нажимай на кнопку — прыгай!»
+    if (!i) { queueAlive(r); later(r, 1); }
   } })),
+  { name: "ребёнок отвечает нажатием, seed 3", o: { seed: 3, answer: true, until: 125 }, check(r) { common(r, 125); jumpFirst(r); gasAt60(r); later(r, 2); } },
   { name: "ребёнок без конца прыгает, seed 5", o: { seed: 5, hop: true, until: 72 }, check(r) { common(r, 72); jumpFirst(r); gasAt60(r); coneSafe(r, false); } },
   { name: "телефон лёжа 844×390, seed 9", o: { seed: 9, until: 72, view: { width: 844, height: 390 } }, check(r) { common(r, 72); jumpFirst(r); gasAt60(r); coneSafe(r, true); } },
   { name: "ПРЫЖОК уже выучен, seed 11", o: { seed: 11, known: JUMP, until: 115 }, check(r) {

@@ -9,13 +9,46 @@ function firstLessons() {
   if (rideT < (rideLes ? TUNE.secondLesson : TUNE.firstLesson)) return false;
   if (k === 'jump0' && rideT < TUNE.firstWait && (!schoolCone || schoolCone.x - carX > schoolLead())) return false;
   if (!grounded || groundT < 0.3 || ghRamp) return false;       // в воздухе и на трамплине мир не замораживаем
-  metEl[k] = 1; idleT = 0;                                      // подсказка «нажимай пробел» не повторяет урок
+  metEl[k] = 1; idleT = 0;
   toLesson('el_' + k);
   return true;
 }
-/* Поезд уже идёт к переезду: до проезда ни урока слова, ни погони, ни подсказки простоя. */
+/* Поезд идёт к переезду или выйдет через TUNE.trainCalm: до проезда ни урока слова, ни погони, ни подсказки, ни похвалы. */
 function trainNear() {
-  return !story && objs.some(function (o) { return o.t === 'rail' && o.train && carX < o.x + 60 * S; });
+  return !story && objs.some(function (o) {
+    return o.t === 'rail' && !o.done && carX < o.x + 60 * S && (o.train || o.x - carX < Math.max(spd, CRUISE) * (trainTime() + TUNE.trainCalm)); });
+}
+/* ═════ ПОДСКАЗКА ПРО КНОПКУ ═════
+   Звучит перед препятствием, а не по часам: договорили — до него около секунды. Не чаще раза в TUNE.hintRest, не у поезда, не в погоне
+   и не перед уроком. Два удачных прыжка подряд — ребёнок умеет, молчим, пока снова не ударится
+   (поезд не в счёт: там просят особо) и пока не встретит новый вид из тех, что бьют (hopK). hopN — удачные прыжки подряд, hintT — секунды
+   с подсказки, hintO — препятствие, про которое сказали: нажал после слов хоть немного рано — у него машинка подскочит ещё раз. */
+var hopN = 0, hopK = {}, idleN = 0, hintT = 99, hintO = null;
+function goodHop(t) { if (idleT < 6) { hopN++; hopK[t] = 1; } }
+function hintFor() {                               // ближайшее препятствие, если до него 3,2–3,7 с пути: дослушал — и осталась секунда
+  var best = 1e9, r = null;
+  for (var i = 0; i < objs.length; i++) {
+    var o = objs[i], d = (o.x - carX) / (Math.max(spd, CRUISE * 0.8) + (o.t === 'mon' ? TUNE.monSpeed * S : 0));
+    if (d > 0 && d < best && !o.hit && /^(cone|pit|mon|ramp|arch|plat|ball)$/.test(o.t)) { best = d; r = o; }
+  }
+  /* Конус и трамплин не бьют: про них — реже и только пока нет ям, чтобы подсказка досталась тому, что бьёт. */
+  return best > 3.2 && best < 3.7 && (DANG[r.t] ? hopN < 2 || !hopK[r.t] : hopN < 2 && /cone|ramp/.test(r.t) && hintT > TUNE.hintRest * 1.8 && !unlockedNow().pit) ? r : null;
+}
+function stepHint(dt, cw) {
+  var o = hintO, d;
+  idleT += dt; hintT += dt;
+  if (o) {
+    d = o.x - carX;
+    var z = o.t === 'pit' ? 67 * S : cw * 0.36 + (o.t === 'mon' ? 36 : 11) * S;   // полуширина места, где машинка задевает препятствие
+    if (o.hit || o.fell || d < -z) hintO = null;
+    else if (idleT < hintT && vy <= 0 && carY < 70 * S && !outOfFuel
+      && d < z + (spd + (o.t === 'mon' ? TUNE.monSpeed * S : 0)) * 0.1) hopOver(cw);
+  }
+  if (idleT < 4 || hintT < TUNE.hintRest + idleN * 6 || outOfFuel || robot.on || A.talking() || lessonSoon() || trainNear() || !(o = hintFor())) return;
+  hintT = 0; idleN++; hintO = o.t === 'ramp' ? null : o;
+  padHint(true);                                   // стрелка над кнопкой — только на касании
+  A.say(voiceCtl && learned.jump ? 'Скажи прыжок — и машинка подпрыгнет!'
+      : TOUCH ? 'Нажимай на кнопку — прыгай!' : 'Нажимай пробел — машинка подпрыгнет!');
 }
 function updatePlay(dt) {
   var cw = vehW(car.id, car.h * S), ch = car.h * S;
@@ -69,7 +102,7 @@ function updatePlay(dt) {
       if (beepT <= 0 && !A.talking()) { var kb = 1 - clamp(fuel / 0.25, 0, 1); A.beep(kb); beepT = 0.9 - kb * 0.55; }
       /* Один раз на бак сказать словами — писк сам по себе ребёнку ничего не объясняет.
          Не перебиваем ни урок, ни другую реплику. */
-      if (!lowT && state === 'play' && !A.talking()) { lowT = 1; A.say('Мало бензина!'); }
+      if (!lowT && state === 'play' && !A.talking() && !trainNear()) { lowT = 1; A.say('Мало бензина!'); }
     }
     if (fuel <= 0) { fuel = 0; if (dryPlace(dt)) runDry(); }   // 12-fuel: встаём на ровном свободном месте
     else dryT = 0;
@@ -149,7 +182,10 @@ function updatePlay(dt) {
   if (!story && firstLessons()) return;
 
   if (!outOfFuel) railT += dt;                   // очень редко — железнодорожный переезд
-  if (!story && railT > 95 && stars > 20) { railT = 0; putRail(obsMark(obsFrom(carX + W * 1.6))); }
+  if (!story && railT > 95 && stars > 20) {
+    var rx = obsFrom(carX + W * 1.6);
+    if (railFree(rx)) { railT = 0; putRail(obsMark(rx)); }
+  }
 
   rocketT += dt;                                 // на фоне периодически стартует ракета
   if (rocketT > 40) { rocketT = 0; objs.push({ t:'rocket', x: carX + W * 1.3, h: 0, wait: rnd(2.5, 5) }); }
@@ -180,17 +216,8 @@ function updatePlay(dt) {
   }
 
   noteStars();                                   // рекорд обновляется на лету, «РЕКОРД!» — один раз за заезд
-  /* Подсказка при простое. Раньше она долбила одну фразу каждые 15 секунд и
-     срабатывала даже у активного ребёнка: idleT рос от времени, а не от безделья.
-     Теперь его обнуляет любое действие, а интервал растёт: 15 → 24 → 38 с. */
-  idleT += dt;
+  stepHint(dt, cw);
   var tn = trainNear();
-  if (idleT > 15 + idleN * 9 && !A.talking() && !outOfFuel && !robot.on && !tn && idleN < 3) {
-    idleT = 0; idleN++;
-    if (voiceCtl && learned.jump) A.say('Скажи прыжок — и машинка подпрыгнет!');
-    else if (TOUCH) { padHint(true); A.say('Нажимай на кнопку — прыгай!'); }   // на телефоне пробела нет: стрелка над кнопкой и своя фраза
-    else A.say('Нажимай пробел — машинка подпрыгнет!');
-  }
 
   /* --- сценарий голосового режима --- */
   if (!outOfFuel) updateStage(dt);
@@ -272,7 +299,7 @@ function updatePlay(dt) {
     o.ph = (o.ph || 0) + dt;
     if (o.lesson && !outOfFuel && (!tn || o.t === 'rail')) {
       var lsx = (o.x - carX) + CARX;                              // где предмет на экране
-      if (lsx < W * 0.68 && lsx > W * 0.22) { o.lesson = false; toLesson(o.lessonKey || 'jump', o); return; }
+      if (lsx < W * 0.68 && lsx > W * 0.22) { o.lesson = false; if (o.t === 'rail') o.said = 1; toLesson(o.lessonKey || 'jump', o); return; }
       if (lsx <= W * 0.22) {                                       // проскочили — слово подождёт следующего раза
         o.lesson = false;
         if (!story && o.lessonKey && o.lessonKey.indexOf('el_') === 0) { delete metEl[o.lessonKey.slice(3)]; wordArmed = false; }
@@ -305,28 +332,33 @@ function updatePlay(dt) {
       if (!o.met) { o.met = 1; markFirst(o, 'ball'); }
       /* Мяч нарисован прыгающим, а бился как неподвижный столб: машина проезжала
          ПОД мячом в верхней точке и всё равно получала удар. Считаем по той же
-         высоте, по которой он рисуется (ballH), и требуем перекрытия по вертикали. */
-      var bh = ballH(o), bTop = bh + 62 * S;
-      if (!o.hit && bx1 > o.x - 34*S && bx0 < o.x + 34*S && by0 < bTop && by1 > bh) { o.hit = 1; A.clunk(); hurt('ball'); }
+         высоте, по которой он рисуется (ballH). Зона — как у конуса: при полной ширине мяча
+         его не перепрыгивала даже машинка с самым высоким прыжком. */
+      if (!o.hit && bx1 > o.x - 11*S && bx0 < o.x + 11*S && by0 < 34*S + ballH(o) * 0.4) { o.hit = 1; A.clunk(); hurt('ball'); }
       else if (!o.hit && !o.over && carX > o.x + 30 * S) {
-        o.over = 1; stars += 1; bumpRow(); A.coin(5); praiseJump();
+        o.over = 1; stars += 1; bumpRow(); A.coin(5); goodHop('ball'); praiseJump();
       }
     }
     if (o.t === 'rail') {                          // переезд: поезд идёт ПОПЕРЁК дороги
-      // голова выходит на полотно за trainLead c до приезда машинки при её текущей скорости
-      if (!o.train && !o.done && o.x - carX < Math.max(spd, CRUISE) * (0.30 * TUNE.trainPass + TUNE.trainLead)) {
+      var rd = o.x - carX;                         // голова доезжает до полосы за trainLead c до машинки, при её текущей скорости
+      if (!o.train && !o.done && rd < Math.max(spd, CRUISE) * trainTime()) {
         o.train = 1; o.p = 0; o.cars = TUNE.trainCars; A.bell();
       }
       if (o.gone && !o.bye && !A.talking()) { o.bye = 1; A.say('Поехали!'); }
       if (o.train) {
-        o.hz = lerp(o.hz || 1, o.brk && !o.ok ? o.rush : 1, Math.min(1, dt * 2));   // пока ждём — прибавляет ход
+        /* Пока ждём — прибавляет ход. Прыгнули — состав не должен ни уйти, ни опоздать: машинке лететь над ним. */
+        o.hz = lerp(o.hz || 1, o.ok ? clamp((0.6 - o.p) * TUNE.trainPass * spd / Math.max(rd, 60 * S), 0.5, 8) : o.brk ? o.rush : 1, Math.min(1, dt * (o.ok ? 8 : 2)));
         o.p += o.hz * dt / TUNE.trainPass;         // 0 — далеко на горизонте, 1 — уехал за нижний край
-        if (!o.met && o.p > 0.06) { o.met = 1; markFirst(o, 'train'); }   // слово ПОЕЗД — до просьбы прыгнуть: урок её обрывал
-        if (o.p > 0.06 && !o.said && !o.lesson) { o.said = 1; if (!A.talking()) A.say('Его надо перепрыгнуть!'); }
-        /* Послушался и прыгнул, когда попросили, — поезд пройден, как бы рано ни прыгнул: у состава машинка подскочит ещё раз. */
-        if (o.said && vy > 0 && o.wait == null) o.ok = 1;
-        if (o.ok && !outOfFuel && vy <= 0 && carY < 70 * S && Math.abs(carX - o.x) < 60 * S + spd * 0.1 && o.p > 0.3 && !trainGone(o)) { jumps = 0; jumpGo(cw); }
-        if (!outOfFuel && o.ok && o.p > 0.3 && !trainGone(o) && Math.abs(carX - o.x) < 60 * S) o.flying = 1;   // машинка сейчас над составом
+        if (!o.met && o.p > 0.04) { o.met = 1; markFirst(o, 'train'); }   // слово ПОЕЗД — до просьбы прыгнуть: урок её обрывал
+        /* Просьба обязана прозвучать: чужую фразу ждём четверть секунды, потом перебиваем. */
+        if (o.said) o.q = A.talking() ? 0 : (o.q || 0) + dt;
+        else if (o.p > 0.04 && !o.lesson && (!A.talking() || o.p > 0.07)) { o.said = 1; A.say('Его надо перепрыгнуть!'); }
+        /* Послушался и прыгнул, пока состав не прошёл, — поезд пройден, как бы рано или поздно ни прыгнул: у состава машинка подскочит ещё раз. */
+        if (o.said && vy > 0 && !o.gone) o.ok = 1;
+        if (o.ok && !outOfFuel && o.p > 0.3 && rd > -60 * S) {
+          if (vy <= 0 && carY < 70 * S && rd > -20 * S && rd < 60 * S + spd * 0.42) hopOver(cw);   // заранее: иначе паровоз закрывает морду героя
+          if (rd < 60 * S) o.flying = 1;             // машинка сейчас над составом
+        }
         if (o.flying && !o.over && carX > o.x + 60 * S) {   // перепрыгнули состав — награда
           o.over = 1; stars += 3; bumpRow(); A.coin(6);
           if (!A.talking() && !lessonSoon()) A.say('Здорово!');
@@ -352,7 +384,7 @@ function updatePlay(dt) {
     if (o.t === 'bucket' && bx1 > o.x - 46 * S && bx0 < o.x + 46 * S && by0 < 120 * S) {
       carPaint = o.col.skin; damage = 0; paintRevT = 0.8; paintT = TUNE.paintHold;
       A.fanfare(stars); A.splash(); flash = 0.12;   // мягкий отблеск вместо вспышки на весь экран
-      A.say('Ух ты! Какая красивая машинка!');
+      if (!lessonSoon() && !trainNear()) A.say('Ух ты! Какая красивая машинка!');   // урок или поезд оборвал бы на полуслове
       popText(o.col.name + '!', o.x, 150 * S, o.col.c);
       burst(o.x, 90 * S, 30, [o.col.c, '#fff', '#ffd93d'], 320 * S, 'conf');
       paintPuffs(o.col.c, mix(o.col.c, '#ffffff', 0.45));
@@ -360,7 +392,7 @@ function updatePlay(dt) {
     }
     if (o.t === 'mon') {
       if (!outOfFuel && !railWait) o.x -= TUNE.monSpeed * (o.bump ? 3 : 1) * S * dt;   // задел машинку — убегает быстрее
-      if (!o.said && !outOfFuel && o.x - carX < (W - CARX) * 0.9 && T - monTalk > 6 && !A.talking()) {
+      if (!o.said && hintO !== o && !outOfFuel && o.x - carX < (W - CARX) * 0.9 && T - monTalk > 6 && !A.talking() && !tn) {
         o.said = 1; monTalk = T; A.say(pick(MONSTER_LINES));
       }                                    // монстрик бежит навстречу
       if (!o.hit && !outOfFuel && bx1 > o.x - 36 * S && bx0 < o.x + 36 * S) {
@@ -369,8 +401,8 @@ function updatePlay(dt) {
           if (state !== 'play') return;          // четвёртый удар — в мастерскую
           continue;
         }
-        o.hit = true; stars += 2; bumpRow(); A.coin(6);
-        if (!A.talking()) { monTalk = T; A.say('Ой, перепрыгнул!'); }
+        o.hit = true; stars += 2; bumpRow(); A.coin(6); goodHop('mon');
+        if (!A.talking() && !tn) { monTalk = T; A.say('Ой, перепрыгнул!'); }
         popText('ПЕРЕПРЫГНУЛ!', o.x, 150 * S, '#7bd66b');
         burst(o.x, 60 * S, 14, ['#7bd66b', '#ffd93d', '#fff'], 280 * S, 'spark');
       }
@@ -424,15 +456,15 @@ function updatePlay(dt) {
       if (bx1 > o.x - 11*S && bx0 < o.x + 11*S && by0 < 34*S) {   // был неперепрыгиваем: зона шире прыжка
         o.jumped = false;
         o.hit = true; o.vx = rnd(240, 520) * S + spd * 0.4; o.vy = rnd(280, 520) * S; o.rot = 0; o.vr = rnd(5, 14);   // летит вправо — и крутится по ходу
-        A.clatter();
-        if (!o.school) hurt('cone');                 // учебный конус не наказывает
-        burst(o.x, 40 * S, 8, ['#fff','#ffb703'], 180 * S, 'dot');
+        /* Диктор обещает «Их можно сбивать!» — как у лужи, обещание держим: весело отлетел, ни «ой», ни вмятины.
+           Звезды за это нет: она — за прыжок. */
+        A.clatter(); A.coin(2);
+        burst(o.x, 50 * S, 14, ['#ffd93d', '#fff3b0', '#ffb703'], 300 * S, 'spark');
+      } else if (!o.over && carX > o.x + 24 * S && carY > 26 * S) {
+        /* Перепрыгнул — звезда: удачный прыжок заметнее сбитого конуса. */
+        o.over = 1; stars += 1; bumpRow(); A.coin(5); goodHop('cone'); praiseJump();
+        popText('+1', o.x, 150 * S, '#7bd66b');
       }
-    } else if (o.t === 'cone' && !o.hit && !o.over && carX > o.x + 24 * S && carY > 26 * S) {
-      /* Перепрыгнул конус — раньше ровно ничего не происходило, зато сбил — минус
-         здоровье. Награда за удачный прыжок обязана быть заметнее наказания. */
-      o.over = 1; stars += 1; bumpRow(); A.coin(5); praiseJump();
-      popText('+1', o.x, 150 * S, '#7bd66b');
     } else if (o.t === 'cone' && o.hit) {
       o.vy -= GRAV * 0.55 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.rot += o.vr * dt;
       if (o.y < 0) { o.y = 0; o.vy *= -0.35; o.vx *= 0.6; o.vr *= 0.5; }
@@ -453,7 +485,7 @@ function updatePlay(dt) {
         o.fell = true; o.bite = 1.1; A.fall(); A.clatter(); spd *= 0.45;
         hurt('pit');
       } else if (!o.fell && !o.over && carX > o.x + o.w * 0.5 && carY > 26 * S) {
-        o.over = true; stars += 1; bumpRow(); A.coin(5); praiseJump();
+        o.over = true; stars += 1; bumpRow(); A.coin(5); goodHop('pit'); praiseJump();
         popText('+1', o.x, 150 * S, '#7bd66b');
       }
     } else if (o.t === 'arch' && !o.used) {
