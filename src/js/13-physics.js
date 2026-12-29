@@ -399,7 +399,7 @@ function updatePlay(dt) {
         if (o.flying && !o.over && carX > o.x + 60 * S) {   // перепрыгнули состав — награда
           o.over = 1; stars += 3; bumpRow(); A.coin(6);
           if (!A.talking() && !lessonSoon()) A.say('Здорово!');
-          popText('ПЕРЕПРЫГНУЛ!', o.x, Math.max(150 * S, carY + 190 * S), '#7bd66b');
+          popText('ПЕРЕПРЫГНУЛ!', carX, carY + car.h * S, '#7bd66b');   // над крышей героя, а не у переезда
           burst(o.x, 60 * S, 14, ['#7bd66b', '#ffd93d', '#fff'], 280 * S, 'spark');
         }
         var tsg = trainSegs(o);
@@ -440,7 +440,7 @@ function updatePlay(dt) {
         }
         o.hit = true; stars += 2; bumpRow(); A.coin(6); goodHop('mon');
         if (!A.talking() && !tn) { monTalk = T; A.say('Ой, перепрыгнул!'); }
-        popText('ПЕРЕПРЫГНУЛ!', o.x, 150 * S, '#7bd66b');
+        popText('ПЕРЕПРЫГНУЛ!', carX, carY + car.h * S, '#7bd66b');
         burst(o.x, 60 * S, 14, ['#7bd66b', '#ffd93d', '#fff'], 280 * S, 'spark');
       }
     }

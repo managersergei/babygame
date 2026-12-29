@@ -142,10 +142,8 @@ var Hero3D = (function () {
     });
 
     /* рот: открытая улыбка с зубами и языком на бампере цвета кузова */
-    var Mo = S0.mouth, w = Mo.w / 2, h = Mo.h, cw = w * 1.42, ch = h * 0.86, r = h * 0.6, chin = new T3.Shape();
-    chin.moveTo(-cw + r, -ch); chin.lineTo(cw - r, -ch); chin.quadraticCurveTo(cw, -ch, cw, -ch + r); chin.lineTo(cw, ch - r); chin.quadraticCurveTo(cw, ch, cw - r, ch);
-    chin.lineTo(-cw + r, ch); chin.quadraticCurveTo(-cw, ch, -cw, ch - r); chin.lineTo(-cw, -ch + r); chin.quadraticCurveTo(-cw, -ch, -cw + r, -ch);
-    add(f, geo(new T3.ExtrudeGeometry(chin, { depth: 0.08, bevelEnabled: true, bevelSize: 0.035, bevelThickness: 0.035, bevelSegments: 3, curveSegments: 8 })), paintM(skin, 0.45), 0, Mo.y, Mo.z - 0.1);
+    var Mo = S0.mouth, w = Mo.w / 2, h = Mo.h;
+    add(f, geo(new T3.ExtrudeGeometry(pill(w * 2.84, h * 1.72, h * 0.6), { depth: 0.08, bevelEnabled: true, bevelSize: 0.035, bevelThickness: 0.035, bevelSegments: 3, curveSegments: 8 })), paintM(skin, 0.45), 0, Mo.y, Mo.z - 0.1);
     function top(x) { return h * (0.42 + 0.3 * (x / w) * (x / w)); }
     function bot(x) { return h * (-0.72 + 1.44 * (x / w) * (x / w)); }
     function band(fa, fb, lim) {
@@ -213,15 +211,55 @@ var Hero3D = (function () {
       add(f, rail, steel, -fw * 0.15, ly + fh * 0.08, zr); add(f, rail, steel, fw * 0.15, ly + fh * 0.08, zr);
       for (var ri = 0; ri < 5; ri++) add(f, rung, steel, 0, ly - fh * 0.14 + ri * fh * 0.11, zr);
     }
-    if (name === 'race') {                                // спойлер и жёлтая молния на бортах
-      var wing = paintM(skin, 0.42), post = geo(new T3.BoxGeometry(0.07, 0.26, 0.12));
+    if (name === 'race') {                                // спойлер и жёлтая молния на бортах; крыло белое — красное сливалось с кузовом
+      var wing = paintM('#ffffff', 0.3), post = geo(new T3.BoxGeometry(0.07, 0.26, 0.12)), postM = mat('#33334a');
       add(f, geo(new T3.BoxGeometry(1.3, 0.07, 0.34)), wing, 0, S0.lift + 1.0, -1.32);
-      add(f, post, wing, -0.42, S0.lift + 0.86, -1.3); add(f, post, wing, 0.42, S0.lift + 0.86, -1.3);
+      add(f, post, postM, -0.42, S0.lift + 0.86, -1.3); add(f, post, postM, 0.42, S0.lift + 0.86, -1.3);
       /* Молния на бортах — и на крашеной машинке: на жёлтой она красная, иначе это уже не «Молния». */
       var zs = new T3.Shape(); zs.moveTo(0.5, 0.2); zs.lineTo(-0.05, 0.02); zs.lineTo(0.12, -0.02); zs.lineTo(-0.5, -0.22); zs.lineTo(-0.02, 0.06); zs.lineTo(-0.2, 0.1); zs.lineTo(0.5, 0.2);
       var zg = geo(new T3.ShapeGeometry(zs)), zc = paint === 'yellow' ? '#f0371f' : '#ffd83d', zm = mat(zc, { side: T3.DoubleSide, emissive: zc, emissiveIntensity: paint === 'yellow' ? 0.5 : 0.8 });
       [-1, 1].forEach(function (sd) { var z1 = add(f, zg, zm, sd * (0.6 * S0.body[0] + 0.015), S0.lift + 0.52, -0.05, false); z1.rotation.y = -Math.PI / 2; z1.scale.setScalar(1.5); });
     }
+
+    /* ЗАД — самое большое пятно кадра в «руле»: у каждой машинки фонари в светлой рамке и одна своя примета — у «Молнии» тёмная решётка
+       с молнией, у полиции щит со звездой, у трака пламя, у пожарной лестница (выше). Всё одной сеткой с цветами вершин: один вызов. */
+    var tail = [];
+    function deco(c, sh, x, y, lay) {
+      var q = new T3.ShapeGeometry(sh, 6), n = q.attributes.position.count, a = new Float32Array(n * 3), k = new T3.Color(c), i;
+      for (i = 0; i < n; i++) { a[i * 3] = k.r; a[i * 3 + 1] = k.g; a[i * 3 + 2] = k.b; }
+      q.setAttribute('color', new T3.BufferAttribute(a, 3)); q.rotateY(Math.PI); q.translate(x, y, -0.014 * lay); tail.push(q);
+    }
+    function poly(p, k) { var s = new T3.Shape(); p.forEach(function (v, i) { s[i ? 'lineTo' : 'moveTo'](v[0] * k, v[1] * k); }); return s; }
+    /* Фигура из одной половины: правый край задан, левый — его зеркало. */
+    function sym(p, k) {
+      var s = new T3.Shape(), i, n = p.length; s.moveTo(p[0] * k, p[1] * k);
+      for (i = 2; i < n; i += 4) s.quadraticCurveTo(p[i] * k, p[i + 1] * k, p[i + 2] * k, p[i + 3] * k);
+      for (i = n - 4; i > 0; i -= 4) s.quadraticCurveTo(-p[i] * k, p[i + 1] * k, -p[i - 2] * k, p[i - 1] * k);
+      return s;
+    }
+    function pill(w, h, r) {
+      var s = new T3.Shape(), x = w / 2, y = h / 2;
+      s.moveTo(r - x, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, r - y); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y);
+      s.lineTo(r - x, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, r - y); s.quadraticCurveTo(-x, -y, r - x, -y); return s;
+    }
+    function lamps(x, y, w, h, c) { [-1, 1].forEach(function (s) { deco('#ffffff', pill(w, h, 0.05), s * x, y, 2); deco(c, pill(w - 0.07, h - 0.07, 0.035), s * x, y, 3); }); }
+    var tz = -1.225;
+    if (name === 'race') {
+      tz = -1.415;
+      deco('#26263a', pill(1.18, 0.33, 0.07), 0, 0.61, 1); lamps(0.43, 0.61, 0.24, 0.21, '#ffe27a');
+      deco(paint === 'yellow' ? '#ff5a3d' : '#ffd83d', poly([[-0.2, 0.62], [0.5, 0.62], [0.2, 0.14], [0.66, 0.14], [-0.42, -0.7], [-0.1, -0.1], [-0.6, -0.1]], 0.25), 0, 0.62, 2);
+    } else if (name === 'police') {
+      tz = -1.205;
+      lamps(0.435, 0.885, 0.27, 0.19, '#ff3b30');
+      [['#ffffff', 0.2, 2], ['#1f3f8f', 0.16, 3]].forEach(function (q) { deco(q[0], sym([0, 1.1, 0.5, 0.8, 0.95, 0.85, 1.05, -0.6, 0, -1.1], q[1]), 0, 0.8, q[2]); });
+      var star = []; for (var si = 0; si < 10; si++) star.push([Math.sin(si * Math.PI / 5) * (si % 2 ? 0.48 : 1), Math.cos(si * Math.PI / 5) * (si % 2 ? 0.48 : 1)]);
+      deco('#ffd83d', poly(star, 0.12), 0, 0.805, 4);
+    } else if (name === 'truck') {
+      lamps(0.45, 1.3, 0.34, 0.2, '#ff3b30');
+      [[paint === 'red' ? '#ffffff' : '#e8412e', 0.29, 2], ['#ffd83d', 0.174, 3]].forEach(function (q) { deco(q[0], sym([0, 0, 0.95, 0, 0.8, 0.72, 0.55, 0.6, 0.5, 0.36, 0.42, 0.8, 0, 1.12], q[1]), 0, 1.055, q[2]); });
+    } else lamps(0.47, 0.75, 0.15, 0.24, '#ff3b30');
+    var tm = new T3.MeshBasicMaterial({ vertexColors: true }); mats.push(tm);
+    add(f, geo(mergeG(tail)), tm, 0, 0, tz, false); tail.forEach(function (q) { q.dispose(); });
 
     g.updateMatrixWorld(true);
     var box = new T3.Box3().setFromObject(g), k = height / (box.max.y - box.min.y);
@@ -275,6 +313,16 @@ var Hero3D = (function () {
     for (i = 0; i < (h.looks || []).length; i++) { h.looks[i].rotation.y = h.looks[i].userData.y0 + h.gy; h.looks[i].rotation.x = h.gp; }
     /* Дыхание мотора: кузов чуть ходит на подвеске и покачивается (урок П-09), чтобы герой не замирал на уроке. */
     h.body.position.y += Math.sin(t * 2.3) * 0.022; h.body.rotation.z = Math.sin(t * 1.4) * 0.012;
+  }
+
+  /* Подставка под осью без колеса — та же, что на 2D-снимках (tools/shoot-toys.mjs): красная пирамидка, стальной винт и ось. */
+  function stand(h, w) {
+    var y = w.position.y, x = w.position.x, a = new T3.Group();
+    [[0.07, 0.23, y * 0.62, 4, '#e63946', y * 0.31], [0.05, 0.05, y * 0.5, 6, '#b9c1cc', y * 0.72], [0.11, 0.11, 0.16, 10, '#8f98a6', y, 1], [0.05, 0.05, 0.3, 8, '#5c6577', y, 1]].forEach(function (q) {
+      var m = new T3.Mesh(new T3.CylinderGeometry(q[0], q[1], q[2], q[3]), new T3.MeshLambertMaterial({ color: q[4], emissive: q[4], emissiveIntensity: 0.35, flatShading: true }));
+      m.position.y = q[5]; if (q[6]) m.rotation.z = Math.PI / 2; else m.rotation.y = Math.PI / 4; a.add(m);
+    });
+    a.position.set(x - (x < 0 ? -0.1 : 0.1), 0, w.position.z); h.g.add(a);
   }
 
   /* Снимок модели для 2D-экранов (гараж, выбор режима, знакомство, покраска, ремонт): ребёнок выбирает ту же машинку,
@@ -332,7 +380,7 @@ var Hero3D = (function () {
     SHOT[key] = null;
     try {
       var h = make(id, 1, paint), i;
-      for (i = 0; i < (miss || 0) && i < 4; i++) h.wheels[i].visible = false;
+      for (i = 0; i < (miss || 0) && i < 4; i++) { h.wheels[i].visible = false; stand(h, h.wheels[i]); }
       mood(h, miss ? 1 : 0, 0);
       h.g.rotation.y = YAW[view || 'side'];
       SHOT[key] = pose(h.holder, 640, 480);
