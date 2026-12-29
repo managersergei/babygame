@@ -59,7 +59,7 @@ function drawOver() {
   drawParts(false);
   // Одна карточка с понятным порядком сверху вниз: почему всё → сколько собрал → сколько всего.
   // Кнопка «ещё раз» на экране ровно одна — нарисованная под карточкой; большую HTML-кнопку setPad здесь прячет.
-  var pw = Math.min(W * 0.56, 500 * S), ph = 336 * S, px = W / 2 - pw / 2,
+  var pw = Math.min(W * 0.56, 500 * S), ph = 336 * S, cx = cardX(pw), px = cx - pw / 2,
       py = Math.max(16 * S, H * 0.5 - ph * 0.62);
   g.save();
   g.fillStyle = 'rgba(0,0,0,.25)'; roundRect(px + 6 * S, py + 10 * S, pw, ph, 30 * S); g.fill();
@@ -68,21 +68,21 @@ function drawOver() {
   g.restore();
 
   var icon = over.reason === 'fuel' ? 'fuel_empty' : (over.mon || 'monster_a');
-  spr(icon, W / 2, py + 122 * S, 92 * S, { rot: Math.sin(T * 2) * 0.06 });
+  spr(icon, cx, py + 122 * S, 92 * S, { rot: Math.sin(T * 2) * 0.06 });
 
   g.save(); g.fillStyle = 'rgba(40,50,80,.12)';
   g.fillRect(px + 40 * S, py + 140 * S, pw - 80 * S, 3 * S); g.restore();
 
-  spr('star', W / 2 - 58 * S, py + 244 * S, 76 * S);                  // за эту поездку — крупно
-  outText(String(stars), W / 2 + 62 * S, py + 206 * S, 58 * S, '#ffd93d', '#7a4b00');
+  spr('star', cx - 58 * S, py + 244 * S, 76 * S);                  // за эту поездку — крупно
+  outText(String(stars), cx + 62 * S, py + 206 * S, 58 * S, '#ffd93d', '#7a4b00');
 
-  spr('chest', W / 2 - 74 * S, py + 316 * S, 46 * S);                 // рекорд — мельче
-  outText('рекорд ' + best, W / 2 + 56 * S, py + 292 * S, 32 * S, '#2b6cb0', '#fff');
+  spr('chest', cx - 74 * S, py + 316 * S, 46 * S);                 // рекорд — мельче
+  outText('рекорд ' + best, cx + 56 * S, py + 292 * S, 32 * S, '#2b6cb0', '#fff');
 
   /* Две кнопки: «ещё раз» и «другая машинка». Стрелки переключают, пробел нажимает выбранную. */
   var bh2 = Math.max(74 * S, 68), byy = Math.min(py + ph + 54 * S, H - bh2 - 28),
       rw = Math.max(pw, Math.min(W * 0.9, 380)), bw2 = (rw - 24) / 2;        // на телефоне 36 px в высоту пальцем не взять
-  [['↻  ЕЩЁ РАЗ', W / 2 - rw / 2], ['🚗  ДРУГАЯ', W / 2 + rw / 2 - bw2]].forEach(function (b, i) {
+  [['↻  ЕЩЁ РАЗ', cx - rw / 2], ['🚗  ДРУГАЯ', cx + rw / 2 - bw2]].forEach(function (b, i) {
     tapZone(b[1] + bw2 / 2, byy + bh2 / 2, bw2, bh2, function () { tapOver(i); });
     var on = over.sel === i, k2 = on ? 1 + Math.sin(T * 5) * 0.02 : 0.94;
     g.save(); g.translate(b[1] + bw2 / 2, byy + bh2 / 2); g.scale(k2, k2); g.translate(-bw2 / 2, -bh2 / 2);
@@ -95,7 +95,7 @@ function drawOver() {
   });
   if (TOUCH) return;                               // на касании подсказка про клавиши ни к чему
   g.save(); g.globalAlpha = 0.5 + Math.sin(T * 4) * 0.35;
-  outText('◀ ▶ выбрать · ПРОБЕЛ — поехали', W / 2, byy + bh2 + 40 * S, 24 * S, '#fff', '#2b6cb0');
+  outText('◀ ▶ выбрать · ПРОБЕЛ — поехали', cx, byy + bh2 + 40 * S, 24 * S, '#fff', '#2b6cb0');
   g.restore();
 }
 

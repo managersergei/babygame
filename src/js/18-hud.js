@@ -94,6 +94,16 @@ function tapArrows(ax, y, size) {                  // нарисованные �
   tapZone(W - ax, y, size, size * 1.3, function () { moveSel(1); });
 }
 
+/* Стрелки листания. Открыто меню ☰ — прячем: на телефоне правая вылезала из-под его кнопок. */
+function drawArrows(ax, y, size, zone) {
+  if (document.getElementById('tools').classList.contains('open')) return;
+  outText('◀', ax, y, size, '#fff', '#2b6cb0');
+  outText('▶', W - ax, y, size, '#fff', '#2b6cb0');
+  tapArrows(ax, y, zone);
+}
+/* Середина карточки итога: правее героя, чтобы он был виден целиком. */
+function cardX(pw) { return Math.max(W / 2, Math.min(CARX + vehW(car.id, car.h * S) * 0.66 + 50 * S + pw / 2, W * 0.98 - pw / 2)); }
+
 /* Кегль, при котором надпись влезает в maxW (не крупнее size). Шрифт в g остаётся выставлен на size. */
 function fitSize(txt, size, maxW) {
   g.font = '900 ' + size + 'px "Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
@@ -170,10 +180,10 @@ function drawStarCount() {
 function textX(t, size) {
   if (!t.car) return (t.x - carX) + CARX;
   var top = carY + (vy > 0 ? vy * vy / 2 / GRAV : 0) + car.h * S * 1.2 + 24 * S;
-  if (!t.sd && top > GY - 130 * S) { t.sd = 1; if (t.max - t.life > 0.1) t.sx = 0; }
+  if (!t.sd && top + t.y > GY - TEXT_TOP * S) { t.sd = 1; if (t.max - t.life > 0.1) t.sx = 0; }
   if (!t.sd) return CARX;
   t.sx = t.sx == null ? 1 : Math.min(1, t.sx + 0.14);
-  return CARX + (vehW(car.id, car.h * S) * 0.6 + textW(t.t, size) / 2 + 36 * S) * t.sx;
+  return CARX + (vehW(car.id, car.h * S) * 0.66 + textW(t.t, size) / 2 + 36 * S) * t.sx;
 }
 
 function drawHUD() {

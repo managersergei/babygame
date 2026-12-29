@@ -27,20 +27,14 @@ function drawGameMode(dt) {
   gmT += dt; tapReset();
   drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();
 
-  var hh = car.h * S * 1.0, bob = Math.sin(gmT * 2) * 6 * S, cwid = vehW(car.id, hh);
-  g.save(); g.fillStyle = 'rgba(255,255,255,.8)';
-  g.beginPath(); g.ellipse(W / 2, H * 0.3 + 6 * S, cwid * 0.46, 22 * S, 0, 0, TAU); g.fill();
-  g.restore();
-  drawVehicle(car.id, W / 2, H * 0.3 + bob, hh, {});
-
   outText('ВО ЧТО ИГРАЕМ?', W / 2, 58 * S, 46 * S, '#fff', '#2b6cb0');
 
-  var cw = Math.min(W * 0.34, 430 * S), chh = Math.min(H * 0.26, 220 * S);
+  var cw = Math.min(W * 0.42, 530 * S), chh = 300 * S;
   var gap = W * 0.03, x0 = W / 2 - (GAMEMODES.length * cw + (GAMEMODES.length - 1) * gap) / 2;
   GAMEMODES.forEach(function (m, i) {
     var isSel = i === gmSel, k = isSel ? 1 + Math.sin(gmT * 4) * 0.015 : 0.92;
     var up = gmCue.hop === i && gmCue.t < 0.9 ? Math.abs(Math.sin(gmCue.t / 0.9 * TAU)) * (1 - gmCue.t / 0.9) : 0;   // два затухающих прыжка
-    var x = x0 + i * (cw + gap), cy = H * 0.44;
+    var x = x0 + i * (cw + gap), cy = H * 0.44 - chh / 2;
     tapZone(x + cw / 2, cy + chh / 2, cw, chh, function () { tapGameMode(i); });
     g.save();
     g.translate(x + cw / 2, cy + chh / 2 - up * 26 * S); g.scale(k + up * 0.06, k + up * 0.06); g.translate(-cw / 2, -chh / 2);
@@ -55,10 +49,10 @@ function drawGameMode(dt) {
     /* Значки «∞» и «🛞» для 2–4 лет — пустое место. Показываем то единственное,
        чем режимы отличаются: как видно машинку — сбоку или сзади. И именно ту,
        которую ребёнок только что выбрал. */
-    if (m.id === 'lane') drawVehicleRear(cw / 2, 100 * S, 72 * S);
-    else drawVehicle(car.id, cw / 2, 100 * S, 72 * S, {});
-    outText(m.title, cw / 2, 128 * S, 34 * S, isSel ? '#e0691f' : '#2b6cb0', '#fff');
-    outText(m.sub, cw / 2, 172 * S, Math.max(14, 20 * S), '#5a6472', 'rgba(255,255,255,.9)');
+    if (m.id === 'lane') drawVehicleRear(cw / 2, 174 * S, 134 * S);
+    else drawVehicle(car.id, cw / 2, 174 * S, (R3D.want(P3.on) ? 134 : 160) * S, {});
+    outText(m.title, cw / 2, 214 * S, 46 * S, isSel ? '#e0691f' : '#2b6cb0', '#fff');
+    outText(m.sub, cw / 2, 262 * S, Math.max(14, 27 * S), '#5a6472', 'rgba(255,255,255,.9)');
     g.restore();
   });
 
@@ -67,9 +61,7 @@ function drawGameMode(dt) {
   g.restore();
   var pulse = 1 + Math.sin(gmT * 5) * 0.08;
   g.save(); g.globalAlpha = 0.85;
-  outText('◀', 46 * S, H * 0.55, 60 * S * pulse, '#fff', '#2b6cb0');
-  outText('▶', W - 46 * S, H * 0.55, 60 * S * pulse, '#fff', '#2b6cb0');
-  tapArrows(46 * S, H * 0.55, 72 * S);
+  drawArrows(46 * S, H * 0.44, 60 * S * pulse, 72 * S);
   g.restore();
   gameModeStep(dt);                                // в конце: поедем сами — кадр уже дорисован, пустого не будет
 }

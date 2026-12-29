@@ -1301,7 +1301,8 @@ var Plat3D = (function () {
       } else if (t === 'prop') {
         var zp = Zd(roadTop() - 10 * S) - 0.2, phh = (PROP_H[o.kind] || 130) * S * u;
         if (o.kind === 'fence') { p3fence(x, zp, phh * 1.6, 4); continue; }
-        var k3d = k3of(o.kind) || 'bush', sd = o.ph || 0;
+        if (o.__v === undefined) o.__v = o.ph || 0;   // вид дома и дерева — один на предмет: ph растёт каждый кадр, и дом на уроке мелькал разными домами
+        var k3d = k3of(o.kind) || 'bush', sd = o.__v;
         if (k3d === 'house' || k3d === 'tree') { k3d = vary(k3d, Math.round(sd * 100)); if (k3d === 'tent') k3d = 'adobe'; }      // слово «дом» — всегда дом с дверью и окном
         if (faced(k3d)) x += shift3(o, x, zp, 0.6);
               // объёмная версия: крупнее спрайта, живое покачивается

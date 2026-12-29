@@ -22,7 +22,9 @@ function popText(txt, x, y, col) {
   while (at && texts.some(function (t) { return t.car && Math.abs(t.y - up) < 30 * S; })) up += 56 * S;
   texts.push({ t: txt, x: x, y: at ? up : y, c: col || '#fff', life: 1.1, max: 1.1, sum: n, k: 1, car: at });
 }
-function textY(t) { return t.car ? Math.min(carY + car.h * S * 1.2 + 34 * S, GY - 130 * S) + t.y : t.y; }
+/* Выше TEXT_TOP подпись не поднимается: там полоска звёзд (до 170·S, 18-hud). */
+var TEXT_TOP = 205;
+function textY(t) { return t.car ? Math.min(carY + car.h * S * 1.2 + 34 * S, GY - TEXT_TOP * S) + t.y : t.y; }
 function textK(t) { return (t.k || 1) * (1 + 0.3 * clamp((t.life - t.max + 0.15) / 0.15, 0, 1)); }   // появилась или прибавила — короткий «поп»
 /* Ряд наград до похвалы. Считать его в одном месте обязательно: проверка вехи
    стояла у двух предметов из восьми, и перепрыгнутый поезд «не считался». */

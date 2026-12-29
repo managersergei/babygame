@@ -59,7 +59,7 @@ function drawResult() {
   g.save(); g.fillStyle = 'rgba(12,22,45,.6)'; g.fillRect(0, 0, W, H); g.restore();
   drawParts(false);
 
-  var pw = Math.min(W * 0.7, 620 * S), ph = 300 * S, px = W / 2 - pw / 2, py = H * 0.22;
+  var pw = Math.min(W * 0.7, 620 * S), ph = 300 * S, cx = cardX(pw), px = cx - pw / 2, py = H * 0.22;
   g.save();
   g.fillStyle = 'rgba(0,0,0,.25)'; roundRect(px + 6 * S, py + 10 * S, pw, ph, 30 * S); g.fill();
   g.fillStyle = 'rgba(255,255,255,.96)'; roundRect(px, py, pw, ph, 30 * S); g.fill();
@@ -67,32 +67,32 @@ function drawResult() {
   g.restore();
 
   var k = 1 + Math.max(0, 0.5 - res.t) * 0.3;
-  outText('УРОВЕНЬ ' + res.lvl + ' ПРОЙДЕН!', W / 2, py + 52 * S, 42 * S * k, '#e0691f', '#fff');
+  outText('УРОВЕНЬ ' + res.lvl + ' ПРОЙДЕН!', cx, py + 52 * S, 42 * S * k, '#e0691f', '#fff');
 
   /* Была бухгалтерская ведомость: «+10 / +50 / +100» и общий счёт — ни одной цифры
      из этого ребёнок не читает. Показываем то, что он сделал: собранные звёзды
      рядом, выученное слово своей картинкой, и всё. Счёт — мелко, для взрослого. */
   var shown = Math.min(res.stars, 8), stw = 46 * S;
-  var sx0 = W / 2 - (shown - 1) * stw * 0.5;
+  var sx0 = cx - (shown - 1) * stw * 0.5;
   for (var si = 0; si < shown; si++) {
     var pop2 = 1 + Math.max(0, 0.45 - Math.abs(res.t - 0.25 - si * 0.09)) * 1.2;
     spr('star', sx0 + si * stw, py + 132 * S, 42 * S * pop2);
   }
   if (res.stars > shown)
-    outText('×' + res.stars, W / 2, py + 168 * S, 30 * S, '#e0691f', '#fff');
+    outText('×' + res.stars, cx, py + 168 * S, 30 * S, '#e0691f', '#fff');
   if (res.word) {
     var wi2 = WORD_ICON[res.word] || '';
-    outText((wi2 ? wi2 + '  ' : '') + res.word, W / 2, py + 214 * S, 40 * S, '#2b6cb0', '#fff');
-    outText('новое слово', W / 2, py + 252 * S, 22 * S, '#8a94a6', '#fff');
+    outText((wi2 ? wi2 + '  ' : '') + res.word, cx, py + 214 * S, 40 * S, '#2b6cb0', '#fff');
+    outText('новое слово', cx, py + 252 * S, 22 * S, '#8a94a6', '#fff');
   } else {
-    spr('arch', W / 2, py + 232 * S, 96 * S);
+    spr('arch', cx, py + 232 * S, 96 * S);
   }
   g.save(); g.globalAlpha = 0.5;
   outText('всего ' + score, px + pw - 26 * S, py + ph - 20 * S, 20 * S, '#5a6472', '#fff', 'right');
   g.restore();
 
   g.save(); g.globalAlpha = 0.5 + Math.sin(T * 4.5) * 0.5;
-  outText(KEYW('ДАЛЬШЕ'), W / 2, py + ph + 60 * S, 34 * S, '#fff', '#e0691f');
+  outText(KEYW('ДАЛЬШЕ'), cx, py + ph + 60 * S, 34 * S, '#fff', '#e0691f');
   g.restore();
 }
 

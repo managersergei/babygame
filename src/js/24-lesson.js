@@ -283,6 +283,60 @@ function drawLessonSign() {
   g.restore();
 }
 
+/* Картинка у слова — тот же предмет, что в круге: дом зимой — сруб, в пустыне — глинобитный. Нет картинки местного вида — слово
+   стоит одно: два разных «дома» на экране учат хуже, чем один. В 3D-поездке дома и деревья рядом разные — там картинки тоже нет. */
+var K3_IMG = { tower: 'loc_tower', palm: 'loc_palm', jtree: 'loc_jungle', fir: 'loc_fir' };
+function lessonIcon() {
+  var o = les.obj || {}, n = les.key.indexOf('el_') ? '' : les.key.slice(3), own = lane3d();
+  if (n === 'mon') n = o.skin || 'monster_a';
+  else if (n === 'bucket') n = o.col ? 'paint_' + o.col.skin : 'paint';
+  else if (/^(house|tree|bush|loc_rock|loc_tower)$/.test(n)) {
+    if (own) n = K3_IMG[o.k3] || o.k3;
+    else if (les.from === 'lane') n = o.nm;
+    else n = n !== 'loc_rock' && Plat3D.on() ? '' : look(n);
+  }
+  return KNOWN[n] ? n : '';
+}
+
+/* Место слова: w и h — половины пары «картинка + слово», dw, dh — ряд кружков под ней. Перебираем места и берём ближайшее
+   к привычному, где пара не ложится на героя, предмет урока, значок «слушай» и кнопки. Герой и предмет меряются по экрану:
+   в 2D камера урока сдвигает их. */
+function lessonWordAt(w, h, dh, bg, own) {
+  var R = [], s = lessonSign(), q = document.getElementById('tools').getBoundingClientRect(), o = les.obj, f = lessonFocus(les.key), b = lessonHero(), a, m, hx;
+  var z0 = cam.z, t0 = cam.t, m0 = g.getTransform();
+  function add(x, y, w, h, c) { R.push([x - w, y - h, x + w, y + h, c || 5]); }                    // середина и половины сторон
+  add(s.x, s.y, s.r, s.r); add(q.left, q.top, q.width, q.height);
+  if (own) add(W * 0.69, H * 0.13, 95 * S, 95 * S, 0.4);            // солнце 3D: жёлтое слово на нём теряется
+  a = b.b - b.t; m = (b.r - b.l) / 2; b = { x: b.l + m, y: b.t + a / 2, w: m, h: a / 2 };
+  if (bg === 'lane') {
+    a = laneViewTo(0, {}); m = 1.3 * car.h / 146 * laneM();
+    b = { x: a.cx + ln.x * a.half * LN.laneK, y: a.y - m, w: sprW(car.id + '_back', m) * 1.2, h: m };
+    if (own && (a = Lane3D.project(0, ln.x - 0.42, 0)) && (m = Lane3D.roof())) b = { x: m.x, y: (m.y + a.y) / 2, w: m.x - a.x, h: (a.y - m.y) / 2 };
+  }
+  m = m0; cam.t = 0; cam.z = camFit();                            // меряем кадр, к которому придёт наезд: слово стоит на месте всё время
+  if (!own) withCam(function () { m = g.getTransform(); });
+  cam.z = z0; cam.t = t0;
+  var k0 = m.a / m0.a;
+  function box(x, y, w, h) { x = (x * m.a + m.e - m0.e) / m0.a; add(x, (y * m.a + m.f - m0.f) / m0.a, w * k0, h * k0); return x; }
+  hx = box(b.x, b.y, b.w, b.h);
+  a = (own ? 70 : 122) * S / k0;
+  if (o) box(f[0], f[1], a, a);
+  if (o && o.t === 'prop') {                                      // дом и дерево выше кружка
+    a = (PROP_H[look(o.kind)] || 130) * S * (Plat3D.on() ? 0.62 : 0.5);
+    box(f[0], roadTop() - a, a * 1.2, a);
+  }
+  var X = W * (!les.low ? 0.5 : hx > W * 0.55 ? 0.22 : 0.78), Y = H * (les.low ? 0.56 : 0.19), B = { x: X, y: Y, k: 0.6 }, bc = 1e9, bot = lessonBand().b;
+  [1, 0.85, 0.72, 0.6].forEach(function (k) {
+    var u = w * k + 12 * S, v = h * k + 12 * S;
+    for (var y = H * 0.19; y + v + dh < bot; y += H * 0.03) for (var x = u; x < W - u; x += W * 0.02) {
+      var c = Math.abs(x - X) / W + Math.abs(y - Y) / H * 1.5 + (1 - k) * 1.5;
+      R.forEach(function (r) { if (x + u > r[0] && x - u < r[2] && y + v + dh > r[1] && y - v < r[3]) c += r[4]; });
+      if (c < bc) { bc = c; B = { x: x, y: y, k: k }; }
+    }
+  });
+  return B;
+}
+
 function drawLesson() {
   var L = LESSONS[les.key], bg = lessonBg(), own = lane3d(), f = own && lessonFocus(les.key);
   if (f) { cam.fx = f[0]; cam.fy = f[1]; }                        // 3D «руля» могло поднять кадр под кнопки
@@ -305,26 +359,25 @@ function drawLesson() {
   if (own) scene(); else withCam(scene);
   spotlight(clamp(cam.t * 2.2, 0, 1));   // виньетка набирается за ~0,45 с, а не включается рывком
 
-  /* У большинства уроков есть собственный нарисованный спрайт предмета — он и должен
-     стоять в заголовке. Эмодзи остаётся откатом: spr возвращает 0, если картинки нет. */
-  var sn = les.key.indexOf('el_') === 0 ? les.key.slice(3) : '';
-  var tx = W / 2, ty = H * 0.19, q = 1;                           // q — ужать длинное слово сбоку от машинки
-  if (les.low) {
-    tx = W * (bg === 'lane' ? 0.80 : 0.72); ty = H * 0.56;
-    q = Math.min(1, W * 0.34 / ((L.word.length * 54 + 90) * S)); tx += 34 * S * q;
-  }
-  var sw = sn ? spr(sn, tx - (L.word.length * 22 + 60) * S * q, ty + 34 * S * q, 76 * S * q) : 0;
-  outText(sw > 0 ? L.word : L.icon + '  ' + L.word + '  ' + L.icon, tx, ty, 78 * S * q, '#ffd93d', '#7a4b00');
+  /* Картинка — тот же предмет, что на дороге; пара «картинка + слово» ставится по измеренной ширине и центрируется целиком. */
+  var n = lessonIcon(), im = n && (shot3(n) || lazyImg(n)), F = 78 * S, own1 = L.key || les.key.indexOf('el_');      // урок клавиши — со стрелкой кнопки, а не с предметом
+  var txt = own1 ? L.icon + '  ' + L.word + '  ' + L.icon : L.word, hint = L.key && !(TOUCH && L.key === '⎵');
+  var ih0 = 92 * S, iw0 = !n ? 0 : ok(im) ? iw(im) * ih0 / ih(im) : ih0, z = Math.min(1, 140 * S / (iw0 || 1));
+  ih0 *= z; iw0 *= z;
+  var tw = textW(txt, F) + F * 0.22 + (own1 ? F * 0.6 : 0), all = tw + (n ? iw0 + 16 * S : 0);
+  var need = repsFor(les.key), r = lessonDotR(), dy = lessonDotsY() - H * 0.19;
+  var at = lessonWordAt(all / 2, 48 * S, dy + r - 48 * S, bg, own), tx = at.x, ty = at.y, q = at.k;
+  if (n) spr(n, tx + (iw0 - all) / 2 * q, ty, ih0 * q, { mid: true });
+  outText(txt, tx + (all - tw) / 2 * q, ty, F * q, '#ffd93d', '#7a4b00');
 
-  if (L.key && !(TOUCH && L.key === '⎵')) drawKeyHint(L.key, W * 0.82, H * 0.40);   // кнопка картинкой, в стороне от машинки
+  if (hint) drawKeyHint(L.key, W * 0.82, H * 0.40);   // кнопка картинкой, в стороне от машинки
   drawLessonSign();
 
   /* «Сколько раз ещё сказать» — сразу под словом. Внизу кружки ложились на колёса машинки. */
-  var need = repsFor(les.key), r = lessonDotR();
   for (var i = 0; i < need; i++) {
     g.save();
     g.fillStyle = i < les.got ? '#4ade80' : 'rgba(255,255,255,.45)';
-    g.beginPath(); g.arc(tx + (i - (need - 1) / 2) * r * 2.7, lessonDotsY() + ty - H * 0.19, r, 0, TAU); g.fill();
+    g.beginPath(); g.arc(tx + (i - (need - 1) / 2) * r * 2.7, dy + ty, r, 0, TAU); g.fill();
     g.lineWidth = r * 0.17; g.strokeStyle = '#fff'; g.stroke();
     g.restore();
   }

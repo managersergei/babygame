@@ -122,9 +122,7 @@ function drawGarage(dt) {
   /* Стрелка — над крышей боковой машинки, а не на ней. */
   var ax = Math.max(60 * S, W / 2 - step), ay = GY - 146 * 1.32 * 0.54 * S - 58 * S;
   g.save(); g.globalAlpha = 0.95;
-  outText('◀', ax, ay, 76 * S * pulse, '#fff', '#2b6cb0');
-  outText('▶', W - ax, ay, 76 * S * pulse, '#fff', '#2b6cb0');
-  tapArrows(ax, ay, 84 * S);
+  drawArrows(ax, ay, 76 * S * pulse, 84 * S);
   g.restore();
 }
 
