@@ -77,7 +77,7 @@ var Plat3D = (function () {
     geo.computeVertexNormals();
     return geo;
   }
-  function box(w, h, d) { return new TT.BoxGeometry(w, h, d); }
+  function box(w, h, d, n) { return new TT.BoxGeometry(w, h, d, 1, 1, n); }
   function ico(r, det) { return new TT.IcosahedronGeometry(r, det || 0); }
   function cyl(r1, r2, h, n) { return new TT.CylinderGeometry(r1, r2, h, n || 8); }
   function cone(r, h, n) { return new TT.ConeGeometry(r, h, n || 8); }
@@ -182,6 +182,7 @@ var Plat3D = (function () {
     scene.add(spot); scene.add(spot.target);
 
     mats.v = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    mats.earth = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     mats.toy = toyMat(1);                                          // сила свечения — mats.toy.emissive, ночью гаснет (updCar)
     mats.flat = new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
     mats.road = new T.MeshLambertMaterial({ color: 0x5d6472 });
@@ -225,11 +226,15 @@ var Plat3D = (function () {
     M.grassF = mesh(box(L, 0.36, ZE - ZC), mats.grassF, true); M.grassF.position.set(cx, -0.12, (ZE + ZC) / 2);
     /* Срез земли спереди — «торт в разрезе»: трава кромкой, потом слои грунта. */
     M.earth = mesh(merge([
-      part(box(L, 0.7, 0.2), '#a8703f', [cx, -0.83, ZE - 0.1]),
-      part(box(L, 0.8, 0.2), '#8d5a33', [cx, -1.58, ZE - 0.1]),
-      part(box(L, 6, 0.2), '#704428', [cx, -4.98, ZE - 0.1])]), mats.v);
+      part(box(L, 0.7, 0.2), '#ffffff', [cx, -0.83, ZE - 0.1]),
+      part(box(L, 0.8, 0.2), '#e0d8d2', [cx, -1.58, ZE - 0.1]),
+      part(box(L, 6, 0.2), '#b8aca4', [cx, -4.98, ZE - 0.1])]), mats.earth);
     mats.lip = new TT.MeshLambertMaterial({ color: 0x5b9a3e });
     M.lip = mesh(box(L, 0.3, 0.22), mats.lip); M.lip.position.set(cx, -0.33, ZE - 0.1);   // кромка травы над срезом — цвет темы
+    /* склон под рельсами переезда: лужайка сама стекает к зрителю, поезд съезжает по ней за край кадра */
+    var sg = box(1, 1, 1, 9), sp = sg.attributes.position;
+    for (var i = 0; i < sp.count; i++) { var z = 9.1 + sp.getZ(i) * 6.6, top = sp.getY(i) > 0, y = railY(z), pc = railPt(0, (z + 2.6) / 6.2)[0]; sp.setXYZ(i, pc + sp.getX(i) * (top ? 2.2 - y * 0.35 : 7), top ? y - 0.01 : y - 6, z); }
+    sg = sg.toNonIndexed(); sg.computeVertexNormals(); M.slope = inst(3, sg, mats.grassF, true);
     M.grassB = mesh(new TT.PlaneGeometry(L * 3, 160), mats.grass, true);
     M.grassB.rotation.x = -Math.PI / 2; M.grassB.position.set(cx, 0, ZB - 0.2 - 80);
     M.sea = mesh(new TT.PlaneGeometry(L * 4, 300), mats.sea); M.sea.rotation.x = -Math.PI / 2;
@@ -285,7 +290,7 @@ var Plat3D = (function () {
     done(M.stars, STARN);
     buildProps3();
   }
-  var STARN = 150, SUN_X = [0.72, 0.89];       // место солнца, доли ширины кадра: в поездке и там, где сверху по центру длинная надпись
+  var sunX = 0.72, STARN = 150, SUN_X = [0.72, 0.89];       // место солнца, доли ширины кадра: в поездке и там, где сверху по центру длинная надпись
 
   /* ── объёмный реквизит обочины в стиле деревьев дальнего плана: дом, дерево, куст, стог,
         забор, ромашки, ёлка, звери, транспорт, реквизит тем. Каждый вид — один InstancedMesh (один вызов,
@@ -566,7 +571,7 @@ var Plat3D = (function () {
     try {
       objs = []; night = 0; noFace = true; TT = R3D.T(); u = 1 / (100 * S);
       build(); st = 2;
-      bbN = glN = miN = nB = 0; pitN = 0; decor = {}; for (var k in P3N) n3[k] = 0;
+      bbN = glN = miN = nB = 0; pitN = rails.length = 0; decor = {}; for (var k in P3N) n3[k] = 0;
       updTheme();
       var D0 = H / (200 * S * Math.tan(P3.fov * Math.PI / 360));
       cam.fov = P3.fov; cam.aspect = W / H; cam.position.set(0, D0 * Math.sin(P3.pitch), D0 * Math.cos(P3.pitch)); cam.rotation.set(-P3.pitch, 0, 0);
@@ -694,9 +699,9 @@ var Plat3D = (function () {
     P.flyW = [part(ico(0.3, 1), '#b8420f', [0.13, 0, 0.36], [0, -0.45, 0], [0.92, 0.06, 1.22]), part(ico(0.3, 1), '#ff9a1f', [0.13, 0, 0.35], [0, -0.45, 0], [0.78, 0.1, 1.06]),
               part(ico(0.22, 1), '#b8420f', [-0.2, 0, 0.26], [0, 0.6, 0], [0.95, 0.07, 1.2]), part(ico(0.22, 1), '#ffb52e', [-0.2, 0, 0.25], [0, 0.6, 0], [0.78, 0.13, 1.02]),
               part(ico(0.1, 1), '#ffee7a', [0.18, 0, 0.47], null, [0.9, 0.42, 1.1]), part(ico(0.07, 1), '#ffee7a', [0.05, 0, 0.27], null, [0.9, 0.55, 1.1]), part(ico(0.075, 1), '#ffffff', [-0.23, 0, 0.3], null, [0.9, 0.5, 1])];
-    P.plane = [part(ico(0.3, 1), '#ffa52e', [0, 0, 0], null, [2.3, 1, 0.95]), part(ico(0.2, 1), GL, [0.2, 0.2, 0], null, [1.25, 0.95, 1]), part(ico(0.13, 1), '#e8404a', [0.68, 0, 0], null, [0.8, 1, 1]),
-               part(prof([[-0.72, 0.05], [-0.42, 0.1], [-0.62, 0.5], [-0.8, 0.5]], 0.08, 0.02), '#e8404a'), part(box(0.2, 0.05, 0.72), '#e8404a', [-0.6, 0.08, 0]),
-               part(box(0.36, 0.07, 1.5), '#ffc24d', [0.04, -0.08, 0]), part(box(0.37, 0.08, 0.22), '#e8404a', [0.04, -0.08, 0.7]), part(box(0.37, 0.08, 0.22), '#e8404a', [0.04, -0.08, -0.7])];
+    P.plane = [part(ico(0.3, 1), '#ee4a55', [0, 0, 0], null, [2.3, 1, 0.95]), part(ico(0.2, 1), GL, [0.2, 0.2, 0], null, [1.25, 0.95, 1]), part(ico(0.13, 1), '#ffffff', [0.68, 0, 0], null, [0.8, 1, 1]),
+               part(prof([[-0.72, 0.05], [-0.42, 0.1], [-0.62, 0.5], [-0.8, 0.5]], 0.08, 0.02), '#ffffff'), part(box(0.2, 0.05, 0.72), '#ffffff', [-0.6, 0.08, 0]),
+               part(box(0.36, 0.07, 1.5), '#ffffff', [0.04, -0.08, 0]), part(box(0.37, 0.08, 0.22), '#e8404a', [0.04, -0.08, 0.7]), part(box(0.37, 0.08, 0.22), '#e8404a', [0.04, -0.08, -0.7])];
     for (i = 0; i < 3; i++) P.plane.push(part(cyl(0.055, 0.055, 0.6 - i * 0.045, 8), GL, [-0.1 - i * 0.15, 0.08, 0], [hp, 0, 0]));
     P.plane = P.plane.concat(eyes(0.4, 0.21, 0.1, 0.105)); P.plane.push(smile(0.6, -0.1, 0.07));
     P.planeW = [part(ico(0.06, 1), '#ffd23d', [0, 0, 0]), part(box(0.03, 0.72, 0.1), '#7a4a3a', [0, 0, 0]), part(box(0.03, 0.1, 0.72), '#7a4a3a', [0, 0, 0])];
@@ -1042,6 +1047,14 @@ var Plat3D = (function () {
     P.fern = [];
     for (i = 0; i < 9; i++) { var fa = i / 9 * TAU, fu = 0.75 + (i % 3) * 0.35; P.fern.push(part(ico(0.1, 0), ['#4fbf62', '#2f9e50', '#7ad872'][i % 3], [Math.cos(fa) * 0.2, 0.07 + fu * 0.16, Math.sin(fa) * 0.2], along(Math.cos(fa), fu, Math.sin(fa)), [0.8, 2.7, 0.3])); }
     P.fern.push(part(ico(0.075, 0), '#ff6fa3', [0.03, 0.42, 0.05]), part(ico(0.04, 0), '#ffd23d', [0.03, 0.45, 0.11]));
+    /* переезд: каменные ворота тоннеля, холм над ними и столбик с лампами под козырьками */
+    P.tunnel = [part(cyl(0.72, 0.72, 0.04, 14), '#2b2533', [0, 0.95, -0.3], [hp, 0, 0]), part(box(1.44, 0.95, 0.04), '#2b2533', [0, 0.47, -0.3])];
+    for (i = 0; i < 9; i++) P.tunnel.push(part(box(0.3, 0.27, 0.6), i % 2 ? '#b9c1cc' : '#9da6b3', [Math.cos(i * hp / 4) * 0.84, 0.95 + Math.sin(i * hp / 4) * 0.84, -0.1], [0, 0, i * hp / 4]));
+    for (i = 0; i < 6; i++) P.tunnel.push(part(box(0.32, 0.29, 0.62), i % 4 && i % 4 < 3 ? '#9da6b3' : '#b9c1cc', [i % 2 ? 0.85 : -0.85, 0.14 + (i >> 1) * 0.29, -0.1]));
+    P.mound = [part(ico(1, 1), '#ffffff', [0, 0.15, -1.9], null, [2.15, 2.25, 1.62]), part(ico(1, 1), '#eef5e8', [1.35, 0, -1.8], null, [1.2, 1.3, 1.25]), part(ico(1, 1), '#eef5e8', [-1.4, 0, -1.9], null, [1.15, 1.05, 1.2])];
+    P.signal = [part(box(0.72, 0.36, 0.08), '#39404d', [0, 1.12, 0]), part(cyl(0.09, 0.12, 0.08, 8), '#39404d', [0, 0.04, 0])];
+    for (i = 0; i < 7; i++) P.signal.push(part(cyl(0.05, 0.05, 0.2, 8), i % 2 ? '#ffffff' : '#e63946', [0, 0.16 + i * 0.2, -0.05]));
+    for (i = -1; i <= 1; i += 2) P.signal.push(part(cyl(0.12, 0.12, 0.05, 10), '#6d2830', [i * 0.17, 1.12, 0.04], [hp, 0, 0]), part(box(0.28, 0.04, 0.2), '#39404d', [i * 0.17, 1.27, 0.12]), part(box(0.8, 0.12, 0.05), '#ffffff', [0, 1.55, 0.02 + i * 0.02], [0, 0, i * 0.6]));
     P.fir2 = [part(cyl(0.08, 0.1, 0.24, 6), '#7a4f35', [0, 0.12, 0]), part(cone(0.52, 0.5, 8), '#3f8f7a', [0, 0.42, 0]), part(cone(0.4, 0.44, 8), '#4a9f88', [0, 0.68, 0]), part(cone(0.28, 0.36, 8), '#55ab93', [0, 0.92, 0]), part(cone(0.18, 0.23, 8), '#ffffff', [0, 1.0, 0]), part(ico(0.13, 1), '#ffffff', [0.26, 0.6, 0.27], null, [1.3, 0.5, 1]), part(ico(0.13, 1), '#ffffff', [-0.24, 0.33, 0.4], null, [1.5, 0.5, 1]), part(ico(0.11, 1), '#ffffff', [0.38, 0.32, 0.26], null, [1.3, 0.5, 1])];
   }
   /* поставить объёмный реквизит: kind — ключ модели, h — высота в единицах */
@@ -1217,7 +1230,7 @@ var Plat3D = (function () {
   function hidden(o) { return lessonHide && o !== les.obj && LESSON_HIDE[o.t]; }
 
   function updObjs() {
-    var nS = 0, nR = 0, nP = 0, nPo = 0, nPt = 0, nPd = 0, k;
+    var nS = 0, nR = 0, nP = 0, nPo = 0, nPt = 0, nPd = 0, k; M.slope.count = 0;
     var xmin = (-CARX - 500 * S) * u, xmax = (W - CARX + 600 * S) * u, zO = -0.15;
     lessonHide = state === 'lesson';
     for (var i = 0; i < objs.length; i++) {
@@ -1267,7 +1280,8 @@ var Plat3D = (function () {
       } else if (t === 'bird') {
         p3fly('bird', x, Y(o.y + Math.sin((o.ph || 0) * 7) * 8 * S), -1, 0.88, FLY_RY, 0.1, 0.72 + Math.sin(T * 9 + (o.ph || 0)) * 0.45);
       } else if (t === 'plane') {
-        var ply = Y(o.y + Math.sin((o.ph || 0) * 1.6) * 7 * S), nose = 0.8 * 1.05;
+        var sk6 = ez(1.5 - Math.abs(CARX + x * 100 * S / depthK(-2) - W * sunX) / (0.14 * W));      // лицо солнца облетает снизу
+        var ply = Y(o.y + Math.max(0, H * 0.29 - o.y) * sk6 + Math.sin((o.ph || 0) * 1.6) * 7 * S), nose = 0.8 * 1.05;
         p3turn('plane', x, ply, -2, 1.05, 0.22, FLY_RY, 0.06);
         p3turn('planeW', x + Math.cos(FLY_RY) * nose, ply + 0.05, -2 - Math.sin(FLY_RY) * nose, 1.05, T * 14, FLY_RY, 0.06);
       } else if (t === 'flower') {
@@ -1344,27 +1358,47 @@ var Plat3D = (function () {
   function BR3(k) { return ZOO[k] || AUTO[k] || STILL[k] ? BR[k] * 0.9 : BR[k] * 0.6; }      // крона шире ствола — тень уже
   var FLY_RY = 3.7, MON_RY = 4.0, TRAIN_K = 92;                 // летуны летят влево, лицом чуть к зрителю; масштаб поезда
 
-  /* Переезд: рельсы наискось через всю дорогу, состав идёт по ним из глубины на зрителя. */
-  function railPt(x, p) { return [x + (0.78 - 1.82 * p) * 100 * S * u, -2.6 + 6.2 * p]; }
+  /* Переезд. Состав выходит из тоннеля в холме за дорогой, пересекает её наискось, на ближней лужайке поворачивает к зрителю и
+     съезжает по склону за нижний край кадра. q — доля пути рельсов: 0,05 — ворота тоннеля, 1,4 — кромка лужайки, 1,9 — уже за кадром. */
+  var TUN = 0.05, CPL = 0.285;                     // ворота тоннеля; шаг сцепки
+  function railY(z) { var d = z - 6.1; return (z > ZC ? 0.06 : 0) - (d < 0 ? 0 : d < 1 ? 0.35 * d * d : 0.7 * d - 0.35); }
+  function railPt(x, q) {
+    var t = Math.max(0, q - 0.55), b = Math.min(t, 0.4);
+    return [x + 0.78 - 1.82 * Math.min(q, 0.55) - 1.82 * b + 1.65 * b * b - 0.5 * (t - b), -2.6 + 6.2 * q];
+  }
+  /* Где вагоны на картинке: сцепка постоянная (в игре шаг растёт к зрителю), ход ровный, а хвост уже на склоне, когда игра
+     отпускает машинку (o.p ≈ 2): перед её носом вагоны не едут. Игра закончила переезд (o.done) — состав доезжает сам, пока не скроется. */
+  function trainAt(o) {
+    if (o.train) o.pT = T;
+    var p = o.p + (T - (o.pT || 0)) * (o.hz || 1) / TUNE.trainPass, s = [], i;
+    p = Math.min(p, 0.46) + 0.77 * clamp(p - 0.46, 0, 1.54) + 2.2 * Math.max(0, p - 2) - 0.5 * Math.max(0, 0.3 - p);
+    for (i = 0; i <= (o.cars || 0); i++) s.push(p - i * CPL);
+    return s;
+  }
   function rail(o, x) {
-    var a = railPt(x, -0.2), b = railPt(x, 1.2), dx = b[0] - a[0], dz = b[1] - a[1];
-    var len = Math.sqrt(dx * dx + dz * dz), ang = Math.atan2(-dz, dx), nx = -dz / len, nz = dx / len, k;
-    for (k = -1; k <= 1; k += 2) bar('#8f98a6', (a[0] + b[0]) / 2 + nx * k * 0.32, 0.06, (a[1] + b[1]) / 2 + nz * k * 0.32, len, 0.07, 0.07, ang);
-    for (k = 0; k < 16; k++) bar('#7a5a3a', a[0] + dx * k / 15, 0.025, a[1] + dz * k / 15, 0.16, 0.05, 0.95, ang);
-    var ph = Math.sin(T * 4.4);                      // лампы переезда — плавно, < 1 раза в секунду
-    if (o.train) {
-      var lx = x + 1.5 * 100 * S * u;
-      lamp(lx - 0.15, 0.95, -1.9, 0.09, '#ff4b4b', 0.35 + 0.65 * clamp(ph * 0.5 + 0.5, 0, 1));
-      lamp(lx + 0.15, 0.95, -1.9, 0.09, '#ff4b4b', 0.35 + 0.65 * clamp(-ph * 0.5 + 0.5, 0, 1));
-      var segs = trainSegs(o);
-      for (var j = segs.length - 1; j >= 0; j--) {
-        var p = segs[j]; if (p < -0.03 || p > 1.15) continue;
-        var pt = railPt(x, p), nm = j > 0 ? 'wagon' : 'train';
-        p3(nm, pt[0], pt[1], TRAIN_K * S * u * BH[nm], Math.sin(T * 22 + j) * 0.008, ang, 0.06);      // длинной стороной — вдоль рельсов
-        blob(pt[0], pt[1], 0.7, 0.6);
-      }
+    var q, k, a = railPt(x, TUN - 0.08), b, m, y0, dy, len, ang, rz, n = 0;
+    for (q = TUN + 0.02; q < 2.05; q += 0.1) {      // звено: два рельса и две шпалы
+      b = railPt(x, q); y0 = railY(a[1]); dy = railY(b[1]) - y0; m = Math.hypot(b[0] - a[0], b[1] - a[1]); len = Math.hypot(m, dy);
+      ang = Math.atan2(a[1] - b[1], b[0] - a[0]); rz = Math.atan2(dy, m);
+      for (k = -1; k <= 1; k += 2) bar('#8f98a6', (a[0] + b[0]) / 2 + Math.sin(ang) * k * 0.32, y0 + dy / 2 + 0.06, (a[1] + b[1]) / 2 + Math.cos(ang) * k * 0.32, len + 0.03, 0.07, 0.07, ang, rz);
+      for (k = 0.25; k < 1; k += 0.5) bar('#7a5a3a', lerp(a[0], b[0], k), y0 + dy * k + 0.025, lerp(a[1], b[1], k), 0.16, 0.05, 0.95, ang, rz);
+      a = b;
+    }
+    a = railPt(x, TUN); put(M.slope, M.slope.count++, x, 0, 0, 1, 1, 1); M.slope.instanceMatrix.needsUpdate = true;
+    p3('mound', a[0], a[1], BH.mound, 0, -0.29, 0, mix(thRef.grass, '#1c3a2a', 0.1)); p3('tunnel', a[0], a[1], BH.tunnel, 0, -0.29);
+    p3('signal', x + 1.95, -1.95, BH.signal, 0, -0.15); blob(x + 1.95, -1.95, 0.2, 0.1);
+    if (!o.train && !o.done) return;
+    var ph = Math.sin(T * 4.4), segs = trainAt(o);                      // лампы переезда — плавно, < 1 раза в секунду
+    if (o.train) for (k = -1; k <= 1; k += 2) lamp(x + 1.95 + k * 0.17, 1.12, -1.87, 0.095, '#ff4b4b', 0.45 + 0.55 * clamp(k * ph * 0.5 + 0.5, 0, 1));
+    for (k = segs.length - 1; k >= 0; k--) {
+      q = segs[k]; if (q < -0.5 || q > 2) continue;                     // в холме не видно: ворота закрыты тьмой, она и прячет состав
+      a = railPt(x, q - 0.1); b = railPt(x, q + 0.1); y0 = railY(a[1]); dy = railY(b[1]) - y0; m = k ? 'wagon' : 'train';
+      p3(m, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, TRAIN_K * S * u * BH[m], Math.sin(T * 22 + k) * 0.008 + Math.atan2(dy, 1.25), Math.atan2(a[1] - b[1], b[0] - a[0]), y0 + dy / 2 + 0.06);
+      if (q > 0.1 && b[1] < 6.2) blob((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.7, 0.6, railY(b[1]) + 0.012);
     }
   }
+  var rails = [];                                  // переезды рядом: на рельсах и у тоннеля ничего не растёт
+  function offRail(x, c, r) { for (var k = 0; k < rails.length; k++) if (Math.abs(rails[k] + c - x) < r) return false; return true; }
 
   /* ── звезда собрана: поп ×1.3 и искры (рядом с машинкой исчезла из objs) ── */
   var sCur = [], sPrev = [], sPop = [];
@@ -1428,15 +1462,21 @@ var Plat3D = (function () {
     for (var i = 0; i < parts.length && n < 72; i++) {
       var p = parts[i]; if (p.kind !== 'puff' || p.land) continue;
       var a = clamp(p.life / p.max, 0, 1), z = p.z || 0.9, r = p.r * u * (a > 0.5 ? 1 : Math.sqrt(a * 2)) * (p.z ? 1 : Math.min(1, 0.3 + (p.max - p.life) * 9));
-      _c.set(p.c); M.puff.setColorAt(n, _c);
-      put(M.puff, n++, X(p.x), Math.max(p.y * u, r * 0.5) + z * 0.2, z, r * 1.1, r * 0.95, r, p.r0 || (p.r0 = rnd(0, 6)), p.r0);
+      _c.set(p.c); p.r0 = p.r0 || rnd(0, 6);
+      for (var m = 0, mm = p.z ? 5 : 1; m < mm && n < 72; m++) {          // краска — россыпью мелких клубов вокруг кузова, глаза героя видны
+        var an = p.r0 + m * 1.26, q = p.z ? r * 0.75 : 0, px = X(p.x) + Math.cos(an) * q, py = p.y * u + Math.sin(an) * q, rr = p.z ? r * (0.34 + 0.16 * hash(m + p.r0)) : r;
+        if (p.z && Math.abs(px - 0.5) < 0.62 && Math.abs(py - carY * u - (car3.hero ? car3.hero.eyeY : 1.2)) < 0.45) continue;
+        M.puff.setColorAt(n, _c); put(M.puff, n++, px, Math.max(py, rr * 0.5) + z * 0.2, z, rr * 1.1, rr * 0.95, rr, an, an);
+      }
     }
     done(M.puff, n);
   }
 
   /* ── декор: полотно, бордюры, разметка, трава, ряды реквизита, дальний план, облака ── */
+  /* грунт в срезе — свой у места: под снегом мёрзлый, в городе бетон, на Луне лиловый, на пляже песок; при смене места перетекает */
+  var EARTH = { 'зима': '#8fa3bd', 'город': '#7d828d', 'космос': '#5a5186', 'пляж': '#c9a468', 'пустыня': '#bd8449' };
   function updGround(xw) {
-    roadCut();
+    roadCut(); _c.set(EARTH[thRef.name] || '#a8703f'); mats.earth.color.lerp(_c, mats.earth.on ? 0.05 : 1); mats.earth.on = 1;
     var i, n = 0, sp = 0.5, i0 = Math.floor((xw - 30) / sp), i1 = Math.floor((xw + 50) / sp);
     var red = '#e63946';
     barN = 0;
@@ -1444,9 +1484,8 @@ var Plat3D = (function () {
       var c1 = i * sp - xw, x, wc;
       if (!cut(c1, c1 + sp * 0.98)) continue;
       x = (cutA + cutB) / 2; wc = cutB - cutA;
-      if (!seen(x, ZF, 1)) continue;
-      bar(i % 2 ? '#ffffff' : red, x, 0.02, (ZF + ZC) / 2, wc, 0.16, ZC - ZF);
-      bar(i % 2 ? '#ffffff' : red, x, 0.02, ZB - 0.11, wc, 0.16, 0.22);
+      if (seen(x, ZF, 1) && offRail(x, -0.45, 0.72)) bar(i % 2 ? '#ffffff' : red, x, 0.02, (ZF + ZC) / 2, wc, 0.16, ZC - ZF);
+      if (seen(x, ZB, 1) && offRail(x, 0.49, 0.72)) bar(i % 2 ? '#ffffff' : red, x, 0.02, ZB - 0.11, wc, 0.16, 0.22);      // дальний край виден шире ближнего
     }
     var dsp = 1.5;
     for (i = Math.floor((xw - 30) / dsp); i <= Math.floor((xw + 50) / dsp); i++) {
@@ -1459,7 +1498,7 @@ var Plat3D = (function () {
       var hx = hash(i);
       if (hx < 0.4) continue;
       var tx = i * 0.6 - xw + hx * 0.4, front = hash(i * 1.7) > 0.5;
-      if (front && paved) continue;
+      if (front && paved || !offRail(tx, front ? -0.75 : 0.69, front ? 1 : 2)) continue;
       _c.set(thRef ? thRef.grass : '#6ab04c'); _c.multiplyScalar(0.8 + hx * 0.3);
       M.tuft.setColorAt(n, _c);
       put(M.tuft, n++, tx, 0, front ? ZC + 0.2 + hash(i * 2.3) * (ZE - ZC - 0.5) : ZB - 0.5 - hash(i * 2.3) * 1.2, 1 + hx, 1 + hx, 1, 0, hx * 3);
@@ -1478,13 +1517,13 @@ var Plat3D = (function () {
     }
     n = 0;                                          // камешки в срезе земли: без них торт плоский
     for (i = Math.floor((xw - 30) / 1.3); i <= Math.floor((xw + 50) / 1.3) && n < 40; i++) {
-      var sx = i * 1.3 - xw + hash(i * 3.3) * 0.8, sy = -0.7 - hash(i * 5.7) * 1.4, ss = 0.2 + hash(i * 1.1) * 0.25;
-      _c.set(sy < -1.3 ? '#5e3a22' : '#93603a'); M.stone.setColorAt(n, _c);
+      var sx = i * 1.3 - xw + hash(i * 3.3) * 0.8, sy = -0.7 - hash(i * 5.7) * 1.4, ss = 0.2 + hash(i * 1.1) * 0.25; if (!offRail(sx, -1, 2.2)) continue;
+      _c.copy(mats.earth.color).multiplyScalar(sy < -1.3 ? 0.45 : 0.78); M.stone.setColorAt(n, _c);
       put(M.stone, n++, sx, sy, ZE + 0.02, ss * 1.4, ss, ss, hash(i) * 2);
     }
     if (!flowers && nearK !== 'city') for (i = Math.floor((xw - 20) / 1.5); i <= Math.floor((xw + 40) / 1.5) && n < 80; i++) {   // без цветов (пляж, город, зима) — камушки и комья на обочине
       if (hash(i * 9.7) < 0.35) continue;
-      var gx = i * 1.5 - xw + hash(i * 2.2) * 0.9, gs = 0.16 + hash(i * 4.9) * 0.22;
+      var gx = i * 1.5 - xw + hash(i * 2.2) * 0.9, gs = 0.16 + hash(i * 4.9) * 0.22; if (!offRail(gx, -0.8, 1.2)) continue;
       _c.set(mix(thRef ? thRef.grass : '#6ab04c', '#2a2018', 0.12 + hash(i) * 0.2)); M.stone.setColorAt(n, _c);
       put(M.stone, n++, gx, 0.03, ZC + 0.8 + hash(i * 3.9) * (ZE - ZC - 1.1), gs * 1.3, gs * 0.8, gs * 3.2, 0, hash(i) * 3);
     }
@@ -1505,7 +1544,7 @@ var Plat3D = (function () {
     'космос':  ['crystal', 0.58, 'crater', 0.1, 'moon', 0.42]
   };
   var foreX = [];                                                  // где они стоят: мелочь обочины рядом не ставим, чтобы не слипалась
-  function foreFree(x, r) { for (var k = 0; k < foreX.length; k++) if (Math.abs(foreX[k] - x) < r) return false; return true; }
+  function foreFree(x, r) { if (!offRail(x, -0.8, r + 0.3)) return false; for (var k = 0; k < foreX.length; k++) if (Math.abs(foreX[k] - x) < r) return false; return true; }
   function foreRow(xw) {
     foreX.length = 0;
     var F = FORE[thRef && thRef.name], sp = 2.9; if (!F) return;
@@ -1513,7 +1552,7 @@ var Plat3D = (function () {
       if (hash(i * 3.9 + 0.5) < 0.26) continue;
       var n = F.length / 2, q = (((i % n) + n) % n + Math.floor(hash(Math.floor(i / n) * 7.1) * n)) % n * 2, h = F[q + 1];
       var x = i * sp - xw + hash(i * 2.3) * 1.5, z = ZE - 0.45 - hash(i * 5.9) * 1.1;
-      if (!h) continue;
+      if (!h || !offRail(x, -0.8, 1.7)) continue;
       foreX.push(x); if (!seen(x, z, 0.8)) continue;
       h *= 1.02 + hash(i * 1.7) * 0.28;
       var sc = p3(F[q], x, z, h, F[q] === 'tulip' || F[q] === 'palmlet' || F[q] === 'fern' ? Math.sin(T * 1.5 + i) * 0.04 : 0, (hash(i) - 0.5) * 0.9, 0.06);
@@ -1550,7 +1589,7 @@ var Plat3D = (function () {
       }
     }
     if (k === 'city') {
-      for (i = Math.floor((xw - 24) / 5.2); i <= Math.floor((xw + 40) / 5.2); i++) if (seen(i * 5.2 - xw, -2.05, 1)) p3('lamp', i * 5.2 - xw, -2.05, 1.75 * TRUCK * depthK(-2.05), 0, 0, 0);
+      for (i = Math.floor((xw - 24) / 5.2); i <= Math.floor((xw + 40) / 5.2); i++) if (seen(i * 5.2 - xw, -2.05, 1) && offRail(i * 5.2 - xw, 0.9, 2.6)) p3('lamp', i * 5.2 - xw, -2.05, 1.75 * TRUCK * depthK(-2.05), 0, 0, 0);
       for (i = Math.floor((xw - 30) / 0.9); i <= Math.floor((xw + 40) / 0.9); i++)
         bar('#5f6672', i * 0.9 - xw, 0.065, (ZC + ZE) / 2, 0.035, 0.01, ZE - ZC);
       for (i = 1; i < 3; i++) bar('#5f6672', 15, 0.065, ZC + i * (ZE - ZC) / 3, 90, 0.01, 0.035);
@@ -1560,7 +1599,7 @@ var Plat3D = (function () {
   /* отрезок [a, b] без ям: остаток — в cutA…cutB; false — весь над ямой */
   var cutA = 0, cutB = 0;
   var barN = 0;
-  function bar(c, x, y, z, sx, sy, sz, ry) { if (barN >= 560) return; _c.set(c); M.bar.setColorAt(barN, _c); put(M.bar, barN++, x, y, z, sx, sy, sz, 0, ry); }
+  function bar(c, x, y, z, sx, sy, sz, ry, rz) { if (barN >= 560) return; _c.set(c); M.bar.setColorAt(barN, _c); put(M.bar, barN++, x, y, z, sx, sy, sz, rz || 0, ry); }
   function cut(a, b) {
     for (var k = 0; k < pitN; k += 2) {
       var p = pits[k], q = pits[k + 1]; if (b <= p || a >= q) continue;
@@ -1578,9 +1617,9 @@ var Plat3D = (function () {
     done(M.road, n);
   }
   function collectPits() {
-    pitN = 0;
+    pitN = 0; rails.length = 0;
     for (var i = 0; i < objs.length && pitN < 12; i++) {
-      var o = objs[i]; if (o.t !== 'pit' || hidden(o)) continue;
+      var o = objs[i]; if (o.t === 'rail') rails.push(X(o.x)); if (o.t !== 'pit' || hidden(o)) continue;
       var x = X(o.x); pits[pitN++] = x - o.w * u / 2; pits[pitN++] = x + o.w * u / 2;
     }
   }
@@ -1635,7 +1674,8 @@ var Plat3D = (function () {
     if (!e || off) e = decor[key] = { k: 1, bad: false, swap: false };
     if (!e.bad) for (var i = 0; i < objs.length && !bad; i++) {
       var o = objs[i], d = x - X(o.x);
-      if (o.t === 'prop' || o.t === 'rocket' || o.t === 'rail') bad = Math.abs(d) < 1.6;
+      if (o.t === 'rail') bad = Math.abs(d - 0.9) < 2.4 + half;
+      else if (o.t === 'prop' || o.t === 'rocket') bad = Math.abs(d) < 1.6;
       else if (face && o.t === 'fuel') bad = off ? d > sp[0] && d < sp[1] : Math.abs(sx - X(o.x)) < 1.5 * CAN_W + half * s;
       else if (face && o.t === 'traffic') bad = Math.abs(sx - X(o.x)) < 1.3 + half * s;
       if (bad && off && o.t === 'fuel') e.swap = true;
@@ -1685,7 +1725,7 @@ var Plat3D = (function () {
           _c.set(['#f4a6a6', '#a6d1f4', '#f4e0a6', '#bfe8c2', '#d9c2f0'][Math.floor(h1 * 5)]);
           put(fm, n, fx, -drop * 1.6, fz, 1.7 + h2 * 1.2, 2.6 + h1 * 2, 1.6);                  // крыши ниже солнца: башня в 11 единиц закрывала его и всё небо
         } else if (key === 'peaks') {
-          _c.setRGB(1, 1, 1); put(fm, n, fx, -drop * 2, fz, 6.4 + h1 * 5, 5.2 + h2 * 3.6, 6 + h1 * 2);   // ниже, чтобы над ними оставалось небо с солнцем
+          _c.setRGB(1, 1, 1); put(fm, n, fx, -drop * 2, fz, 6.4 + h1 * 5, 4.9 + h2 * 1.5, 6 + h1 * 2);   // не выше подбородка солнца
         } else if (key === 'dunes') {
           _c.set(th.h1); _c.multiplyScalar(0.95 + h2 * 0.1); put(fm, n, fx, -1.4 - drop, fz, 4 + h1 * 3, 1.8 + h2, 3);
         } else if (key === 'sea') {
@@ -1726,7 +1766,7 @@ var Plat3D = (function () {
     for (i = 0; i < 3; i++) done(M.cloud[i], cn[i]);
     var sunIm = prop('sun') || imgOf('sun');
     /* На телефоне справа кнопки — солнце встаёт между ними и надписью; в окне на поломке отъезжает вправо из-под «ОЙ! …». */
-    var sk0 = noFace || keeping ? 1 : state === 'crash' ? clamp(crash.t / 0.8, 0, 1) : 0, sunX = H < 500 ? (noFace ? 0.72 : 0.785) : lerp(SUN_X[0], SUN_X[1], sk0 * sk0 * (3 - 2 * sk0));
+    var sk0 = noFace || keeping ? 1 : state === 'crash' ? clamp(crash.t / 0.8, 0, 1) : 0; sunX = H < 500 ? (noFace ? 0.72 : 0.785) : lerp(SUN_X[0], SUN_X[1], sk0 * sk0 * (3 - 2 * sk0));
     M.sun.visible = !!th.sun && ok(sunIm) && night < 0.6;
     if (M.sun.visible) {
       if (mats.sun.map !== texOf(sunIm)) { mats.sun.map = texOf(sunIm); mats.sun.needsUpdate = true; }
@@ -1812,8 +1852,8 @@ var Plat3D = (function () {
     for (i = 0; i < objs.length; i++) {
       var o = objs[i]; if (hidden(o)) continue;
       if (o.t === 'rail' && o.train) {
-        var sg = trainSegs(o), p = -1, j;
-        for (j = 0; j < sg.length; j++) if (sg[j] > p && sg[j] < 1.05) p = sg[j];
+        var sg = trainAt(o), p = -1, j;
+        for (j = 0; j < sg.length; j++) if (sg[j] > p && sg[j] < 1.35) p = sg[j];
         if (p > -0.15) { var pt = railPt(X(o.x), p); if (Math.abs(pt[0]) < 11) { tx = pt[0]; ty = 0.7; tz = pt[1]; hit = true; break; } }
       }
       var w0 = WARY[o.t], good = NICE[o.t]; if (w0 === undefined && !good || o.hit || o.over || o.fell || o.used) continue;

@@ -81,12 +81,13 @@ function drawAsk() {
   withCam(drawAskBg);
   spotlight(0.95);
   outWrap(ask.q, W / 2, H * 0.2, 42 * S, W * 0.82, '#fff', '#2b6cb0');
-  /* Пузырь — вплотную над кнопками ответа: посередине кадра он закрывал герою нос и рот. */
-  var ch = Math.max(66 * S, 56), cy = H * 0.68;
-  drawMicBubble(W / 2, cy - ch / 2 - 62 * S,
-    ask.phase === 'listen' ? '🎤 ОТВЕЧАЙ!' : ask.phase === 'done' ? 'ПОНЯЛ!' : 'СЛУШАЙ…',
-    ask.phase === 'done' ? (ask.answer ? 'ДА!' : 'НЕТ') : 'ДА  /  НЕТ',
-    ask.phase === 'listen');
+  /* Что сейчас делать — тем же значком в углу, что на уроках: ухо — слушай, микрофон — отвечай. Слова «ДА» и «НЕТ» есть на кнопках. */
+  var ch = Math.max(66 * S, 56), cy = H * 0.68, q = lessonSign(), say = ask.phase === 'listen' && Mic.ready();
+  if (ask.phase !== 'done' && ask.phase !== 'idle') {
+    g.save(); g.fillStyle = '#fff'; g.beginPath(); g.arc(q.x, q.y, q.r, 0, TAU); g.fill();
+    g.lineWidth = q.r * (0.12 + (say ? clamp(Mic.level(), 0, 1) * 0.2 : 0)); g.strokeStyle = say ? '#4ade80' : '#ffb703'; g.stroke(); g.restore();
+    if (say) outText('🎤', q.x, q.y + q.r * 0.05, q.r * 1.05, '#2b2140', 'rgba(255,255,255,0)'); else drawEar(q.x, q.y, q.r * 0.62);
+  }
   var chips = [['ДА', '#4ade80'], ['НЕТ', '#ff8f8f']];
   chips.forEach(function (c, i) {
     var w = Math.max(150 * S, 116), h = ch,                  // на телефоне было 73×32

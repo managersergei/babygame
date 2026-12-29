@@ -131,37 +131,15 @@ function drawObjs() {
       g.beginPath(); g.ellipse(sx - pw3 * 0.35, py3 - ph3 * 0.35, pw3 * 0.18, ph3 * 0.2, -0.4, 0, TAU); g.fill();
       g.restore();
     } else if (o.t === 'pit') {
-      var top = GY - 10 * S;
-      g.save();
-      g.fillStyle = '#171a22';
-      roundRect(sx - o.w / 2, top, o.w, H - top, 20 * S); g.fill();
-      g.fillStyle = 'rgba(0,0,0,.5)';
-      g.beginPath(); g.ellipse(sx, top + 14 * S, o.w * 0.5, 18 * S, 0, 0, TAU); g.fill();
-      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(sx - o.w / 2, top, o.w, 3 * S);
-      // в яме кто-то живёт, а когда машинка провалилась — выпрыгивает и щёлкает зубами
-      var bite = o.bite || 0, k5 = bite > 0 ? 1 + (1 - Math.abs(bite - 0.55) / 0.55) * 1.6 : 1;
-      var rise = bite > 0 ? (1 - Math.abs(bite - 0.55) / 0.55) * 54 * S : 0;
-      var ey = top + 42 * S - rise + Math.sin((o.ph || 0) * 2.2) * 4 * S;
-      var lookx = clamp((carX - o.x) / (200 * S), -1, 1) * 3 * S;
-      g.save();
-      g.translate(sx, ey); g.scale(k5, k5); g.translate(-sx, -ey);
-      g.fillStyle = bite > 0 ? '#ff5a5a' : '#ffe14d';       // в прыжке глаза злые
-      g.beginPath(); g.arc(sx - 17 * S, ey, 9 * S, 0, TAU); g.fill();
-      g.beginPath(); g.arc(sx + 17 * S, ey, 9 * S, 0, TAU); g.fill();
-      g.fillStyle = '#1b1d24';
-      g.beginPath(); g.arc(sx - 17 * S + lookx, ey, 4.5 * S, 0, TAU); g.fill();
-      g.beginPath(); g.arc(sx + 17 * S + lookx, ey, 4.5 * S, 0, TAU); g.fill();
-      var chomp = bite > 0 ? Math.abs(Math.sin(bite * 26)) * 12 * S : 0;   // щёлк-щёлк
-      g.fillStyle = '#2a1418';
-      if (bite > 0) { g.beginPath(); g.ellipse(sx, ey + 26 * S, 30 * S, 10 * S + chomp, 0, 0, TAU); g.fill(); }
-      g.strokeStyle = '#ffffff'; g.lineWidth = 3 * S; g.lineCap = 'round';
-      g.beginPath();
-      for (var tz = 0; tz < 5; tz++) {
-        var txx = sx - 26 * S + tz * 13 * S;
-        g.moveTo(txx, ey + 20 * S); g.lineTo(txx + 6 * S, ey + 29 * S + chomp * 0.5);
-      }
-      g.stroke();
-      g.restore();
+      /* Выемка в дороге: слои земли, камешки, тёплое дно, а из неё выглядывает тот же монстрик, что бегает навстречу. */
+      var top = GY - 24 * S, bot = GY + 58 * S, hw = o.w / 2, sk = 12 * S, up = o.bite > 0 ? Math.sin(clamp((1.1 - o.bite) / 0.9, 0, 1) * Math.PI) : 0, mk = 'monster_' + 'abc'[Math.floor(h1r(Math.round(o.x / 7)) * 3)];
+      function hole(y0, e) { g.beginPath(); g.moveTo(sx - hw + sk - e, y0); g.lineTo(sx + hw - sk + e, y0); g.lineTo(sx + hw - sk + e, top); g.lineTo(sx + hw - sk, top); g.lineTo(sx + hw, bot - sk); g.lineTo(sx + hw - sk, bot); g.lineTo(sx - hw + sk, bot); g.lineTo(sx - hw, bot - sk); g.lineTo(sx - hw + sk, top); g.lineTo(sx - hw + sk - e, top); g.closePath(); }
+      g.save(); hole(top, 0); g.save(); g.clip();
+      ['#b67c48', '#9c6538', '#84522d', '#6f4527'].forEach(function (c, n) { g.fillStyle = c; g.fillRect(sx - hw, top + n * 15 * S, o.w, bot - top); });
+      for (var ps = 0; ps < 9; ps++) { g.fillStyle = ps % 2 ? '#d0a070' : '#5e3a22'; g.beginPath(); g.ellipse(sx - hw + (ps + 0.6) * o.w / 9.4, top + (10 + h1r(ps + 3) * 58) * S, 5 * S, 3.5 * S, ps, 0, TAU); g.fill(); }
+      g.restore(); g.lineWidth = 4 * S; g.lineJoin = 'round'; g.strokeStyle = '#5a3a24'; g.stroke();
+      hole(top - 260 * S, 90 * S); g.clip();                                      // сам он за передним краем, а выскочить вверх может
+      spr(mk, sx + (0.12 + up * 0.5) * o.w, bot + (36 - 130 * up + Math.sin((o.ph || 0) * 2.2) * 4) * S, 88 * S, { rot: Math.sin(T * 3) * 0.05 });
       g.restore();
     } else if (o.t === 'bird') {
       var fl = Math.sin((o.ph || 0) * 7) * 8 * S;

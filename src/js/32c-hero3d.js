@@ -132,13 +132,13 @@ var Hero3D = (function () {
     });
     var irisG = geo(mergeG(parts3)), irisM = new T3.MeshBasicMaterial({ vertexColors: true }); mats.push(irisM);
     parts3.forEach(function (q) { q.dispose(); });
-    var lids = [], looks = [], eyes3 = [];
+    var lids = [], looks = [], eyes3 = [], lash = geo(new T3.TorusGeometry(1.12, 0.075, 6, 18, Math.PI)), lashM = mat('#3b2733'); lash.rotateX(Math.PI / 2);
     [-1, 1].forEach(function (s) {
       var e = new T3.Group(); e.position.set(s * E.x, E.y, E.z); e.rotation.x = E.tilt; e.scale.set(E.r, E.r * 1.14, E.r * 0.42); f.add(e); eyes3.push(e);
       add(e, ball, white, 0, 0, 0, false);
       var look = new T3.Group(); look.rotation.y = -s * 0.12; look.userData.y0 = -s * 0.12; e.add(look); looks.push(look);
       add(look, irisG, irisM, 0, 0, 0, false);
-      var lid = add(e, cap, lidM, 0, 0, 0, false); lid.rotation.x = -0.72; lids.push(lid);   // прикрыта верхняя четверть глаза
+      var lid = add(e, cap, lidM, 0, 0, 0, false); lid.rotation.x = -0.72; lids.push(lid); add(lid, lash, lashM, 0, 0, 0, false).visible = false;   // прикрыта верхняя четверть глаза
     });
 
     /* рот: открытая улыбка с зубами и языком на бампере цвета кузова */
@@ -237,7 +237,7 @@ var Hero3D = (function () {
     sc = sc || 0; jy = jy || 0;
     var a = -0.72 + 0.5 * md - 0.5 * sc - 0.3 * jy, i, z = 1 + 0.15 * sc + 0.05 * jy;
     for (i = 0; i < 2; i++) {
-      h.lids[i].rotation.x = a + c * (1.45 - a); h.lids[i].rotation.z = (i ? -0.32 : 0.32) * md; h.looks[i].visible = c < 0.6;   // веко (1,12) выше блика (1,08), под закрытым зрачка нет вовсе
+      h.lids[i].rotation.x = a + c * (1.45 - a); h.lids[i].rotation.z = (i ? -0.32 : 0.32) * md; h.looks[i].visible = c < 0.6; h.lids[i].children[0].visible = c > 0.5;   // веко (1,12) выше блика (1,08), под закрытым зрачка нет вовсе
       h.eyes[i].scale.set(h.er * z, h.er * 1.14 * (z + 0.05 * sc), h.er * 0.42 * z);
     }
     var k = 1 - 1.75 * md; if (Math.abs(k) < 0.12) k = 0.12;                    // улыбка сжимается и выгибается в другую сторону
