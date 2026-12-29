@@ -355,14 +355,14 @@ function updatePlay(dt) {
         else if (o.p > 0.04 && !o.lesson && (!A.talking() || o.p > 0.07)) { o.said = 1; A.say('Его надо перепрыгнуть!'); }
         /* Послушался и прыгнул, пока состав не прошёл, — поезд пройден, как бы рано или поздно ни прыгнул: у состава машинка подскочит ещё раз. */
         if (o.said && vy > 0 && !o.gone) o.ok = 1;
-        if (o.ok && !outOfFuel && o.p > 0.3 && rd > -60 * S) {
-          if (vy <= 0 && carY < 70 * S && rd > -20 * S && rd < 60 * S + spd * 0.42) hopOver(cw);   // заранее: иначе паровоз закрывает морду героя
+        if (o.ok && !outOfFuel && o.p > 0.3 && rd > -150 * S) {
+          if (vy <= 0 && carY < 70 * S && rd > -150 * S && rd < 60 * S + spd * 0.42) hopOver(cw);   // заранее: иначе паровоз закрывает морду героя
           if (rd < 60 * S) o.flying = 1;             // машинка сейчас над составом
         }
         if (o.flying && !o.over && carX > o.x + 60 * S) {   // перепрыгнули состав — награда
           o.over = 1; stars += 3; bumpRow(); A.coin(6);
           if (!A.talking() && !lessonSoon()) A.say('Здорово!');
-          popText('ПЕРЕПРЫГНУЛ!', o.x, 150 * S, '#7bd66b');
+          popText('ПЕРЕПРЫГНУЛ!', o.x, Math.max(150 * S, carY + 190 * S), '#7bd66b');
           burst(o.x, 60 * S, 14, ['#7bd66b', '#ffd93d', '#fff'], 280 * S, 'spark');
         }
         var tsg = trainSegs(o);
@@ -455,11 +455,11 @@ function updatePlay(dt) {
     } else if (o.t === 'cone' && !o.hit) {
       if (bx1 > o.x - 11*S && bx0 < o.x + 11*S && by0 < 34*S) {   // был неперепрыгиваем: зона шире прыжка
         o.jumped = false;
-        o.hit = true; o.vx = rnd(240, 520) * S + spd * 0.4; o.vy = rnd(280, 520) * S; o.rot = 0; o.vr = rnd(5, 14);   // летит вправо — и крутится по ходу
+        o.hit = true; o.vx = rnd(380, 560) * S + spd * 0.4; o.vy = rnd(400, 560) * S; o.rot = 0; o.vr = rnd(5, 14);   // летит вправо — и крутится по ходу
         /* Диктор обещает «Их можно сбивать!» — как у лужи, обещание держим: весело отлетел, ни «ой», ни вмятины.
            Звезды за это нет: она — за прыжок. */
         A.clatter(); A.coin(2);
-        burst(o.x, 50 * S, 14, ['#ffd93d', '#fff3b0', '#ffb703'], 300 * S, 'spark');
+        burst(o.x + 70 * S, 70 * S, 16, ['#fff', '#ffd93d', '#fff', '#ffb703'], 340 * S, 'spark');
       } else if (!o.over && carX > o.x + 24 * S && carY > 26 * S) {
         /* Перепрыгнул — звезда: удачный прыжок заметнее сбитого конуса. */
         o.over = 1; stars += 1; bumpRow(); A.coin(5); goodHop('cone'); praiseJump();
