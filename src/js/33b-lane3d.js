@@ -198,7 +198,7 @@
   /* Трава — крупные грани, как холмы поездки: свой редкий шаг вдоль дороги (GS рядов полотна) и полосы GL от обочины наружу. */
   var GS = 4, GR = Math.ceil(ROWS / GS) + 2, GL = [0, 3.5, 8, 13, 20, 30, 45, 70, 110, 170], GN = GL.length;
   var rowX, rowY, rowZ, rowRX, rowRZ, rowG, CO = 0.7, CURB = [-0.05, 0, 0.08, 1, CO - 0.12, 1, CO, -0.7];   // сечение бордюра: от края асфальта, доля высоты
-  var gX, gY, gZ, gC, terr = -1, seaK = 0, edge = 0, SEA_Y = 0;
+  var gX, gY, gZ, edge = 0, SEA_Y = 0;
   function quadIndex(n) {
     var ix = new Uint32Array(n * 6);
     for (var i = 0; i < n; i++) { var v = i * 4, o = i * 6; ix[o] = v; ix[o + 1] = v + 1; ix[o + 2] = v + 2; ix[o + 3] = v + 1; ix[o + 4] = v + 3; ix[o + 5] = v + 2; }
@@ -224,7 +224,7 @@
     road.grass = new T.Mesh(dyn((GR - 1) * (GN - 1) * 12, null, true), mats.v);
     road.curbN = (ROWS - 1) * 2 * 3;                        // на сторону: подъём, верх, скат
     road.curb = new T.Mesh(dyn(road.curbN * 4, quadIndex(road.curbN), true), mats.v);
-    road.markN = (ROWS - 1) * 5;
+    road.markN = (ROWS - 1) * 8 + 40;
     road.mark = new T.Mesh(dyn(road.markN * 4, quadIndex(road.markN), true), mats.v);
     [road.asph, road.grass, road.curb, road.mark].forEach(function (m) { m.frustumCulled = false; m.receiveShadow = true; scene.add(m); });
     road.sea = new T.Mesh(new T.PlaneGeometry(1400, 1400), mats.sea); road.sea.rotation.x = -Math.PI / 2; road.sea.visible = false; scene.add(road.sea);
@@ -265,7 +265,7 @@
       P.push(p(new T.OctahedronGeometry(z), ['#ffffff', '#ffe9a8', '#cfe0ff'][i % 3], [Math.sin(az) * Math.cos(el) * 660, Math.sin(el) * 660, -Math.cos(az) * Math.cos(el) * 660]));
     }
     mats.stars = new T.MeshBasicMaterial({ vertexColors: true, fog: false });
-    road.stars = add(K.merge(P), mats.stars, -2);
+    mats.stars.transparent = true; road.stars = add(K.merge(P), mats.stars, -2);
     /* Солнце с лицом — то же, что в поездке, и такой же ореол. */
     mats.sunH = new T.SpriteMaterial({ map: tex(128, glow('255,248,200', 0.32, '255,238,165')), transparent: true, depthWrite: false, fog: false });
     mats.sun = new T.SpriteMaterial({ transparent: true, depthWrite: false, fog: false });
@@ -292,7 +292,7 @@
      У моря левый берег спускается к постоянному уровню воды: дорога качается на холмах, а море — нет. */
   function nodeH(gi, c, sd) {
     var d = GL[c]; if (c < 2) return -0.05;
-    var wz = gi * GS * STEP, k = clamp((d - 7) / 45, 0, 1), h = -0.05 + (hash(gi * 1.7 + c * 13.1 + sd * 4.9) - 0.5) * Math.min(2.2, d * 0.06) * (0.35 + 0.65 * terr);
+    var wz = gi * GS * STEP, t = turn(wz), terr = num(was.terr, now.terr, t), seaK = num(was.sea, now.sea, t), k = clamp((d - 7) / 45, 0, 1), h = -0.05 + (hash(gi * 1.7 + c * 13.1 + sd * 4.9) - 0.5) * Math.min(2.2, d * 0.06) * (0.35 + 0.65 * terr);
     h += k * (2 - k) * L3.sideHill * terr * (0.55 + 0.45 * Math.sin(wz * 7.3 + d * sd * 0.09) * Math.cos(wz * 3.1 - d * sd * 0.05));
     if (sd < 0 && seaK > 0) { var q = clamp((d - 9) / 26, 0, 1) * seaK, lvl = SEA_Y - (hillAt(wz) / S * L3.hillK) - (d - 30) * 0.05; h += (lvl - h) * q * (2 - q); }
     return h;
@@ -305,10 +305,8 @@
   }
 
   function updRoad() {
-    var Rw = L3.road, laneW = Rw * LN.laneK, g0 = Math.floor((ln.wz + Z0) / STEP), r, c, i, sd, th = thRef, city = th.name === 'город';
+    var Rw = L3.road, laneW = Rw * LN.laneK, g0 = Math.floor((ln.wz + Z0) / STEP), r, c, i, sd, seaK = PAL.sea;
     edge = Rw + CO;
-    var tT = TERR[th.name] === undefined ? 1 : TERR[th.name], tS = th.far === 'sea' ? 1 : 0, first = terr < 0;
-    terr = first ? tT : terr + (tT - terr) * 0.04; seaK = first ? tS : seaK + (tS - seaK) * 0.04; if (seaK < 0.004) seaK = 0;
     SEA_Y = -(1.55 * LN.hillAmp * 0.5 * L3.hillK) - 0.4;
     for (r = 0; r < ROWS; r++) {
       var gi = g0 + r;
@@ -332,15 +330,16 @@
       }
     }
     var gp = road.grass.geometry.attributes.position, gc = road.grass.geometry.attributes.color, ga = gp.array, gl = gc.array, n = 0;
-    _c.set(th.grass); _c2.set(mix(th.grass, th.h1, 0.45));
-    function tri(p, q, s, w, k) {
-      var V = [p, q, s], cr = (_c.r + (_c2.r - _c.r) * k) * w, cg = (_c.g + (_c2.g - _c.g) * k) * w, cb = (_c.b + (_c2.b - _c.b) * k) * w;
+    function tri(p, q, s, w) {
+      var V = [p, q, s], cr = _c.r * w, cg = _c.g * w, cb = _c.b * w;
       for (var j = 0; j < 3; j++, n += 3) { ga[n] = gX[V[j]]; ga[n + 1] = gY[V[j]]; ga[n + 2] = gZ[V[j]]; gl[n] = cr; gl[n + 1] = cg; gl[n + 2] = cb; }
     }
     for (sd = 0; sd < 2; sd++) for (r = 0; r < GR - 1; r++) for (c = 0; c < GN - 1; c++) {
-      var v0 = sd * GR * GN + r * GN + c, v1 = v0 + 1, v2 = v0 + GN, v3 = v2 + 1, w1 = 0.95 + 0.11 * hash((G0 + r) * 3.1 + c * 17.3 + sd), w2 = 0.95 + 0.11 * hash((G0 + r) * 5.9 + c * 11.7 + sd), kc = c / GN;
+      var v0 = sd * GR * GN + r * GN + c, v1 = v0 + 1, v2 = v0 + GN, v3 = v2 + 1, w1 = 0.95 + 0.11 * hash((G0 + r) * 3.1 + c * 17.3 + sd), w2 = 0.95 + 0.11 * hash((G0 + r) * 5.9 + c * 11.7 + sd), tk = turn((G0 + r) * GS * STEP);
+      if (tk > 0) soil(now, c, G0 + r, sd, _c); else soil(was, c, G0 + r, sd, _c);
+      if (tk > 0 && tk < 1) _c.lerp(soil(was, c, G0 + r, sd, _c2), 1 - tk);
       if (!sd) { v0 = v1; v1--; v2 = v3; v3--; }              // слева наружу — в другую сторону: иначе грань смотрит вниз
-      if ((G0 + r + c) & 1) { tri(v0, v1, v2, w1, kc); tri(v1, v3, v2, w2, kc); } else { tri(v0, v1, v3, w1, kc); tri(v0, v3, v2, w2, kc); }
+      if ((G0 + r + c) & 1) { tri(v0, v1, v2, w1); tri(v1, v3, v2, w2); } else { tri(v0, v1, v3, w1); tri(v0, v3, v2, w2); }
     }
     gp.needsUpdate = true; gc.needsUpdate = true;
     /* Бордюр — сечение ломаной, как extrude() в track.js turbo-kart-rally (MIT): подъём от асфальта, верх, скат в траву.
@@ -355,15 +354,17 @@
       }
     }
     cp.needsUpdate = true; cc.needsUpdate = true;
-    /* разметка: пунктир между рядами, 2 через 2; в городе — ещё швы плитки тротуара */
+    /* разметка: пунктир между рядами, 2 через 2; в городе — ещё зебра и тротуар: швы плитки и светлый бортик у газона */
     var mp = road.mark.geometry.attributes.position, mc = road.mark.geometry.attributes.color, ma = mp.array; n = 0;
     for (r = 0; r < ROWS - 1; r++) {
-      var m4 = (rowG[r] % 4 + 4) % 4;
+      var m4 = (rowG[r] % 4 + 4) % 4, city = placeAt(rowG[r] * STEP).walk, zb = city ? rowG[r] % 80 : 9;
+      if (zb < 3) { _c.set('#f4f4ee'); for (i = -3; i < 4; i++) { quad(ma, n, r, i * 1.56 - 0.42, i * 1.56 + 0.42, 0.03, 0.03); paint(mc.array, n++, 1); } }
       for (sd = -1; sd <= 1; sd += 2) {
-        if (m4 < 2) { quad(ma, n, r, sd * laneW * 0.5 - 0.14, sd * laneW * 0.5 + 0.14, 0.03, 0.03); _c.set('#f4f4ee'); paint(mc.array, n++, 1); }
+        if (m4 < 2 && zb > 3 && zb < 79) { quad(ma, n, r, sd * laneW * 0.5 - 0.14, sd * laneW * 0.5 + 0.14, 0.03, 0.03); _c.set('#f4f4ee'); paint(mc.array, n++, 1); }
         if (city) {
-          _c.set('#5f6672'); l0 = sd * edge; l1 = sd * (edge + 3.4); quad(ma, n, r, Math.min(l0, l1), Math.max(l0, l1), 0, 0, 0.07); paint(mc.array, n++, 1);
+          _c.set('#a8967c'); l0 = sd * edge; l1 = sd * (edge + 3.4); quad(ma, n, r, Math.min(l0, l1), Math.max(l0, l1), 0, 0, 0.07); paint(mc.array, n++, 1);
           l0 = sd * (edge + 1.7); quad(ma, n, r, l0 - 0.04, l0 + 0.04, 0, 0); paint(mc.array, n++, 1);
+          _c.set('#f6ecd8'); l0 = sd * (edge + 3.5); quad(ma, n, r, l0 - 0.14, l0 + 0.14, 0.02, 0.02); paint(mc.array, n++, 1);
         }
         if (n > road.markN - 3) break;
       }
@@ -384,36 +385,57 @@
     }
   }
 
-  /* ── цвета темы: пересчитываются только при смене объекта палитры ── */
+  /* ── ПАЛИТРА И СМЕНА МЕСТА ── Граница нового места одна на всё: дома, земля, рельеф и тротуар начинаются от горизонта и подъезжают
+     вместе с дорогой, а небо, дымка и холмы перетекают, пока граница едет к машинке (около трёх секунд). */
+  var PA = null, PB = null, PAL = null, palQ = -1, switchWz = -1e9, was = null;
+  /* Город — тёплая плитка, газоны и зелёные холмы вместо сплошной серой плиты; остальные места — как в таблице игры. */
+  var CITY = { h1: '#9fc79a', h2: '#a3bfd2', grass: '#86bd6c', walk: '#d3c3aa' };
+  function full(t) {
+    var c = t.name === 'город' ? CITY : t;
+    return { s0: t.sky[0], s1: t.sky[1], s2: t.sky[2], h1: c.h1, h2: c.h2, grass: c.grass, road: t.road[0], sun: t.sun ? 1 : 0, peaks: t.far === 'peaks' ? 1 : 0, sea: t.far === 'sea' ? 1 : 0,
+             a: t.far === 'city' ? 0.8 : 1, b: t.far === 'sea' ? 0.8 : 1 };
+  }
+  function num(a, b, k) { return a + (b - a) * k; }
   function updTheme() {
-    var th = TH(), i;
-    if (th === thRef) return;
-    thRef = th;
-    var x = road.skyC.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, th.sky[0]); gr.addColorStop(0.3, mix(th.sky[0], th.sky[1], 0.55)); gr.addColorStop(0.5, th.sky[1]); gr.addColorStop(1, th.sky[2]);
+    var t = THEMES[(thForce !== null ? thForce : themeIx) % THEMES.length], i, k;
+    if (t !== thRef) {
+      thRef = t; was = now; now = place(t); PA = PAL; PB = full(t); palQ = -1; switchWz = ln.wz + 1.24;
+      if (!was || ln.t < 0.3) { was = now; PA = PB; switchWz = -1e9; }
+    }
+    if (switchWz - ln.wz > 1.3) switchWz = -1e9;             // новый заезд: путь пошёл с нуля
+    k = Math.round(ez(1 - (switchWz - ln.wz) / 1.24) * 48); if (k === palQ) return;
+    palQ = k; k /= 48; PAL = {}; for (i in PB) PAL[i] = typeof PB[i] === 'string' ? mix(PA[i], PB[i], k) : num(PA[i], PB[i], k);
+    var th = PAL, x = road.skyC.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, th.s0); gr.addColorStop(0.3, mix(th.s0, th.s1, 0.55)); gr.addColorStop(0.5, th.s1); gr.addColorStop(1, th.s2);
     x.fillStyle = gr; x.fillRect(0, 0, 2, 256); road.skyT.needsUpdate = true;
     /* Дымка — цвет дальнего луга, а не неба: за последним лугом стоят холмы, и белые силуэты на них торчали бы. */
-    var mead = mix(th.h1, th.grass, 0.35), haze = mix(mead, th.sky[2], th.sun ? 0.3 : 0.12);
+    var mead = mix(th.h1, th.grass, 0.35), haze = mix(mead, th.s2, num(0.12, 0.3, th.sun));
     fog.color.set(haze);
-    mats.road.color.set(th.road[0]);
-    hemi.color.set(mix(th.sky[1], '#ffffff', 0.3)); hemi.groundColor.set(mix(th.grass, '#e2cdb4', 0.65));
-    road.hills[0].material.color.set(mix(th.h2, th.sky[2], th.sun ? 0.42 : 0.1)); road.hills[1].material.color.set(mix(th.h1, th.sky[2], th.sun ? 0.12 : 0.03));
+    mats.road.color.set(th.road);
+    hemi.color.set(mix(th.s1, '#ffffff', 0.3)); hemi.groundColor.set(mix(th.grass, '#e2cdb4', 0.65));
+    road.hills[0].material.color.set(mix(th.h2, th.s2, num(0.1, 0.42, th.sun))); road.hills[1].material.color.set(mix(th.h1, th.s2, num(0.03, 0.12, th.sun)));
     road.hills.forEach(function (m) { m.material.emissive.copy(m.material.color); m.material.color.multiplyScalar(0.8); });     // теневые грани холмов не проваливаются в тёмные заплаты
-    road.hills[1].scale.y = th.far === 'peaks' ? 0.62 : th.far === 'city' ? 0.8 : 1; road.hills[0].scale.y = th.far === 'sea' ? 0.8 : 1;
-    road.hills[0].visible = th.far !== 'peaks'; road.peaks.visible = !road.hills[0].visible;
-    road.stars.visible = !th.sun; road.clouds.visible = !!th.sun;
+    /* Горы вырастают, а холмы уходят за горизонт (и наоборот) — без подмены за один кадр. */
+    road.hills[1].scale.y = num(th.a, 0.62, th.peaks); road.hills[0].scale.y = Math.max(0.01, th.b * (1 - th.peaks)); road.peaks.scale.y = Math.max(0.01, th.peaks);
+    road.hills[0].visible = th.peaks < 0.98; road.peaks.visible = th.peaks > 0.02;
+    mats.stars.opacity = 1 - th.sun; road.stars.visible = th.sun < 0.98; road.clouds.visible = th.sun > 0.02;
+    mats.sun.opacity = mats.sunH.opacity = th.sun;
     var sg = road.skirt.geometry.attributes, base = new T3.Color(mix(haze, th.h1, 0.5)), hz = new T3.Color(haze);
     for (i = 0; i < sg.color.count; i++) { _c.copy(hz).lerp(base, clamp((sg.position.getY(i) + 95) / 85, 0, 1)); sg.color.setXYZ(i, _c.r, _c.g, _c.b); }
     sg.color.needsUpdate = true;
-    /* Обочина нового места не подменяется вся разом: она начинается от горизонта и подъезжает вместе с дорогой. */
-    var nk = place(th);
-    if (!now) { now = was = nk; switchWz = -1e9; } else if (nk.id !== now.id) { was = now; now = nk; switchWz = ln.wz + 1.24; }
   }
-  var was = null, switchWz = -1e9;
+  function placeAt(wz) { return wz < switchWz ? was : now; }
+  function turn(wz) { return ez((wz - switchWz) / 0.2); }      // 0 — прежнее место, 1 — новое; земля меняется на первых метрах за границей
   function place(th) {
-    var n = ROW[th.name] ? th.name : 'деревня';
+    var n = ROW[th.name] ? th.name : 'деревня', f = full(th), city = n === 'город';
     return { id: n, row: ROW[n].split(' '), low: LOW[n], back: n === 'космос' ? ['crystal', 2.6, 'crystal', 1.8] : BACK[th.far] || BACK.forest, dens: n === 'космос' ? 0.12 : DENS[th.far] || 0.52,
-             bare: n === 'космос' || n === 'город', grass: th.grass, tint: mix(th.h1, '#ffffff', 0.65) };
+             bare: n === 'космос', walk: city ? new T3.Color(CITY.walk) : null, c1: new T3.Color(f.grass), c2: new T3.Color(mix(f.grass, f.h1, 0.45)),
+             terr: TERR[n] === undefined ? 1 : TERR[n], sea: f.sea, grass: f.grass, tint: mix(f.h1, '#ffffff', 0.65) };
+  }
+  /* Цвет клетки земли: у обочины город мощён, дальше газоны и изредка площади. */
+  function soil(pl, c, r, sd, out) {
+    if (pl.walk && (!c || (c < 4 && hash(Math.floor(r / 3) * 7.1 + sd * 3.3) > 0.7))) return out.copy(pl.walk);
+    return out.copy(pl.c1).lerp(pl.c2, c / GN);
   }
 
   /* Кто как стоит у дороги: дом — фасадом к дороге и к нам, зверь и машина — мордой туда же (нос модели в +x), остальное — как выросло. */
@@ -425,7 +447,14 @@
 
   /* ── предметы игры ── */
   var GAME = { star: ['!star', 0.92], fuel: ['!can', 1.55], cone: ['!cone3', 1.25], ball: ['!ball3', 0.58], hedgehog: ['!hedgehog', 1.25], haystack: ['!hay', 1.5], balloon: ['!balloon3', 1.75] };
-  function sideKind(o) { return o.t === 'flower' ? 'flower' : o.t === 'loc_rock' && now.id !== 'космос' ? 'mesa' : K.K[o.t] || 'bush'; }
+  /* Слова «дом», «дерево», «куст» в каждом месте показывает местный предмет: в космосе — купол, на пляже — домик на сваях и пальма. Вид
+     выбирается один раз, по месту, где предмет родился: на границе мест он не превращается на глазах. */
+  var LOCAL = {
+    'город':   { house: 'tower', tree: 'tree2', bush: 'bush2' }, 'пляж': { house: 'stilt', tree: 'palm' }, 'джунгли': { house: 'hut', tree: 'jtree', bush: 'bush2' },
+    'закат':   { house: 'houseD', tree: 'aut', bush: 'bushA' }, 'космос': { house: 'dome', loc_rock: 'moon' }, 'зима': { house: 'cabin', tree: 'fir', bush: 'bushS' },
+    'пустыня': { house: 'adobe', tree: 'palm', bush: 'dry' }
+  };
+  function sideKind(o) { return o.k3 || (o.k3 = o.t === 'flower' ? o.t : (LOCAL[placeAt(ln.wz + o.z).id] || {})[o.t] || (o.t === 'loc_rock' ? 'mesa' : K.K[o.t] || 'bush')); }
   function sideH(k, t) { return k === 'flower' ? 1.7 : K.AUTO[k] || !K.H[k] ? (PROP_H[t] || 60) * 0.02 : K.H[k] * KS; }
   function isSide(o) { return !o.sky && (o.decor || Math.abs(o.lane) > 1.4); }      // реквизит темы приходит без флага decor, но стоит за обочиной
   /* Ряд предмета в метрах от оси. Предмет обочины не ближе своей полуширины к бордюру: дом не свешивается на дорогу. */
@@ -451,8 +480,19 @@
     var w = h / kind('!bird').h * kind('!birdW').h; put('!birdW', x, y, z, w, ry, null, 0.1, -a); put('!birdW', x, y, z, w, ry, null, 0.1, a - Math.PI);
   }
 
+  /* Предмет урока вырастает: ребёнок должен разглядеть, что называет. На телефоне звезда у горизонта была точкой. */
+  var growT = 0;
+  function tall(o) { return isSide(o) ? sideH(sideKind(o), o.t) : (GAME[o.t] || GAME.cone)[1] * (o.t === 'star' ? 2.8 : 1.5); }      // звезда растёт от середины, а не от земли — вдвое выше
+  function grown(o) { return clamp((o.t === 'star' ? 7 : 4.6) / tall(o), 1, H < 500 ? 2.6 : 2.1); }
+  function grow(o, dt) {
+    var me = state === 'lesson' && o === les.obj && !o.sky, k = o.lk || 1;
+    if (!me && k === 1) return 1;
+    k += ((me ? grown(o) : 1) - k) * (1 - Math.exp(-(me ? 5 : 1.6) * dt));
+    return (o.lk = !me && k < 1.02 ? 1 : k);
+  }
+
   function updObjs() {
-    nHalo = 0; nSide = 0;
+    nHalo = 0; nSide = 0; var dt = clamp(T - growT, 0, 0.1); growT = T;
     for (var i = 0; i < ln.objs.length; i++) {
       var o = ln.objs[i], zz = o.z;
       if (o.done === 'take' || (o.done === 'over' && o.pop)) continue;   // лопнувший шарик не летит дальше целым
@@ -460,7 +500,7 @@
       if (zz > Z1 - 0.05 || zz < Z0 + 0.02) continue;
       roadAt(zz, RA);
       var lat = latOf(o) + (o.fx ? o.fx / S * L3.pxK : 0), x = RA.x + RA.rx * lat, z = RA.z + RA.rz * lat, y = RA.y;
-      var sc = clamp((1.1 - zz) / 0.12, 0.05, 1), up = o.air ? o.air * L3.pxK : 0, sd = lat < 0 ? -1 : 1;
+      var sc = clamp((1.1 - zz) / 0.12, 0.05, 1), up = o.air ? o.air * L3.pxK : 0, sd = lat < 0 ? -1 : 1, lk = grow(o, dt);
       if (o.fy) up += o.fy / S * L3.pxK;
       if (o.sky) {
         y += 11 + (o.ph % 1) * 7;
@@ -470,20 +510,20 @@
         continue;
       }
       if (isSide(o)) {
-        var k = sideKind(o), h = sideH(k, o.t), q0 = kind(k); y += ground(ln.wz + zz, lat);
+        var k = sideKind(o), h = sideH(k, o.t) * lk, q0 = kind(k); y += ground(ln.wz + zz, lat);
         var r0 = q0.r * h / q0.h; reg(zz, lat, r0, sc);
         if (k === 'fence') { fence(x, y, z, h, RA.yaw, sc); continue; }
         put(k, x, y, z, h * sc, yawAt(k, sd, o.ph % 1), null, K.STILL[k] || K.AUTO[k] ? 0 : Math.sin(T * 1.5 + o.ph) * 0.03);
         shadowAt(x, y, z, r0 * 0.9 * sc); continue;
       }
       /* Вдали предметы игры подрастают (у машинки — как были, касания не меняются): на телефоне конус был в несколько пикселей. */
-      sc *= 1 + L3.farK * clamp((zz - 0.15) / 0.85, 0, 1);
+      sc *= (1 + L3.farK * clamp((zz - 0.15) / 0.85, 0, 1)) * lk;
       var rz = o.fly ? o.frotA || 0 : 0, r = 0.6;
       if (o.slow) {
         put('!auto' + Math.max(0, TRAFFIC.indexOf(o.col)), x, y + up + Math.abs(Math.sin(T * 6 + o.ph)) * 0.03, z, 2.2 * sc, RA.yaw + Math.PI / 2, null, rz); r = 1.5;
       } else {
-        var gk = GAME[o.t] || GAME.cone, ry = RA.yaw - Math.PI / 2, dy = 0;
-        if (o.t === 'star') { dy = 1.05 + Math.sin(T * 3 + o.ph) * 0.12; ry = RA.yaw + Math.sin(T * 1.8 + o.ph) * 0.61; }
+        var gk = GAME[o.t] || GAME.cone, ry = RA.yaw - (o.fly ? 0.4 : Math.PI / 2), dy = 0;            // сбитый кувыркается боком к нам: виден силуэт, а не донышко
+        if (o.t === 'star') { dy = Math.max(1.05, 0.8 * sc + 0.15) + Math.sin(T * 3 + o.ph) * 0.12; ry = RA.yaw + Math.sin(T * 1.8 + o.ph) * 0.61; }
         else if (o.t === 'fuel') {
           dy = 0.16 + Math.sin(T * 2.2 + o.ph) * 0.1; ry += Math.sin(T * 0.9 + o.ph) * 0.25;
           if (nHalo < HALO_N) { r = 3.4 * sc; haloIM.setMatrixAt(nHalo++, _sm.compose(_p.set(x, y + dy + 0.7 * sc, z - 0.4), cam.quaternion, _s.set(r, r, r))); r = 0.6; }
@@ -507,7 +547,7 @@
     return k;
   }
   function span(sp, fn) {                                     // места через sp по обе стороны, привязаны к миру
-    for (var i = Math.floor((ln.wz + Z0 + 0.02) / sp) + 1, e = Math.floor((ln.wz + 1.24) / sp); i <= e; i++) for (var sd = -1; sd <= 1; sd += 2) fn(i, sd, i * sp < switchWz ? was : now, sp);
+    for (var i = Math.floor((ln.wz + Z0 + 0.02) / sp) + 1, e = Math.floor((ln.wz + 1.24) / sp); i <= e; i++) for (var sd = -1; sd <= 1; sd += 2) fn(i, sd, placeAt(i * sp), sp);
   }
   function at(wz, lat) { roadAt(wz - ln.wz, RA); _pt.x = RA.x + RA.rx * lat; _pt.y = RA.y + ground(wz, lat); _pt.z = RA.z + RA.rz * lat; return _pt; }
   /* За краем кадра не ставим: это лишние вызовы и треугольники. */
@@ -548,7 +588,7 @@
     span(0.022, function (i, sd, pl, sp) {
       if (i * sp - ln.wz > 0.85) return;
       var h1 = hash(i * 1.1 + sd * 6.7), h2 = hash(i * 2.3 + sd * 1.9); if (pl.bare || h1 < 0.4) return;
-      var p = at((i + h2) * sp, sd * (edge + 0.2 + h2 * 9)), s = 0.45 + h1 * 0.4; _c2.set(pl.grass).multiplyScalar(0.8 + h1 * 0.28);
+      var p = at((i + h2) * sp, sd * (edge + (pl.walk ? 3.9 : 0.2) + h2 * 9)), s = 0.45 + h1 * 0.4; _c2.set(pl.grass).multiplyScalar(0.8 + h1 * 0.28);
       if (seen(p.x, p.z, 0.3)) put('tuft', p.x, p.y, p.z, s, h1 * 6, _c2);
     });
   }
@@ -666,8 +706,12 @@
   function projObj(o, up, out) {
     if (st !== 2 || !now) return null;
     var lat = latOf(o), h = o.sky ? 11 + (o.ph % 1) * 7 : o.air ? o.air * L3.pxK : isSide(o) ? ground(ln.wz + o.z, lat) : 0;
+    if (state === 'lesson' && o === les.obj && !o.sky) up = Math.max(up || 0, tall(o) * grown(o) * 0.5);   // кружок урока — вокруг выросшего предмета
     return project(o.z, o.lane, h + (up || 0), out, lat);
   }
+
+  /* Точка над крышей героя — там живёт подпись награды. */
+  function roof(out) { return project(0, ln.x, ln.y / S * L3.jumpK + heroH() * 1.12, out); }
 
   /* ── Камера-преследователь: порт ChaseCamera.update из turbo-kart-rally src/camera.js (MIT,
      BridgeMind 2026). Смещение камеры хранится ОТНОСИТЕЛЬНО машинки (нет отставания, зависящего
@@ -686,7 +730,7 @@
     c.boost += ((boosting ? 1 : 0) - c.boost) * kk(boosting ? 6 : 2.5, dt);
     var tYaw = roadAt(0.03, RB).yaw, sl = (rY(0.02) - rY(-0.02)) / (0.04 * D);
     var dist = L3.camBack + L3.camStretch * (vRel + c.boost * 1.15);
-    var tLat = ln.x * laneW * L3.camFollow, base = hillAt(ln.wz) / S * L3.hillK, jumpM = ln.y / S * L3.jumpK;
+    var tLat = ln.x * laneW * L3.camFollow, base = hillAt(ln.wz) / S * L3.hillK, jumpM = ln.y / S * L3.jumpK, hz = L3.horizon - vlift;
     var mon = carKey.indexOf('monster') === 0 ? 0.7 : 0;
     if (snap) { c.on = true; c.yaw = tYaw; c.slope = sl; c.lat = tLat; c.boost = boosting ? 1 : 0; c.shake = 0; c.shT = 1; c.hitP = ln.hitT; }
     c.yaw += (tYaw - c.yaw) * (snap ? 1 : kk(L3.camYaw, dt));
@@ -700,9 +744,11 @@
     roadAt(0, RB);
     var ax = RB.x + RB.rx * c.lat, az = RB.z + RB.rz * c.lat;
     /* высота — в мировых метрах (кадр «руля» сдвигается по высоте вместе с машинкой) */
-    var wantY = base + jumpM + L3.camUp + mon + lift;
-    if (snap) c.yw = wantY; else c.yw += (wantY - c.yw) * kk(ln.y > 0 ? L3.camAir : L3.camLift, dt);
-    var cy = c.yw - base, czz = -c.oz / D;               // камера позади: глубина отрицательная
+    var wantY = base + L3.camUp + mon + lift;
+    if (snap) c.yw = wantY; else c.yw += (wantY - c.yw) * kk(L3.camLift, dt);
+    /* Прыжок — отдельно и без запаздывания: камера берёт только долю его высоты. Раньше она догоняла машинку и на посадке
+       оставалась наверху — герой проваливался под кнопки. */
+    var cy = c.yw - base + jumpM * L3.camJump * Math.min(1, jumpM / 0.5), czz = -c.oz / D;               // камера позади: глубина отрицательная
     cy = Math.max(cy, rY(czz) + 1.0, jumpM + 0.8);
     /* взгляд: направление на дорогу впереди, по вертикали — почти горизонт + наклон за склоном */
     var la = L3.camLook + vRel * 0.03;
@@ -711,6 +757,9 @@
     c.lx += (lx - c.lx) * lk; c.lz += (lz - c.lz) * lk;
     var pit = Math.atan((rY(la) - rY(czz)) / ((la - czz) * D)) * L3.camHill;
     c.pit += (pit - c.pit) * lk;
+    /* Колёса всегда выше кнопок: на перегибах камера опускается ровно настолько, чтобы низ задних колёс не дошёл до верхнего края. */
+    var zr = heroH() * 0.62 + 0.3, up = Math.atan((padTop - 0.02 - hz) * 2 * Math.tan(c.fov * Math.PI / 360)) - c.pit;
+    cy = Math.max(Math.min(cy, jumpM + rY(-zr / D) + (dist - zr) * Math.tan(up)), rY(czz) + 1);
     /* угол обзора: скорость, газ, турбо (порт fovTarget) */
     var fT = Math.min(L3.fovMax, L3.fov + vRel * L3.fovSpd + ln.gas * L3.fovGas + c.boost * L3.fovBoost);
     c.fov = snap ? fT : c.fov + (fT - c.fov) * kk(3.5, dt);
@@ -733,7 +782,7 @@
     cam.updateMatrixWorld(); sunAt(clamp((H < 500 ? 0.7 : 0.73) - yaw * 0.12, 0.66, H < 500 ? 0.735 : 0.78), 0.13);
     _fw.x /= ln0; _fw.z /= ln0;
     var sunIm = Plat3D.prop('sun') || imgOf('sun');
-    road.sun.visible = road.sunH.visible = !!thRef.sun && ok(sunIm);
+    road.sun.visible = road.sunH.visible = PAL.sun > 0.02 && ok(sunIm);
     if (road.sun.visible && (!mats.sun.map || mats.sun.map.image !== sunIm)) {
       if (mats.sun.map) mats.sun.map.dispose();
       var stx = new T3.Texture(sunIm); stx.colorSpace = T3.SRGBColorSpace; stx.needsUpdate = true;
@@ -742,7 +791,7 @@
     }
     road.far.position.set(cam.position.x, rY(0.6) * 0.3, cam.position.z);
     /* Холмы держатся у своей высоты в кадре: на спуске камера клюёт вниз, и они закрывали солнце. На телефоне горизонт выше — холмы ниже. */
-    var fy = Math.tan(Math.min(0, c.pit)) * 270, fk = (L3.horizon - vlift) / 0.4; road.hills.concat(road.peaks, road.clouds).forEach(function (m, i) { m.position.y = fy * [1.4, 1, 1.4, 2.2][i] / fk; });
+    var fy = Math.tan(Math.min(0, c.pit)) * 270, fk = (L3.horizon - vlift) / 0.4; road.hills.concat(road.peaks, road.clouds).forEach(function (m, i) { m.position.y = fy * [1.4, 1, 1.4, 2.2][i] / fk - (i > 2 ? 260 * (1 - PAL.sun) : 0); });
     road.far.scale.y = fk; road.skirt.scale.y = 1 / fk; road.clouds.rotation.y = Math.sin(T * 0.01) * 0.25;
     fog.near = dist + L3.fogNear * D; fog.far = dist + L3.fogFar * D;
   }
@@ -766,12 +815,13 @@
   var vhz = 0, vfov = 0;
   /* На телефоне лёжа экранные кнопки занимают нижнюю пятую часть кадра, и машинка уезжала под
      «ПРЫЖОК». Если кнопки отнимают больше 7 % высоты — весь вид поднимается на эту разницу. */
-  var vlift = 0, vliftWas = 0, vliftT = -1;
+  var vlift = 0, vliftWas = 0, vliftT = -1, padTop = 1;
   function padLift() {
     if (T - vliftT < 0.5 && T >= vliftT) return;
     vliftT = T;
     var el = document.getElementById('kS'), r = el && el.getBoundingClientRect();
-    vlift = r && r.height > 0 ? clamp((H - r.top) / H - 0.07, 0, 0.15) : 0;
+    vlift = r && r.height > 0 ? clamp((H - r.top) / H - 0.07, 0, 0.15) : 0; padTop = 1;
+    ['kS', 'kL', 'kR'].forEach(function (id) { var e = document.getElementById(id), q = e && e.getBoundingClientRect(); if (q && q.height > 0) padTop = Math.min(padTop, q.top / H); });
   }
 
   function render() {
@@ -802,7 +852,7 @@
       for (var k in mats) { if (mats[k].map) mats[k].map.dispose(); mats[k].dispose(); }
     } catch (e) {}
     CS.on = false;
-    R = null; scene = null; K = null; IM = {}; player = null; carKey = ''; thRef = now = was = null; terr = -1; mats = {}; road = {}; drew = false;
+    R = null; scene = null; K = null; IM = {}; player = null; carKey = ''; thRef = now = was = PAL = null; mats = {}; road = {}; drew = false;
     vw = vh = 0; st = 0;                                   // модуль уже в памяти: следующий вход соберёт сцену заново
   }
   return {
@@ -813,7 +863,7 @@
       return st === 2 || ((state === 'lane' || (state === 'lesson' && les.from === 'lane')) && ensure());
     },
     render: render,
-    project: project, projObj: projObj,
+    project: project, projObj: projObj, roof: roof,
     lost: fail, release: dispose,
     stats: function () { return R ? { calls: R.info.render.calls, tris: R.info.render.triangles, ms: +ms.toFixed(2), st: st, dpr: vdpr, fov: +CS.fov.toFixed(2), shake: +CS.shake.toFixed(3), roll: +CS.roll.toFixed(4) } : { st: st }; }
   };

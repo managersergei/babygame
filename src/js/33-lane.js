@@ -77,7 +77,7 @@ CFG.reg('LN', LN, {
 var ln = { x: 0, vx: 0, roll: 0, rollV: 0, pitch: 0, pitchV: 0, sy: 0, syV: 0, accF: 0, vPrev: 0, dsl: 0,
            y: 0, vy: 0, spd: 0, gas: 0, brake: 0, boost: 0, kick: 0, recShown: 0, dash: 0, run: 0, wz: 0, slope: 0,
            objs: [], spawnZ: 0, decorZ: 0, skyZ: 0, midT: 0, side: 1,   // midT — секунд езды с последней звезды в средней; side — где была третья звезда дорожки
-           t: 0, hitT: 0, jumps: 0, autoT: 0, best: 0 };
+           t: 0, hitT: 0, jumps: 0, autoT: 0, best: 0, fl: [] };   // fl — звёзды, летящие к счётчику
 var LANE_KINDS = [
   { t:'star',     h: 70,  good: true },
   { t:'fuel',     h: 78,  good: true },
@@ -94,14 +94,22 @@ var LANE_DECOR = [ { t:'tree', h: 170 }, { t:'house', h: 160 }, { t:'bush', h: 7
 /* Предметы темы (корова, мельница…) — только обочина: decor обязателен, иначе каждый
    проезд мимо коровы засчитывался как «объехал препятствие» и давал звезду. */
 function laneKindProp(t) { return PROP_H[t] ? { t: t, h: PROP_H[t], decor: true } : null; }
+/* У каждого места — только своё. Общие дом, дерево, куст и цветок стояли везде: деревенский дом — в космосе, цветы — на снегу. В 3D
+   «дом» и «дерево» показывает местный предмет (купол, хижина, пальма, ель — LOCAL в 33b-lane3d.js), и слово остаётся; чего в месте
+   честно не бывает — не ставим и не называем: слово подождёт следующего места. */
+var LANE_NO = { 'космос': 'tree bush flower bird cloud', 'пляж': 'bush flower', 'зима': 'flower', 'пустыня': 'flower' };
+function laneHas(t) { return (' ' + (LANE_NO[TH().name] || '') + ' ').indexOf(' ' + t + ' ') < 0; }
+function lane3dOn() { return typeof Lane3D !== 'undefined' && Lane3D.on(); }
 function laneDecorPool() {
-  var extra = (TH().props || []).concat(TH().extra || []).map(laneKindProp).filter(Boolean);
-  return extra.length ? LANE_DECOR.concat(extra) : LANE_DECOR;
+  var th = TH(), d3 = lane3dOn(), own = (th.props || []).concat(th.extra || []);
+  var pool = LANE_DECOR.filter(function (k) { return laneHas(k.t) && (d3 || !/^loc_/.test(own[0])); });   // в 2D местных картинок для «дома» нет — там обходимся предметами темы
+  return pool.concat(own.map(laneKindProp).filter(Boolean));
 }
 var LANE_SKY   = [ { t:'bird', h: 56 }, { t:'cloud', h: 90 }, { t:'balloon', h: 92 } ];
 /* Какие слова этот режим умеет показать: дорога, обочина и небо. */
 var LANE_SHOW = { star:1, fuel:1, cone:1, ball:1, hedgehog:1, haystack:1,
                   tree:1, house:1, bush:1, flower:1, bird:1, cloud:1, balloon:1, jump0:1 };
+['tree', 'house', 'bush', 'flower', 'bird', 'cloud'].forEach(function (t) { Object.defineProperty(LANE_SHOW, t, { get: function () { return laneHas(t) ? 1 : 0; } }); });
 function laneKind(t) {
   var all = LANE_KINDS.concat(LANE_DECOR, LANE_SKY);
   for (var i = 0; i < all.length; i++) if (all[i].t === t) return all[i];
@@ -219,13 +227,56 @@ function laneFace(o, x) {
   return faceTo(o.t, o.fdir);
 }
 
+/* Подписи наград живут НАД крышей и едут вместе с машинкой, как в поездке сбоку: раньше «+1» и «ОЙ!» печатались поверх кузова.
+   Подряд идущие «+1» — одна надпись, она считает и растёт. */
+function roofText(txt, col) {
+  var up = 0, n = txt === '+1' ? 1 : 0, i, q;
+  for (i = 0; i < texts.length; i++) {
+    q = texts[i];
+    if (n && q.roof && q.sum && q.life > 0.2) { q.t = '+' + (++q.sum); q.k = Math.min(1.5, q.k + 0.1); q.life = q.max; return; }
+  }
+  while (texts.some(function (t) { return t.roof && t.life > 0 && t.up === up; })) up++;
+  texts.push({ t: txt, x: 0, y: 0, c: col, life: 1.2, max: 1.2, sum: n, k: 1, roof: 1, up: up });
+}
+function roofPt(out) {
+  if (lane3dOn() && Lane3D.roof(out)) return out;
+  var n = laneProjTo(0, lpC); out.x = n.cx + ln.x * n.half * LN.laneK; out.y = H * LN.carY - ln.y - LN.carH * S * 1.7;
+  return out;
+}
+/* Награда видна всегда: крупные искры над крышей, а собранная звезда ещё и летит к счётчику.
+   Случайность — своя (Math.random): из общей rnd() берёт спавн, и украшение не должно сдвигать, где встанет следующая звезда. */
+function roofPop(cols, star) {
+  var p = roofPt({}), r = Math.max(S, 0.62);
+  for (var i = 0; i < 12; i++) {
+    var a = i / 12 * TAU + (Math.random() - 0.5) * 0.4, v = (170 + Math.random() * 130) * r;
+    P({ x: p.x, y: GY - p.y - 10 * r, vx: Math.cos(a) * v, vy: Math.sin(a) * v + 90 * r, r: (11 + Math.random() * 7) * r, c: cols[i % cols.length], kind: 'spark', life: 0.45 + Math.random() * 0.3, ay: 500 * r, vr: (Math.random() - 0.5) * 14 });
+  }
+  if (star) ln.fl.push({ x: p.x, y: p.y, t: 0 });
+}
+function drawRoof(dt) {
+  var p = roofPt(lpB), r = Math.max(S, 0.62);
+  for (var i = ln.fl.length - 1; i >= 0; i--) {
+    var f = ln.fl[i]; f.t += dt / 0.65;
+    if (f.t >= 1) { ln.fl.splice(i, 1); starPopT = T; continue; }   // долетела — счётчик подпрыгнул
+    var e = f.t * f.t * (3 - 2 * f.t), tx = W - (92 + 36 * String(stars).length) * S, ty = 80 * S + HUDTOP();
+    g.save(); g.translate(f.x + (tx - f.x) * e, f.y + (ty - f.y) * e - Math.sin(Math.PI * f.t) * 60 * r); g.rotate(Math.sin(f.t * 9) * 0.25);
+    spr('star', 0, 40 * r, (96 * r + (68 * S - 96 * r) * e) * (0.7 + 0.3 * Math.min(1, f.t * 6))); g.restore();
+  }
+  texts.forEach(function (t) {
+    if (!t.roof) return;
+    g.save(); g.globalAlpha = clamp(t.life / t.max * 2.5, 0, 1);
+    outText(t.t, clamp(p.x, 90 * r, W - 90 * r), Math.max(p.y - 34 * r - t.up * 66 * r - (1 - t.life / t.max) * 26 * r, 44 * r), 52 * r * textK(t), t.c, '#2b2140');
+    g.restore();
+  });
+}
+
 var Lane = {
   start: function () {
     A.init(); car = CARS[sel]; tune(); clearPaint();
     ln.x = 0; ln.y = 0; ln.vy = 0; ln.spd = LN.spd0; ln.gas = 0; ln.brake = 0; ln.boost = 0; ln.kick = 0; ln.recShown = 0; ln.dash = 0; ln.run = 0; ln.wz = 0; ln.slope = 0;
     ln.vx = 0; ln.roll = ln.rollV = ln.pitch = ln.pitchV = ln.sy = ln.syV = ln.accF = ln.dsl = 0; ln.vPrev = ln.spd;
     ln.objs = []; ln.spawnZ = 0.5; ln.decorZ = 0.3; ln.skyZ = 1.5;
-    ln.t = 0; ln.hitT = 0; ln.jumps = 0; ln.autoT = 0; ln.hits = 0; ln.overs = 0; ln.takes = 0;
+    ln.t = 0; ln.hitT = 0; ln.jumps = 0; ln.autoT = 0; ln.hits = 0; ln.overs = 0; ln.takes = 0; ln.fl = [];
     parts.length = 0; texts.length = 0; objs.length = 0;
     stars = 0; totSeen = 0; row = 0; celebrate = 0; shake = 0; flash = 0; themeIx = 0; themeFrom = 0; themeK = 1;
     learned = {}; metEl = {}; resetRhythm(); seedKnown();     // уроки слов — общие с бесконечным режимом
@@ -321,7 +372,7 @@ var Lane = {
     var near = laneProj(0);
     for (var i = ln.objs.length - 1; i >= 0; i--) {
       var o = ln.objs[i];
-      o.z -= dt * v * (o.slow ? 1 - o.slow : 1);   // попутная едет в ту же сторону — сближение медленнее
+      o.z -= dt * v * (o.fly ? 0.3 : o.slow ? 1 - o.slow : 1);   // попутная едет в ту же сторону — сближение медленнее; сбитый предмет бампер уносит с собой
       if (o.lesson && o.z < 0.62 && o.z > 0.18) {            // предмет заказанного слова доехал до кадра
         o.lesson = false; toLesson(o.lessonKey, o); return;
       }
@@ -349,11 +400,11 @@ var Lane = {
           stars++; row++; Lane.note(); ln.dodge = (ln.dodge || 0) + 1;
           if (d0 < 0.75) {
             A.coin(Math.min(row, 6) + 2); A.whoosh();
-            popText('ВЖУХ!', pp.x, pp.y - 70 * S, '#7bd66b');
+            roofText('ВЖУХ!', '#7bd66b');
             burst(pp.x, GY - (pp.y - 30 * S), 8, ['#fff', '#cfe9f7'], 200 * S, 'dot');
           } else {
             A.coin(Math.min(row, 6));
-            popText('+1', pp.x, pp.y - 50 * S, '#ffd93d');
+            roofText('+1', '#ffd93d');
           }
         }
       }
@@ -381,7 +432,7 @@ var Lane = {
   },
   force: function (k) {                     // заказ завис — ставим предмет сами
     var kind = laneKind(k);
-    if (!kind) { wantEl = null; return; }
+    if (!kind || !LANE_SHOW[k]) { wantEl = null; return; }   // место сменилось, и предмета здесь не бывает
     var l = Lane.freeLane(kind);
     if (l != null) Lane.push(kind, l, 1);                   // занято всё — попробуем в следующем кадре
   },
@@ -443,7 +494,7 @@ var Lane = {
         if (free2 != null) Lane.push(k2, free2, 1.02);
       }
     }
-    if (ln.decorZ <= 0) {
+    if (ln.decorZ <= 0 && themeK >= 1) {                      // пока место меняется, новых предметов обочины не ставим: они были бы чужими
       ln.decorZ = rnd(LN.decorGap[0], LN.decorGap[1]);
       var dk = (wantEl && LANE_SHOW[wantEl] && !wordArmed && laneKind(wantEl) && LANE_DECOR.indexOf(laneKind(wantEl)) >= 0)
              ? laneKind(wantEl) : pick(laneDecorPool());
@@ -452,7 +503,7 @@ var Lane = {
     if (ln.skyZ <= 0) {
       ln.skyZ = rnd(LN.skyGap[0], LN.skyGap[1]);
       var sk = (wantEl && LANE_SHOW[wantEl] && !wordArmed && laneKind(wantEl) && LANE_SKY.indexOf(laneKind(wantEl)) >= 0)
-             ? laneKind(wantEl) : pick(LANE_SKY);
+             ? laneKind(wantEl) : pick(LANE_SKY.filter(function (k) { return laneHas(k.t); }));
       Lane.push(sk, Lane.freeLane(sk), 1);
     }
   },
@@ -467,7 +518,7 @@ var Lane = {
     if (o.pop) {                                            // шарик: допрыгнул — лопнул, не допрыгнул — пролетел мимо
       if (high > o.air * S * 0.55) {
         o.done = 'over'; stars++; row++; Lane.note(); A.pop(); A.coin(row + 2);
-        popText('ХЛОП!', px, py - o.air * S - 30 * S, '#ffd93d');
+        roofText('ХЛОП!', '#ffd93d');
         burst(px, GY - (py - o.air * S), 10, ['#ff6b6b', '#ffd93d', '#fff'], 260 * S, 'conf'); EV('lane', 'pop');
         ln.overs++;
       } else o.done = 'passed';
@@ -477,39 +528,42 @@ var Lane = {
       o.done = 'take';
       if (o.t === 'star') {
         stars++; row++; Lane.note(); A.coin(row);
-        popText('+1', px, py - 60 * S, '#ffd93d');
+        roofText('+1', '#ffd93d'); roofPop(['#ffd93d', '#fff', '#ffb52e'], 1);
         burst(px, GY - (py - 30 * S), 7, ['#ffd93d', '#fff'], 260 * S, 'spark', [0.3, 0.6]); EV('lane', 'star'); ln.takes++;
         if (stars % LN.praiseEvery === 0) { celebrate = 2; A.fanfare(stars); praiseSay(); track('lane_praise', { stars: stars }); }
         /* Раньше «руль» был заперт в одной деревне на всю сессию. Без вспышки:
            смена места — конфетти и реплика, полноэкранный белый для 2–4 лет запрещён. */
         if (stars % LN.themeEvery === 0) {
           setTheme(themeIx + 1); A.cheer(); A.say('Молодец! Поехали!');
-          popText('НОВОЕ МЕСТО!', W / 2, H * 0.28, '#ffd93d');
+          roofText('НОВОЕ МЕСТО!', '#ffd93d');
           burst(W / 2, GY - H * 0.5, 26, ['#ff4d6d', '#ffd93d', '#4fc3f7', '#7bd66b'], 320 * S, 'conf');
         }
       } else {
         /* Канистра ничего не давала — ни звезды, ни скорости. Теперь это турбо:
            два с лишним секунды заметно быстрее, и это видно, а не написано. */
         stars++; row++; Lane.note(); A.fuelUp(); ln.boost = 2.2;
-        popText('ТУРБО!', px, py - 60 * S, '#7bd66b');
+        roofText('ТУРБО!', '#7bd66b'); roofPop(['#7bd66b', '#ffd93d', '#fff']);
         burst(px, GY - (py - 30 * S), 12, ['#7bd66b', '#ffd93d', '#fff'], 260 * S, 'spark'); EV('lane', 'fuel');
       }
       return;
     }
     if (o.jump && high > laneH(o, near.k) * LN.overK) {     // перепрыгнул — награда, а не удар
       o.done = 'over'; stars++; row++; Lane.note(); A.coin(row + 2);
-      popText('ОП!', px, py - 90 * S, '#ffd93d'); praiseJump();   // пул похвал уже озвучен, сам держит паузу 12 с
-      burst(px, GY - (py - 40 * S), 8, ['#ffd93d', '#fff'], 240 * S, 'spark'); EV('lane', 'over ' + o.t); ln.overs++;
+      roofText('ОП!', '#ffd93d'); praiseJump();   // пул похвал уже озвучен, сам держит паузу 12 с
+      roofPop(['#ffd93d', '#fff']); burst(px, GY - (py - 40 * S), 8, ['#ffd93d', '#fff'], 240 * S, 'spark'); EV('lane', 'over ' + o.t); ln.overs++;
       return;
     }
     o.done = 'hit';
     /* Тряска всего кадра для 2–4 лет запрещена — отдачу отыгрывает сама машинка. */
-    ln.hitT = 0.9; ln.brake = 1; ln.kick = 1; row = 0; A.clunk(); popText('ОЙ!', px, py - 70 * S, '#ff6b6b');
+    ln.hitT = 0.9; ln.brake = 1; ln.kick = 1; row = 0; A.clunk();
+    texts.forEach(function (t) { if (t.roof) t.life = 0; }); roofText('ОЙ!', '#ff6b6b');
     /* Раньше конус после удара оставался стоять — будто въехали в стену. Разлёт
        живёт в экранных пикселях объекта и на расчёты глубины не влияет. */
-    o.fly = 1; o.fvx = (o.lane - ln.x >= 0 ? 1 : -1) * rnd(160, 300) * S;
-    o.fvy = rnd(180, 320) * S; o.frot = (o.fvx > 0 ? 1 : -1) * rnd(3, 9);   // крутится туда, куда летит
-    burst(px, GY - (py - 20 * S), 12, ['#c9c9c9', '#8a94a6'], 220 * S, 'dot'); EV('lane', 'hit ' + o.t); ln.hits++;
+    /* Конус и мелочь отлетают выше крыши и дальше борта — иначе за машинкой удара не видно; попутная только отскакивает. */
+    var fk = o.slow ? 0.55 : 1;
+    o.fly = 1; o.fvx = (o.lane - ln.x >= 0 ? 1 : -1) * rnd(400, 500) * fk * S;
+    o.fvy = rnd(600, 680) * fk * S; o.frot = (o.fvx > 0 ? 1 : -1) * rnd(3, 9);   // крутится туда, куда летит
+    burst(px + (o.fvx > 0 ? 1 : -1) * LN.carW * S * 0.5, GY - (py - 60 * S), 12, ['#ffffff', '#c9c9c9', '#ffd93d'], 260 * S, 'dot'); EV('lane', 'hit ' + o.t); ln.hits++;
     track('lane_hit', { t: o.t });
   },
   note: function () {                        // рекорд общий с бесконечным режимом, но всплывашка — экранная
@@ -521,7 +575,7 @@ var Lane = {
        звезде слово «рекорд» переставало что-либо значить. */
     if (first && !ln.recShown) {
       ln.recShown = 1; A.fanfare(2);
-      popText('РЕКОРД!', W / 2, H * 0.35, '#ffd93d');
+      roofText('РЕКОРД!', '#ffd93d');
       burst(W / 2, GY - H * 0.45, 22, ['#ffd93d', '#fff'], 300 * S, 'spark');
     }
   },
@@ -672,7 +726,9 @@ var Lane = {
   },
   draw: function (dt) {
     Lane.scene();
+    drawRoof(Math.min(dt || 0, 0.05));
     texts.forEach(function (t) {
+      if (t.roof) return;
       g.save(); g.globalAlpha = clamp((t.life || 0) / (t.max || 1.1), 0, 1);
       /* Общий обновлятор двигает тексты в МИРОВЫХ координатах (вверх = плюс), а здесь
          координаты экранные, и «+1» уползало вниз. Вычитаем накопленное и добавляем подъём. */
@@ -681,7 +737,6 @@ var Lane = {
     });
     drawStarCount();
     if (ln.best > 0) drawBest(ln.best, HUDTOP());
-    if (!Pult.on && !REC && !TOUCH && ln.t < 8) { g.save(); g.globalAlpha = 0.8; outText('📱 телефон-руль — кнопка 📱 ' + (W <= 1000 ? 'вверху справа' : 'внизу справа'), W / 2, H * 0.06, Math.max(14, 20 * S), '#fff', '#2b6cb0'); g.restore(); }
     if (celebrate > 0) { g.save(); g.globalAlpha = Math.min(1, celebrate); outText('УРА!', W / 2, H * 0.3, 90 * S, '#ffd93d', '#e0691f'); g.restore(); }
   },
   auto: function () {                        // автоигра: полоса без препятствий, лучше со звездой
