@@ -74,11 +74,22 @@ await p.evaluate(() => window.__lane().push({ t: "cone", h: 44, jump: true }, 1,
 await p.waitForTimeout(2500);
 ck("конус в соседней полосе не задевает", (await lane(p)).hits === 0, `ударов ${(await lane(p)).hits}`);
 
-// тот же конус в своей полосе — удар должен быть
+// мяч в своей полосе — удар должен быть
 await freeze(p);
-await p.evaluate(() => window.__lane().push({ t: "cone", h: 44, jump: true }, 0, 0.35));
+await p.evaluate(() => { const L = window.__lane(); L.push(L.kinds.find(k => k.t === "ball"), 0, 0.35); });
 await p.waitForTimeout(2500);
-ck("конус в своей полосе бьёт", (await lane(p)).hits === 1, `ударов ${(await lane(p)).hits}`);
+ck("мяч в своей полосе бьёт", (await lane(p)).hits === 1, `ударов ${(await lane(p)).hits}`);
+
+// конус в своей полосе — «Их можно сбивать!»: отлетел, но ни «ой», ни торможения, ни звезды
+await freeze(p);
+const kn = await p.evaluate(async () => {
+  const L = window.__lane(), ln = L.ln, o = L.push(L.kinds.find(k => k.t === "cone"), 0, 0.35), s0 = window.__bg().stars; let hitT = 0, brake = 0, kick = 0;
+  ln.hitT = ln.brake = ln.kick = 0;
+  for (let i = 0; i < 125; i++) { await new Promise(r => setTimeout(r, 20)); hitT = Math.max(hitT, ln.hitT); brake = Math.max(brake, ln.brake); kick = Math.max(kick, ln.kick); }
+  return { done: o.done, fly: !!o.fly, far: Math.round(Math.abs(o.fx || 0)), hits: ln.hits, hitT, brake, kick, ds: window.__bg().stars - s0 };
+});
+ck("конус в руле не бьёт: отлетел, без «ой» и торможения", kn.done === "knock" && kn.fly && kn.far > 50 && !kn.hits && !kn.hitT && !kn.brake && !kn.kick, JSON.stringify(kn));
+ck("за сбитый конус звезды нет", kn.ds === 0, String(kn.ds));
 
 console.log("2) прыжок (пункт 11)");
 await freeze(p);
@@ -88,10 +99,13 @@ await p.waitForTimeout(120);
 ck("пробел поднимает машинку", (await lane(p)).y > 20, `высота ${(await lane(p)).y}`);
 await p.waitForTimeout(1200);
 ck("машинка приземляется", (await lane(p)).y === 0, `высота ${(await lane(p)).y}`);
-const r1 = await outcome(p, { t: "cone", h: 44, jump: true }, 500);
+const CONE = { t: "cone", h: 44, jump: true, soft: true };
+const r1 = await outcome(p, CONE, 500);
 ck("конус можно перепрыгнуть", r1 === "over", r1);
-const r2 = await outcome(p, { t: "cone", h: 44, jump: true }, null);
-ck("без прыжка конус бьёт", r2 === "hit", r2);
+const r2 = await outcome(p, CONE, null);
+ck("без прыжка конус отлетает", r2 === "knock", r2);
+const b1 = await outcome(p, { t: "ball", h: 46, jump: true }, 500), b2 = await outcome(p, { t: "ball", h: 46, jump: true }, null);
+ck("мяч можно перепрыгнуть, а без прыжка он бьёт", b1 === "over" && b2 === "hit", b1 + " / " + b2);
 const r3 = await outcome(p, { t: "balloon", h: 60, jump: true, pop: true, air: 190 }, 500);
 ck("шарик лопается прыжком", r3 === "over", r3);
 const r4 = await outcome(p, { t: "balloon", h: 60, jump: true, pop: true, air: 190 }, null);
@@ -186,6 +200,49 @@ console.log("N) предметы темы на обочине не дают зв
   ck("предмет темы помечен decor", r.t === null || r.decor === true, JSON.stringify(r));
   ck("за проезд мимо предмета темы нет «объехал»", r.t === null || (r.overs === 0 && r.ds === 0), JSON.stringify(r));
   await pp.close();
+}
+
+console.log("7) после урока ПРЫЖОК есть через что прыгать; препятствия по курсу; новое место");
+/* Время игровое и ускоренное: картинку не рисуем. press: на какой секунде после урока жмём пробел (null — молчим). */
+async function run(seed, press, sec) {
+  const c = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  await c.addInitScript(([press, sec, stats]) => {
+    localStorage.setItem("babygame.parent", "1"); localStorage.setItem("babygame.met", "1"); localStorage.setItem("babygame.session", "99"); localStorage.setItem("babygame.mic", "0");
+    if (press === "known") localStorage.setItem("babygame.stats", stats);
+    for (const f of ["drawImage", "fill", "stroke", "fillText", "strokeText", "fillRect"]) CanvasRenderingContext2D.prototype[f] = function () {};
+    const M = window.__m = { done: false, at: null, course: [], places: [], wall: 0, hits: 0 }, q = [], ch = new MessageChannel(), seen = new WeakSet();
+    ch.port1.onmessage = () => { const f = q.shift(); if (f && !M.done) f(performance.now()); };
+    window.requestAnimationFrame = cb => { q.push(t => { cb(t); if (window.__lane) look(); }); ch.port2.postMessage(0); return 1; };
+    let les = false, end = null, th = null, hit = false;
+    function look() {
+      const b = window.__bg(), ln = window.__lane().ln; if (!ln.t || M.done) return;
+      if (b.state === "lesson" && b.les.key === "el_jump0") les = true;
+      if (les && b.state === "lane" && end === null) end = ln.t;
+      if (ln.school && !hit && end !== null) { const t = ln.t - end;
+        if (typeof press === "number" && t >= press && !M.tap) { M.tap = 1; window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " ", bubbles: true })); window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " ", bubbles: true })); }
+        if (ln.school.done) { hit = true; M.at = +t.toFixed(1); M.how = ln.school.done; if (sec === 0) M.done = true; } }
+      const os = ln.objs.filter(o => !o.good && !o.decor && !o.sky && !o.pop && !o.done);
+      for (const o of os) if (!seen.has(o) && o.z < 0.6) { seen.add(o); if (Math.abs(o.lane - ln.x) < 0.6) M.course.push(+ln.t.toFixed(1)); }
+      const near = os.filter(o => o.z > -0.05 && o.z < 0.15); if (new Set(near.map(o => o.lane)).size > 2) M.wall++;
+      if (th === null) th = b.theme; if (b.theme !== th) { th = b.theme; M.places.push(+ln.t.toFixed(1)); }
+      M.hits = ln.hits; if (sec && ln.t > sec) M.done = true;
+    }
+  }, [press, sec, ALL_KNOWN["babygame.stats"]]);
+  const p = await c.newPage(); p.on("pageerror", e => errs.push(e.message));
+  await p.goto(B + `index.html?s=lane&rec=1&test=1&fixed=1&3d=0&seed=${seed}`);
+  await p.waitForFunction(() => window.__m && window.__m.done, null, { timeout: 120000, polling: 200 }).catch(() => {});
+  const m = await p.evaluate(() => window.__m); await c.close(); return m;
+}
+for (const seed of [5, 11, 13]) {
+  const no = await run(seed, null, 0); ck(`зерно ${seed}: после урока прыжка есть через что прыгать, через 3–4,3 с`, no.at >= 3 && no.at <= 4.3 && no.how === "knock", `${no.at} с, ${no.how}`);
+  for (const t of [2.2, 3.2]) { const m = await run(seed, t, 0); ck(`зерно ${seed}: нажал через ${t} с — перепрыгнул`, m.how === "over", `${m.at} с, ${m.how}`); }
+}
+for (const seed of [5, 11, 13]) {
+  const m = await run(seed, "known", 180), iv = m.course.slice(1).map((x, i) => x - m.course[i]).sort((a, b) => a - b), med = iv[iv.length >> 1];
+  ck(`зерно ${seed}: препятствие по курсу — в среднем раз в 7–12 с после 20-й`, m.course[0] <= 30 && med >= 7 && med <= 12 && m.course.length >= 13, `${m.course.length} за 3 мин, медиана ${med && med.toFixed(1)} с`);
+  ck(`зерно ${seed}: молчун ударяется не чаще раза в минуту`, m.hits <= 3, String(m.hits));
+  ck(`зерно ${seed}: свободная полоса есть всегда`, m.wall === 0, String(m.wall));
+  ck(`зерно ${seed}: первое новое место на 40–52-й секунде езды, дальше примерно раз в минуту`, m.places.length >= 2 && m.places[0] >= 40 && m.places[0] <= 52 && m.places[1] - m.places[0] >= 50 && m.places[1] - m.places[0] <= 75, m.places.join(", "));
 }
 
 if (errs.length) { console.log("ошибки страницы:", errs.slice(0, 3).join(" | ")); fail += errs.length; }

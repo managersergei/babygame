@@ -12,7 +12,11 @@ var LN = {
   gapMin: 0.62, gapMax: 1.00,                // зазор между объектами ПО ГЛУБИНЕ, а не по времени
   pStar: 0.55, pFuel: 0.66,                  // доли выпадения: звезда, бензин, дальше препятствие
   trailT: 4.0, trailGap: 0.45,               // дорожка звёзд: столько секунд без звезды в средней полосе; прибавка к зазору после неё
-  praiseEvery: 20, themeEvery: 50, pairFrom: 80,   // звёзд до фанфары, до нового места, до второго препятствия в ряд
+  praiseEvery: 20, pairFrom: 80,             // звёзд до фанфары, до второго препятствия в ряд
+  placeFirst: 40, placeEvery: 58,            // секунд езды до первого нового места и между следующими; место открывает звезда
+  hazFrom: 17, hazMin: 6, hazMax: 8, hazStar: 5.2,   // препятствие по курсу: с какой секунды, как часто; дольше hazStar без звезды — сначала звёзды
+  hardOn: 14, hardHurt: 30, hardIdle: 65, handsT: 10,  // секунд между теми, что бьют: играет / только что ударился / не нажимает дольше handsT
+  schoolT: 3.7, talkT: 6,                    // после урока ПРЫЖОК до учебного конуса; столько тишины — и диктор что-нибудь скажет
   hitHi: 0.010, hitLo: -0.10,                // окно проверки касания
   forgive: 0.72, greedy: 1.30,               // зона: препятствие строже картинки, бонус щедрее
   jumpV: 1000, grav: 2600, overK: 0.60,      // прыжок и доля высоты объекта, с которой он «перепрыгнут»
@@ -43,7 +47,18 @@ CFG.reg('LN', LN, {
   trailT:   [   1,     20, 0.5,  'с без звезды в средней полосе — ставим дорожку'],
   trailGap: [   0,      2, 0.05, 'прибавка к зазору после дорожки'],
   praiseEvery: [ 3,   100, 1,    'звёзд до фанфары'],
-  themeEvery:  [ 5,   200, 1,    'звёзд до нового места'],
+  placeFirst:  [ 5,   300, 1,    'с езды до первого нового места'],
+  placeEvery:  [ 10,  300, 1,    'с езды между новыми местами'],
+  hazFrom:  [   0,     60, 1,    'с какой секунды препятствия стоят по курсу'],
+  hazMin:   [   2,     40, 0.5,  'с между препятствиями по курсу: мин'],
+  hazMax:   [   2,     60, 0.5,  '…макс'],
+  hazStar:  [   2,     20, 0.1,  'с без звезды — вместо препятствия дорожка'],
+  hardOn:   [   3,    120, 1,    'с между теми, что бьют: ребёнок играет'],
+  hardHurt: [   3,    120, 1,    '…только что ударился'],
+  hardIdle: [   3,    300, 1,    '…не нажимает'],
+  handsT:   [   2,     60, 1,    'с без нажатий — «не нажимает»'],
+  schoolT:  [   2,      8, 0.1,  'с от урока ПРЫЖОК до учебного конуса'],
+  talkT:    [   3,     60, 0.5,  'с тишины до слов диктора'],
   pairFrom:    [ 0,   300, 5,    'звёзд до второго препятствия в ряд'],
   forgive:  [ 0.3,    1.5, 0.01, 'зона препятствия (меньше — легче)'],
   greedy:   [ 0.8,      2, 0.01, 'зона бонуса (больше — щедрее)'],
@@ -81,7 +96,7 @@ var ln = { x: 0, vx: 0, roll: 0, rollV: 0, pitch: 0, pitchV: 0, sy: 0, syV: 0, a
 var LANE_KINDS = [
   { t:'star',     h: 70,  good: true },
   { t:'fuel',     h: 78,  good: true },
-  { t:'cone',     h: 44,  jump: true },
+  { t:'cone',     h: 44,  jump: true, soft: true },            // soft — не бьёт: «Их можно сбивать!»
   { t:'ball',     h: 46,  jump: true },
   { t:'hedgehog', h: 42,  jump: true },
   { t:'haystack', h: 78,  jump: true },                     // был выше машинки и без прыжка — глухая стена
@@ -270,6 +285,10 @@ function drawRoof(dt) {
   });
 }
 
+/* Слова диктора зависят от настоящего звука (договорил или нет), а дорога — от зерна: случайность для речи берём свою, иначе
+   одна и та же поездка каждый раз складывалась бы по-разному. */
+function laneSpeak(fn) { var r = RNG; RNG = Math.random; try { return fn(); } finally { RNG = r; } }
+
 var Lane = {
   start: function () {
     A.init(); car = CARS[sel]; tune(); clearPaint();
@@ -277,6 +296,7 @@ var Lane = {
     ln.vx = 0; ln.roll = ln.rollV = ln.pitch = ln.pitchV = ln.sy = ln.syV = ln.accF = ln.dsl = 0; ln.vPrev = ln.spd;
     ln.objs = []; ln.spawnZ = 0.5; ln.decorZ = 0.3; ln.skyZ = 1.5;
     ln.t = 0; ln.hitT = 0; ln.jumps = 0; ln.autoT = 0; ln.hits = 0; ln.overs = 0; ln.takes = 0; ln.fl = [];
+    ln.hazT = 0; ln.hazDue = LN.hazFrom; ln.hardT = 0; ln.hurt = 0; ln.hands = 99; ln.hush = 0; ln.talkN = 0; ln.told = {}; ln.school = null; ln.hop = 0; ln.placeT = LN.placeFirst;
     parts.length = 0; texts.length = 0; objs.length = 0;
     stars = 0; totSeen = 0; row = 0; celebrate = 0; shake = 0; flash = 0; themeIx = 0; themeFrom = 0; themeK = 1;
     learned = {}; metEl = {}; resetRhythm(); seedKnown();     // уроки слов — общие с бесконечным режимом
@@ -296,13 +316,16 @@ var Lane = {
     return (K.left ? -1 : 0) + (K.right ? 1 : 0);
   },
   action: function () {                     // пробел / большая кнопка: прыжок (как и во всей остальной игре)
+    ln.hands = 0;
     if (ln.y > 0) return;
+    if (ln.school && !ln.school.done) ln.hop = 1;
     ln.vy = LN.jumpV * S * (car.jump || 1); ln.jumps++;
     A.jump(); EV('lane', 'jump');
   },
   update: function (dt) {
     ln.t += dt;
     var target = clamp(Lane.steer(), -1, 1);
+    ln.hands = target ? 0 : ln.hands + dt;
     /* Руль — пружина с гашением, а не плавный подвод: машинка набирает боковую скорость,
        сцепление гасит её у ряда, и она встаёт в ряд с лёгкой раскачкой, без проскока.
        На скорости руль чуть мягче — как у настоящей машины. */
@@ -374,7 +397,7 @@ var Lane = {
       var o = ln.objs[i];
       o.z -= dt * v * (o.fly ? 0.3 : o.slow ? 1 - o.slow : 1);   // попутная едет в ту же сторону — сближение медленнее; сбитый предмет бампер уносит с собой
       if (o.lesson && o.z < 0.62 && o.z > 0.18) {            // предмет заказанного слова доехал до кадра
-        o.lesson = false; toLesson(o.lessonKey, o); return;
+        o.lesson = false; Lane.learn(o.lessonKey, o); return;
       }
       if (!o.done && !o.decor && !o.sky && o.z < LN.hitHi && o.z > LN.hitLo) {
         var hpx = laneH(o, near.k);
@@ -419,21 +442,58 @@ var Lane = {
   /* Ритм уроков — тот же, что в бесконечном режиме: слово раз в 15–30 с, общий прогресс. */
   rhythm: function (dt) {
     wordT += dt;
+    ln.hush = A.talking() ? 0 : ln.hush + dt;
+    if (learned.el_jump0 && !ln.school) Lane.schoolCone();
+    var q = ln.school;                      // нажал после слов хоть немного рано — над учебным конусом машинка подскочит ещё раз
+    if (q && !q.done && ln.hop && ln.y <= 0 && q.z > 0 && q.z < ln.spd * 0.16 && Math.abs(q.lane - ln.x) < 0.6) Lane.action();
     if (wantEl) {
       wantT += dt;
       if (wantT > 5 && !wordArmed) Lane.force(wantEl);
       if (wantT > 12) { wantEl = null; wantT = 0; }
     }
     if (wordArmed && !armedObj()) wordArmed = false;
-    var nk = nextLessonKey();
-    if (!nk || wantEl || wordArmed || wordT < wordDue - TUNE.wordLead) return;
-    if (nk === 'jump0') { metEl.jump0 = 1; toLesson('el_jump0', null); return; }   // предмета не нужно
+    if (wantEl || wordArmed) return;
+    var nk = nextLessonKey(), due = nk && wordT >= wordDue - TUNE.wordLead;
+    if (ln.hush >= LN.talkT || (due && ln.hush > 3.5)) Lane.talk();   // перед уроком — тоже: заказанный предмет едет до 7 с
+    if (!due || A.talking()) return;                       // урок не обрывает диктора
+    if (nk === 'jump0') {                                  // предмета не нужно; что стоит прямо перед носом — сначала проедем
+      if (wordT < wordDue + 3 && ln.objs.some(function (o) { return !o.good && !o.done && o.lane === Lane.course() && o.z > 0; })) return;
+      metEl.jump0 = 1; Lane.learn('el_jump0', null); return;
+    }
     orderWord(nk);
+  },
+  learn: function (key, o) { ln.hush = 0; ln.told[LESSONS[key].ask] = ln.t + 50; toLesson(key, o); },   // сразу после урока то же слово ещё раз не называем
+  /* Тишина — диктор называет знакомый предмет впереди, хвалит или подсказывает, по очереди. Новых слов вперёд урока не говорит,
+     одну и ту же реплику — не чаще раза в 16 с, название — раза в 50 с. */
+  talk: function () {
+    function tell(text, rest) {
+      if (ln.told[text] > ln.t || !A.have(text)) return false;
+      ln.told[text] = ln.t + rest; A.say(text); return true;
+    }
+    function ahead(fn) { return ln.objs.some(function (o) { return !o.done && o.z > 0.45 && o.z < 0.98 && fn(o); }); }
+    var ways = [
+      function () { return ahead(function (o) { var L = LESSONS['el_' + o.t]; return L && metEl[o.t] && tell(L.ask, 50); }); },
+      function () { return row > 1 && laneSpeak(praiseSay); },
+      function () { return ahead(function (o) { return o.jump && !o.pop && !(o.soft && metEl.cone); }) && tell('Объезжай препятствия!', 16); },
+      function () { return ahead(function (o) { return o.t === 'star'; }) && tell('Собирай звёздочки!', 16); }
+    ];
+    for (var i = 0; i < 4; i++) if (ways[(ln.talkN + i) % 4]()) { ln.talkN += i + 1; ln.hush = 0; return; }
+  },
+  /* Сразу после урока ПРЫЖОК есть через что прыгать. Конус рождается дальше видимого края; то, чего ещё не видно, уступает ему место. */
+  schoolCone: function () {
+    var c = Lane.course(), z;
+    ln.boost = 0; ln.spd = Math.min(ln.spd, LN.spd0 + LN.wzCap / 2); z = 0;   // остаток турбо не должен менять время до него
+    for (var i = 0; i < LN.schoolT * 20; i++) z += ln.spd * (1 - (hillAt(ln.wz + z + 0.06) - hillAt(ln.wz + z)) / (0.06 * LN.hillAmp * S) * 0.18) / 20;   // путь с учётом горок впереди
+    ln.objs = ln.objs.filter(function (o) { return o.decor || o.sky || o.z < 0.95 || (o.good && Math.abs(o.z - z) > 0.13); });
+    while (ln.objs.some(function (o) { return o.lane === c && !o.good && Math.abs(o.z - z) < 0.3; })) z += 0.04;
+    ln.school = Lane.push(laneKind('cone'), c, z); ln.hop = 0;
+    ln.spawnZ = Math.max(ln.spawnZ, z - 0.65);               // звёзды — сразу за местом посадки
+    EV('school', 'cone');
   },
   force: function (k) {                     // заказ завис — ставим предмет сами
     var kind = laneKind(k);
     if (!kind || !LANE_SHOW[k]) { wantEl = null; return; }   // место сменилось, и предмета здесь не бывает
-    var l = Lane.freeLane(kind);
+    var l = Lane.freeLane(kind, Lane.onRoad(kind));
     if (l != null) Lane.push(kind, l, 1);                   // занято всё — попробуем в следующем кадре
   },
   /* Чем занят ряд у места рождения предметов. Попутная едет, и всё, что родилось за ней, её догоняет —
@@ -443,22 +503,32 @@ var Lane = {
       return o.lane === l && !o.decor && !o.sky && (good || !o.good) && o.z > (o.slow ? 0.4 : 0.55);
     });
   },
-  freeLane: function (kind) {
+  /* Курс ребёнка — ряд, в котором он едет. Молчун едет по средней. */
+  course: function () { return clamp(Math.round(ln.x), -1, 1); },
+  /* Пора ли ставить по курсу то, что бьёт: тому, кто не нажимает, — раз в минуту, ударившемуся — реже. */
+  hardOk: function () { return metEl.jump0 && ln.hardT >= (ln.hands > LN.handsT ? LN.hardIdle : ln.hurt ? LN.hardHurt : LN.hardOn); },
+  onRoad: function (kind) { return kind.jump && !kind.pop && (kind.soft || kind.t !== 'hedgehog' && Lane.hardOk()); },   // предмет слова — прямо по курсу; ёжик «гуляет у дороги»
+  freeLane: function (kind, on) {
     if (LANE_DECOR.indexOf(kind) >= 0 || (kind && PROP_H[kind.t] && !kind.good && !kind.jump))
       return (RNG() < 0.5 ? -1 : 1) * rnd(1.55, 3.1);   // обочина уходит вглубь, а не стоит в одну линию
     if (LANE_SKY.indexOf(kind) >= 0)   return rnd(-1.2, 1.2);
     var free = [];                                          // попутная — только в боковых: средняя полоса для дорожки
-    for (var i = -1; i <= 1; i++) if (!(kind.slow && !i) && !Lane.busy(i, 1)) free.push(i);
+    var c = Lane.course(), no = kind.jump && !kind.pop && (!metEl.jump0 || !kind.soft && !Lane.hardOk());   // до урока ПРЫЖОК по курсу — только звёзды
+    for (var i = -1; i <= 1; i++) if (!(kind.slow && !i) && !Lane.busy(i, 1) && !(on && i !== c) && !(no && i === c)) free.push(i);
     return free[Math.floor(RNG() * free.length)];           // всё занято — undefined
   },
   push: function (kind, lane, z) {
     var o = { t: kind.t, lane: lane, z: z, good: !!kind.good, jump: !!kind.jump, h: kind.h,
-              pop: !!kind.pop, air: kind.air || 0,          // шарик: висит на высоте прыжка и лопается
+              pop: !!kind.pop, soft: !!kind.soft, air: kind.air || 0,   // шарик: висит на высоте прыжка и лопается
               slow: kind.slow || 0, col: kind.slow ? pick(TRAFFIC) : null,   // попутная машина едет, а не стоит
               decor: LANE_DECOR.indexOf(kind) >= 0 || !!kind.decor, sky: LANE_SKY.indexOf(kind) >= 0,
               ph: rnd(0, TAU), done: false };
     ln.objs.push(o);
     if (o.t === 'star' && !lane) ln.midT = 0;
+    if (o.jump && !o.pop && lane === Lane.course()) {        // встало по курсу — отсчёт до следующего заново
+      ln.hazT = 0; ln.hazDue = rnd(LN.hazMin, LN.hazMax);
+      if (!o.soft) ln.hardT = 0;
+    }
     markFirst(o, o.t);
     return o;
   },
@@ -471,25 +541,29 @@ var Lane = {
     ln.spawnZ += LN.trailGap;
   },
   spawn: function (dt, v) {
-    ln.midT += dt;
+    ln.midT += dt; ln.hazT += dt; ln.hardT += dt;
     ln.spawnZ -= dt * v; ln.decorZ -= dt * v; ln.skyZ -= dt * v;
     if (ln.spawnZ <= 0) {
       ln.spawnZ = rnd(LN.gapMin, LN.gapMax);
-      var kind = null;
+      var kind = null, on = false;
       if (wantEl && LANE_SHOW[wantEl] && !wordArmed) kind = laneKind(wantEl);
+      if (kind) on = Lane.onRoad(kind);
       if (!kind || kind.decor || LANE_DECOR.indexOf(kind) >= 0 || LANE_SKY.indexOf(kind) >= 0) {
         var w = RNG();
         kind = w < LN.pStar ? LANE_KINDS[0] : w < LN.pFuel ? LANE_KINDS[1] : pick(LANE_KINDS.slice(2));
-        if (ln.midT >= LN.trailT) kind = null;              // дорожка; предмет заказанного слова важнее неё
+        on = metEl.jump0 && ln.hazT >= ln.hazDue && ln.midT < LN.hazStar;  // пора поставить то, что объезжают или перепрыгивают, — прямо по курсу
+        if (on) kind = Lane.hardOk() ? pick(LANE_KINDS.filter(function (k) { return k.jump && !k.pop && !k.soft; })) : laneKind('cone');
+        else if (ln.midT >= LN.trailT) kind = null;         // дорожка
       }
-      var l1 = kind ? Lane.freeLane(kind) : Lane.busy(0, 1) ? null : 0;
+      if (ln.midT >= LN.hazStar) { kind = null; on = false; }   // давно без звезды — дорожка важнее даже предмета заказанного слова
+      var l1 = kind ? Lane.freeLane(kind, on) : Lane.busy(0, 1) ? null : 0;
       if (l1 == null) ln.spawnZ = 0.1;                      // негде поставить — чуть позже
       else if (!kind) Lane.trail();
-      else Lane.push(kind, l1, 1);
+      else { Lane.push(kind, l1, 1); if (on) ln.spawnZ = LN.gapMin; }
       /* Когда ребёнок освоился, изредка ставим второе препятствие в другой ряд:
          иначе полосу выбирать не приходится — препятствие всегда одно на всю ширину.
-         freeLane отдаёт незанятый ряд, так что проезд остаётся всегда. */
-      if (stars > LN.pairFrom && l1 != null && kind && !kind.good && RNG() < 0.35) {
+         freeLane отдаёт незанятый ряд, так что проезд остаётся всегда (попутную мы догоняем — при ней второго не ставим). */
+      if (stars > LN.pairFrom && l1 != null && kind && !kind.good && RNG() < 0.35 && !ln.objs.some(function (o) { return o.slow; })) {
         var k2 = pick(LANE_KINDS.slice(2)), free2 = Lane.freeLane(k2);
         if (free2 != null) Lane.push(k2, free2, 1.02);
       }
@@ -530,11 +604,12 @@ var Lane = {
         stars++; row++; Lane.note(); A.coin(row);
         roofText('+1', '#ffd93d'); roofPop(['#ffd93d', '#fff', '#ffb52e'], 1);
         burst(px, GY - (py - 30 * S), 7, ['#ffd93d', '#fff'], 260 * S, 'spark', [0.3, 0.6]); EV('lane', 'star'); ln.takes++;
-        if (stars % LN.praiseEvery === 0) { celebrate = 2; A.fanfare(stars); praiseSay(); track('lane_praise', { stars: stars }); }
+        if (stars % LN.praiseEvery === 0) { celebrate = 2; A.fanfare(stars); laneSpeak(praiseSay); track('lane_praise', { stars: stars }); }
         /* Раньше «руль» был заперт в одной деревне на всю сессию. Без вспышки:
-           смена места — конфетти и реплика, полноэкранный белый для 2–4 лет запрещён. */
-        if (stars % LN.themeEvery === 0) {
-          setTheme(themeIx + 1); A.cheer(); A.say('Молодец! Поехали!');
+           смена места — по времени езды (как в поездке сбоку, первая на 40-й секунде), открывает её звезда; конфетти и реплика, полноэкранный белый для 2–4 лет запрещён. */
+        if (ln.t >= ln.placeT && !wantEl && !wordArmed) {
+          ln.placeT = ln.t + LN.placeEvery;
+          setTheme(themeIx + 1); A.cheer(); if (!A.talking()) A.say('Молодец! Поехали!');
           roofText('НОВОЕ МЕСТО!', '#ffd93d');
           burst(W / 2, GY - H * 0.5, 26, ['#ff4d6d', '#ffd93d', '#4fc3f7', '#7bd66b'], 320 * S, 'conf');
         }
@@ -549,22 +624,28 @@ var Lane = {
     }
     if (o.jump && high > laneH(o, near.k) * LN.overK) {     // перепрыгнул — награда, а не удар
       o.done = 'over'; stars++; row++; Lane.note(); A.coin(row + 2);
-      roofText('ОП!', '#ffd93d'); praiseJump();   // пул похвал уже озвучен, сам держит паузу 12 с
+      roofText('ОП!', '#ffd93d'); if (!o.soft) ln.hurt = 0;
+      laneSpeak(o === ln.school ? function () { praiseT = -99; praiseSay(); } : praiseJump);   // пул похвал уже озвучен, сам держит паузу 12 с
       roofPop(['#ffd93d', '#fff']); burst(px, GY - (py - 40 * S), 8, ['#ffd93d', '#fff'], 240 * S, 'spark'); EV('lane', 'over ' + o.t); ln.overs++;
       return;
     }
-    o.done = 'hit';
-    /* Тряска всего кадра для 2–4 лет запрещена — отдачу отыгрывает сама машинка. */
-    ln.hitT = 0.9; ln.brake = 1; ln.kick = 1; row = 0; A.clunk();
-    texts.forEach(function (t) { if (t.roof) t.life = 0; }); roofText('ОЙ!', '#ff6b6b');
+    /* Диктор обещает «Их можно сбивать!» — обещание держим, как в поездке сбоку: конус весело отлетел, ни «ой», ни торможения.
+       Звезды за это нет: она — за прыжок. */
+    o.done = o.soft ? 'knock' : 'hit';
+    if (o.soft) { A.clatter(); A.coin(2); roofPop(['#fff', '#ffd93d', '#ffb703']); }
+    else {
+      /* Тряска всего кадра для 2–4 лет запрещена — отдачу отыгрывает сама машинка. */
+      ln.hitT = 0.9; ln.brake = 1; ln.kick = 1; ln.hurt = 1; row = 0; ln.hits++; A.clunk();
+      texts.forEach(function (t) { if (t.roof) t.life = 0; }); roofText('ОЙ!', '#ff6b6b');
+      track('lane_hit', { t: o.t });
+    }
     /* Раньше конус после удара оставался стоять — будто въехали в стену. Разлёт
        живёт в экранных пикселях объекта и на расчёты глубины не влияет. */
     /* Конус и мелочь отлетают выше крыши и дальше борта — иначе за машинкой удара не видно; попутная только отскакивает. */
     var fk = o.slow ? 0.55 : 1;
     o.fly = 1; o.fvx = (o.lane - ln.x >= 0 ? 1 : -1) * rnd(400, 500) * fk * S;
     o.fvy = rnd(600, 680) * fk * S; o.frot = (o.fvx > 0 ? 1 : -1) * rnd(3, 9);   // крутится туда, куда летит
-    burst(px + (o.fvx > 0 ? 1 : -1) * LN.carW * S * 0.5, GY - (py - 60 * S), 12, ['#ffffff', '#c9c9c9', '#ffd93d'], 260 * S, 'dot'); EV('lane', 'hit ' + o.t); ln.hits++;
-    track('lane_hit', { t: o.t });
+    burst(px + (o.fvx > 0 ? 1 : -1) * LN.carW * S * 0.5, GY - (py - 60 * S), 12, ['#ffffff', '#c9c9c9', '#ffd93d'], 260 * S, 'dot'); EV('lane', o.done + ' ' + o.t);
   },
   note: function () {                        // рекорд общий с бесконечным режимом, но всплывашка — экранная
     if (stars <= ln.best) return;
