@@ -3,6 +3,7 @@ var repairsDone = 0, breakN = 0;   // breakN — случайные поломк
 var rep = { n: 0, fixed: 0, phase: '', t: 0, wheels: [], listening: false, numT: 0, lesson: null,
             echoPhase: '', echoT: 0, echoWord: '', idle: 0, nudge: 0 };   // idle — сколько секунд не ставят колесо, nudge — сколько раз напомнили
 var NUMKEY = ['', 'one', 'two', 'three', 'four'];
+var COUNTED = ['', LESSONS.one.tip, LESSONS.two.tip, LESSONS.three.tip, 'Четыре! Скажи четыре!'];   // после четвёрки — rep.hush секунд тишины: ребёнок повторяет
 var level = 0, pendingRepair = false;
 
 function numWord(n) { return ['', 'один', 'два', 'три', 'четыре'][n] || String(n); }
@@ -41,12 +42,13 @@ function askRepair() {
   setPad();
 }
 
-function answerRepair() {
+/* silent — время вышло, ребёнок промолчал: счёт называем, но не хвалим — ни фанфары, ни «Правильно!» (решение 29.12.2026). */
+function answerRepair(silent) {
   if (rep.phase !== 'ask') return;
   Mic.cancel(); rep.listening = false;
-  rep.phase = 'answer'; rep.t = 0; rep.numT = 1;
-  A.fanfare(stars);
-  A.say('Правильно! ' + wheelsWord(rep.n) + '!');
+  rep.phase = 'answer'; rep.t = 0; rep.numT = 1; rep.silent = !!silent; rep.hush = silent && rep.n === 4 ? 3 : 0;
+  if (silent) A.say(COUNTED[rep.n]);
+  else { A.fanfare(stars); A.say('Правильно! ' + wheelsWord(rep.n) + '!'); }
   setPad();
 }
 
@@ -167,17 +169,18 @@ function updateRepair(dt) {
         rep.listening = false;
         if (state !== 'repair' || rep.phase !== 'ask') return;
         if (sample) Voice.add('num.' + rep.n, sample);
-        answerRepair();                // молчание — диктор сам называет ответ
+        answerRepair(!sample);         // молчание — диктор сам называет ответ
       });
     }
     /* Без микрофона экран ждал ответа вечно: напоминаем посчитать, потом называем сами. */
     if (!rep.listening && !A.talking()) {
-      if (rep.t > 8) answerRepair();
+      if (rep.t > 8) answerRepair(true);
       else if (!rep.hinted && rep.t > 4) { rep.hinted = 1; A.say('Посчитай, сколько колёс на экране!'); }
     }
   }
   else if (rep.phase === 'answer') {
-    if (rep.t > 2.6 && !A.talking()) {
+    if (rep.hush > 0 && !A.talking()) rep.hush -= dt;
+    if (rep.t > 2.6 && !A.talking() && rep.hush <= 0) {
       if (rep.lesson && !learned[rep.lesson]) { toLesson(rep.lesson); return; }
       toFix(); setPad();
     }
@@ -195,7 +198,7 @@ function updateRepair(dt) {
     if (rep.t > 3.0 && !A.talking() && !rep.echoPhase) {
       damage = 0; repairsDone++;
       if (story) nextStage();
-      else { state = 'play'; fuel = 1; celebrate = 0; setPad(); }
+      else { repairT = TUNE.repairRest; state = 'play'; fuel = 1; celebrate = 0; setPad(); }
     }
   }
 }
@@ -312,7 +315,7 @@ function drawRepair() {
       outText(KEYW('ОТВЕТИТЬ'), W / 2, 160 * S, 30 * S, '#fff', '#e0691f');
   } else if (rep.phase === 'answer') {
     var k = 1 + rep.numT * 0.35;
-    outText('ПРАВИЛЬНО!', W / 2, 76 * S, 40 * S, '#fff', '#2f9e50');
+    if (!rep.silent) outText('ПРАВИЛЬНО!', W / 2, 76 * S, 40 * S, '#fff', '#2f9e50');
     outText(String(rep.n), W / 2, 176 * S, 110 * S * k, '#ffd93d', '#7a4b00');
     outText(wheelsWord(rep.n).toUpperCase(), W / 2, 250 * S, 34 * S, '#fff', '#2b6cb0');
   } else if (rep.phase === 'fix') {

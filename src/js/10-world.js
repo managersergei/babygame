@@ -5,10 +5,79 @@ function resetWorld() {
   carX = 0; carY = 0; vy = 0; spd = easy ? EASYSPD : CRUISE;
   grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = -1e9; breakN = 0; railT = 0;
   stars = 0; row = 0; combo = 0; nextX = W * 0.9; lastFuelX = 0; fuelPicks = 0; tankMul = 1; bestShown = 0; tune();
-  lowX = 0; kindX = {};
+  lowX = 0; kindX = {}; roadT = 0; placeN = 0; repairT = 0;
   archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; idleN = 0;
   fuel = 1; outOfFuel = false; emptyShown = false; beepT = 0; lowT = 0; refuels = 0;
   dryT = 0; dryRun = 0; emptyT = 0; helpCan = null; totSeen = 0;
+}
+
+/* ═════ ПОЕЗД ПРОПУСКАЕМ ═════
+   Поезд машинку не ломает. Прыгнули после просьбы, пока катимся, — летим над составом; не прыгнули — плавно тормозим за
+   TUNE.trainStop до рельсов, ждём последний вагон и едем дальше. o.said — попросили, o.ok — прыгнул вовремя, o.brk — начали
+   тормозить, o.wait — сколько уже стоим (прыжок на стоянке — подскок на месте), o.gone — путь свободен.
+   railWait — стоим: робот, монстрики и бензин тоже ждут. */
+var railWait = false;
+function trainGone(o) { var s = trainSegs(o); return s[s.length - 1] >= 0.84; }   // хвост съехал с полосы (0.62 в trainOnLane) и отошёл от носа машинки
+/* Во сколько раз прибавить ход, чтобы хвост съехал с дороги за TUNE.trainStay. */
+function trainRush(o) {
+  var e = { p: o.p, cars: o.cars };
+  for (var n = 0; n < 500 && !trainGone(e); n++) e.p += 0.02;
+  return Math.max(1, (e.p - o.p) * TUNE.trainPass / TUNE.trainStay);
+}
+/* Переезд; перед ним, до места стоянки, — низкая звезда: на торможение и разгон уходит 380 px пути (LOW.slow.rail). */
+function putRail(x) {
+  objs.push({ t:'rail', x: x });
+  for (var i = 0, a = x - 380 * S; i < 6; i++, a -= 60 * S) if (lowFree(a)) { pushStar(a, 86 * S); break; }
+  lowX -= LOW.slow.rail * S;
+}
+/* true — скоростью сейчас ведает переезд. */
+function railBrake(dt) {
+  railWait = false;
+  if (story || outOfFuel) return false;
+  for (var i = 0; i < objs.length; i++) {
+    var o = objs[i], v = easy ? EASYSPD : CRUISE, left;
+    if (o.t !== 'rail' || !o.train || !o.said || o.gone || o.x - carX < 60 * S) continue;
+    if (o.ok) {                                     // прыгнул, когда уже тормозили, — разбегаемся снова
+      if (!o.brk || spd >= v) return false;
+      spd = Math.min(v, spd + 700 * S * dt); return true;
+    }
+    left = o.x - TUNE.trainStop * S - carX;
+    if (o.wait == null) {
+      if (!o.brk && left > spd * spd / (300 * S)) return false;
+      if (!o.brk) { o.brk = 1; o.rush = trainRush(o); }
+      spd = Math.max(0, spd - Math.min(900 * S, left > S ? spd * spd / (2 * left) : 900 * S) * dt);
+      if (spd > 9 * S) return true;
+      o.wait = 0; idleT = 0;
+    }
+    spd = 0; railWait = true; o.wait += dt;
+    if (!o.told && !A.talking()) { o.told = 1; A.say('Его надо пропустить!'); }
+    if (trainGone(o)) { o.gone = 1; railWait = false; }
+    return true;
+  }
+  return false;
+}
+
+/* ═════ СМЕНА МЕСТА ═════
+   Самый первый заезд — деревня, каждый следующий начинается с соседнего места по кругу; babygame.place — откуда
+   стартует следующий, чистит его общий сброс прогресса. Первая радуга заезда — по часам: машинка доезжает до неё на
+   30–35-й секунде езды. Дальше — каждые TUNE.themeEvery звёзд, по переходу порога: прибавка +2 или +3 его не перескочит.
+   roadT — секунды езды с начала заезда (уроки, стоянка с пустым баком и мастерская не в счёт), placeN — сколько порогов учтено. */
+var roadT = 0, placeN = 0, repairT = 0;          // repairT — сколько секунд езды машинка ещё не сломается (TUNE.repairRest)
+function startPlace() {
+  var n = 0;
+  try {
+    n = (localStorage.getItem('babygame.place') | 0) % THEMES.length;
+    localStorage.setItem('babygame.place', String((n + 1) % THEMES.length));
+  } catch (e) {}
+  return n;
+}
+function stepPlace() {
+  var n = Math.floor(stars / TUNE.themeEvery);
+  if (!placeN || n <= placeN) return;
+  placeN = n; archPending = true; A.cheer();       // впереди встанет радуга — место сменится под ней, без вспышки
+}
+function firstPlaceDue(x) {                        // радуга, поставленная от x, встретится не раньше срока
+  return !placeN && !robot.on && !trainNear() && roadT + (x + 260 * S - carX) / Math.max(spd, easy ? EASYSPD : CRUISE) > TUNE.firstPlace;
 }
 
 function spawnFuel(x) {
@@ -24,6 +93,7 @@ function spawnAhead() {
 
     /* Переезд или предмет слова отодвинул дорогу слишком далеко — звёзды встают до него. */
     if (rhythm && x > nextX && x + LOW.lead * S > lowX + LOW.max * S) { nextX = lowTrail(nextX, 3); continue; }
+    if (rhythm && firstPlaceDue(x)) { placeN = Math.max(1, Math.floor(stars / TUNE.themeEvery)); archPending = true; }
     if (archPending) {
       if (rhythm && lowLate(x + 900 * S)) lowStars(x, 3);          // дорожка подводит к радуге
       objs.push({ t:'arch', x: x + 260 * S, h: 340 * S, used: false, gate: true });   // радуга-ворота: за ней новая локация
@@ -401,7 +471,7 @@ var PATTERNS = [
    четырёх звёзд (браковка 28.12.2026 вычеркнула все трамплины, платформы, ямы и монстриков). max: дальше этого звезду не
    отодвигает ничто, ни связка, ни канистра, ни радуга (1880 px — 8 с на крейсерских 235 px/с, 140 — запас на разгон после остановки).
    slow: помеха тормозит машинку, и за те же 8 с она проедет на столько меньше. */
-var LOW = { top: 100, max: 1740, lead: 300, slow: { pit: 110, mon: 110, puddle: 40 } };
+var LOW = { top: 100, max: 1740, lead: 300, slow: { pit: 110, mon: 110, puddle: 40, rail: 380 } };
 var lowX = 0;
 function lowLate(end) { return end > lowX + LOW.max * S; }
 function pushStar(x, y) {

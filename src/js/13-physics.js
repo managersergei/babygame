@@ -42,6 +42,7 @@ function updatePlay(dt) {
     if (spd > 20 * S && RNG() < dt * 8)
       P({ x: carX - cw * 0.4, y: carY + ch * 0.5, vx: rnd(-160,-40)*S, vy: rnd(60,180)*S,
           r: rnd(10,22)*S, c: pick(['#9aa3b2','#c8cfda']), kind:'puff', life: rnd(0.5,0.9), ay: -120*S });
+  } else if (railBrake(dt)) {                     // 10-world: пропускаем поезд
   } else if (easy) {
     spd += (EASYSPD - spd) * Math.min(1, dt * 1.6);
   } else {
@@ -59,7 +60,7 @@ function updatePlay(dt) {
 
   /* --- расход бензина --- */
   var scripted = story && curStage().t === 'fuelrun' && stageSub >= 1 && stageSub <= 3;
-  if (!outOfFuel && !scripted) {
+  if (!outOfFuel && !scripted && !railWait) {
     fuel -= (spd * dt) / FUELDIST + dt * 0.005;
     if (fuel < 0.25) {
       beepT -= dt;
@@ -148,7 +149,7 @@ function updatePlay(dt) {
   if (!story && firstLessons()) return;
 
   if (!outOfFuel) railT += dt;                   // очень редко — железнодорожный переезд
-  if (!story && railT > 95 && stars > 20) { railT = 0; objs.push({ t:'rail', x: obsMark(obsFrom(carX + W * 1.6)) }); }
+  if (!story && railT > 95 && stars > 20) { railT = 0; putRail(obsMark(obsFrom(carX + W * 1.6))); }
 
   rocketT += dt;                                 // на фоне периодически стартует ракета
   if (rocketT > 40) { rocketT = 0; objs.push({ t:'rocket', x: carX + W * 1.3, h: 0, wait: rnd(2.5, 5) }); }
@@ -222,7 +223,7 @@ function updatePlay(dt) {
       robotT += dt * (nk ? 1 / TUNE.robotIdle : 1);     // но пока есть чему учиться — вдвое медленнее
       if (robotT >= robotDue && unlockedNow().robot && state === 'play' && !tn) startChase(false);
     }
-    if (robot.on && !robot.flee) {
+    if (robot.on && !robot.flee && !railWait) {
       robot.life += dt;
       /* Пассивный ребёнок раньше проигрывал ВСЕГДА: робот идёт 350*S/с, крейсерская
          машинка — 235*S/с, разрыв в 760*S закрывался за 6,6 с при погоне в 14 с.
@@ -240,7 +241,7 @@ function updatePlay(dt) {
   if (robot.on) {
     // робот едет со своей скоростью: на полном газу от него можно уехать
     /* Вплотную робот сбавляет: угроза остаётся, но проигрыш перестаёт быть неизбежным. */
-    var rs = robot.flee ? -420 * S : outOfFuel ? 0       // у пустого бака погоня ждёт
+    var rs = robot.flee ? -420 * S : outOfFuel || railWait ? 0   // у пустого бака и у переезда погоня ждёт
            : (story ? spd + 62 * S
                     : (carX - robot.x < 300 * S ? spd + 30 * S : EASYSPD * TUNE.robotSpeed));
     robot.x += rs * dt;
@@ -259,6 +260,7 @@ function updatePlay(dt) {
   }
 
   /* --- объекты --- */
+  if (!story) { if (!outOfFuel) { roadT += dt; if (repairT > 0) repairT -= dt; } stepPlace(); }
   spawnAhead(); stepPour(dt);
   var bx0 = carX - cw * 0.36, bx1 = carX + cw * 0.36;
   var by0 = carY + 6 * S,     by1 = carY + ch * 0.92;
@@ -313,20 +315,18 @@ function updatePlay(dt) {
     if (o.t === 'rail') {                          // переезд: поезд идёт ПОПЕРЁК дороги
       // голова выходит на полотно за trainLead c до приезда машинки при её текущей скорости
       if (!o.train && !o.done && o.x - carX < Math.max(spd, CRUISE) * (0.30 * TUNE.trainPass + TUNE.trainLead)) {
-        o.train = 1; o.p = 0; o.cars = ri(2, 4); A.bell();
+        o.train = 1; o.p = 0; o.cars = TUNE.trainCars; A.bell();
       }
+      if (o.gone && !o.bye && !A.talking()) { o.bye = 1; A.say('Поехали!'); }
       if (o.train) {
-        o.p += dt / TUNE.trainPass;                // 0 — далеко на горизонте, 1 — уехал за нижний край
+        o.hz = lerp(o.hz || 1, o.brk && !o.ok ? o.rush : 1, Math.min(1, dt * 2));   // пока ждём — прибавляет ход
+        o.p += o.hz * dt / TUNE.trainPass;         // 0 — далеко на горизонте, 1 — уехал за нижний край
         if (!o.met && o.p > 0.06) { o.met = 1; markFirst(o, 'train'); }   // слово ПОЕЗД — до просьбы прыгнуть: урок её обрывал
         if (o.p > 0.06 && !o.said && !o.lesson) { o.said = 1; if (!A.talking()) A.say('Его надо перепрыгнуть!'); }
         /* Послушался и прыгнул, когда попросили, — поезд пройден, как бы рано ни прыгнул: у состава машинка подскочит ещё раз. */
-        if (o.said && vy > 0) o.ok = 1;
-        if (o.ok && !outOfFuel && vy <= 0 && carY < 70 * S && Math.abs(carX - o.x) < 60 * S + spd * 0.1 && trainOnLane(o)) { jumps = 0; jumpGo(cw); }
-        // опасно, пока хоть один вагон на полотне, машинка на переезде и не в воздухе
-        if (!outOfFuel && trainOnLane(o) && Math.abs(carX - o.x) < 60 * S) {
-          if (carY < 60 * S && !o.ok) { o.train = 0; o.done = 1; toBreakdown('train'); return; }
-          o.flying = 1;                            // машинка сейчас над составом
-        }
+        if (o.said && vy > 0 && o.wait == null) o.ok = 1;
+        if (o.ok && !outOfFuel && vy <= 0 && carY < 70 * S && Math.abs(carX - o.x) < 60 * S + spd * 0.1 && o.p > 0.3 && !trainGone(o)) { jumps = 0; jumpGo(cw); }
+        if (!outOfFuel && o.ok && o.p > 0.3 && !trainGone(o) && Math.abs(carX - o.x) < 60 * S) o.flying = 1;   // машинка сейчас над составом
         if (o.flying && !o.over && carX > o.x + 60 * S) {   // перепрыгнули состав — награда
           o.over = 1; stars += 3; bumpRow(); A.coin(6);
           if (!A.talking() && !lessonSoon()) A.say('Здорово!');
@@ -359,7 +359,7 @@ function updatePlay(dt) {
       objs.splice(q, 1); continue;
     }
     if (o.t === 'mon') {
-      if (!outOfFuel) o.x -= TUNE.monSpeed * (o.bump ? 3 : 1) * S * dt;   // задел машинку — убегает быстрее
+      if (!outOfFuel && !railWait) o.x -= TUNE.monSpeed * (o.bump ? 3 : 1) * S * dt;   // задел машинку — убегает быстрее
       if (!o.said && !outOfFuel && o.x - carX < (W - CARX) * 0.9 && T - monTalk > 6 && !A.talking()) {
         o.said = 1; monTalk = T; A.say(pick(MONSTER_LINES));
       }                                    // монстрик бежит навстречу
@@ -386,7 +386,6 @@ function updatePlay(dt) {
       if (bx1 > o.x - 34*S && bx0 < o.x + 34*S && by1 > o.y - 36*S && by0 < o.y + 36*S) {
         stars++; combo++; comboT = 1.2;
         A.coin(combo);
-        if (!story && stars % TUNE.themeEvery === 0) { archPending = true; A.cheer(); }   // впереди встанет радуга — место сменится под ней, без вспышки
         popText('+1', o.x, o.y + 30 * S, '#ffd93d');
         burst(o.x, o.y, 7, ['#ffd93d','#fff3b0','#ffb703'], 300 * S, 'spark', [0.3, 0.6]);   // мало коротких искр: звёзд много
         bumpRow();

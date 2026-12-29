@@ -41,7 +41,7 @@ async function ride(known, seed, view) {
       if (b.spd > 0) { M.drive += dt; if (!b.chase.on || b.chase.flee) gap += dt; }
       for (const k in STEPS) if (M.open[k] == null && b.stars >= STEPS[k]) M.open[k] = M.drive;
       if (b.chase.on && !M.chase) M.chase = { t: M.drive, stars: b.stars };
-      let near = !!b.rail && b.rail.dx > 0 && b.rail.dx < 115;
+      let near = !!b.rail && b.rail.train && b.rail.dx > 0 && b.rail.dx < 500;
       for (const w of objs) {
         const d = (w.o.x - me.x) / S; let s = seen.get(w.o);
         if (!s) seen.set(w.o, s = { low: w.t === "star" && w.o.y <= 100 * S });

@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-35f1bb9304';
+var BUILD_ID = 'src-228b2b3276';
 
 window.addEventListener('error', function (e) {
 try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -1680,7 +1680,9 @@ var TUNE = {
 fuelEvery:   1100,
 praiseEvery: 10,
 themeEvery:  25,
-hits:        7,
+firstPlace:  30,
+hits:        5,
+repairRest:  300,
 fourEvery:   3,
 robotMin:    45,
 robotMax:    75,
@@ -1693,9 +1695,11 @@ minGap:      430,
 obsMin:     1200,
 obsMax:     2800,
 trainPass:  5.0,
-trainCars:  3,
+trainCars:  2,
 trainSeg:   0.42,
-trainLead:  0.6,
+trainLead:  1.4,
+trainStop:  270,
+trainStay:  5.3,
 wordMin:     15,
 wordMax:     30,
 firstCone:   10,
@@ -1720,7 +1724,9 @@ CFG.reg('TUNE', TUNE, {
 fuelEvery:     [ 400, 3000, 50,   'px между канистрами'],
 praiseEvery:   [   3,   30,  1,   'звёзд до похвалы с конфетти'],
 themeEvery:    [   5,  100,  1,   'звёзд до смены локации'],
+firstPlace:    [  10,  180,  1,   'с езды до первой смены локации'],
 hits:          [   1,   10,  1,   'ударов до поломки машинки'],
+repairRest:    [   0,  900, 10,   'с езды от мастерской до следующей поломки'],
 fourEvery:     [   1,   10,  1,   'каждая N-я поломка — все четыре колеса'],
 robotMin:      [   5,  180,  1,   'с до погони: мин'],
 robotMax:      [  10,  300,  1,   'с до погони: макс'],
@@ -1736,6 +1742,8 @@ trainPass:     [   2,   12, 0.1,  'с поезд идёт от горизонт�
 trainCars:     [   1,    8,  1,   'вагонов за локомотивом'],
 trainSeg:      [ 0.2,    1, 0.01, 'шаг между вагонами'],
 trainLead:     [   0,    3, 0.05, 'с голова выходит на полотно заранее'],
+trainStop:     [ 180,  500, 10,   'px до переезда, где ждём поезд'],
+trainStay:     [   2,   10, 0.1,  'с от торможения до свободного пути'],
 wordMin:       [   5,   90,  1,   'с между новыми словами: мин'],
 wordMax:       [  10,  180,  1,   'с между новыми словами: макс'],
 firstCone:     [   2,   60,  1,   'с от старта до учебного конуса'],
@@ -2046,10 +2054,79 @@ rowEpoch++;
 carX = 0; carY = 0; vy = 0; spd = easy ? EASYSPD : CRUISE;
 grounded = true; jumps = 0; lastGroundH = 0; bodyDy = bodyDyV = bodyPitch = bodyPitchV = accF = vgPrev = 0; coyoteT = jumpBufT = 0; lastObsX = -1e9; breakN = 0; railT = 0;
 stars = 0; row = 0; combo = 0; nextX = W * 0.9; lastFuelX = 0; fuelPicks = 0; tankMul = 1; bestShown = 0; tune();
-lowX = 0; kindX = {};
+lowX = 0; kindX = {}; roadT = 0; placeN = 0; repairT = 0;
 archPending = false; celebrate = 0; flash = 0; shake = 0; idleT = 0; idleN = 0;
 fuel = 1; outOfFuel = false; emptyShown = false; beepT = 0; lowT = 0; refuels = 0;
 dryT = 0; dryRun = 0; emptyT = 0; helpCan = null; totSeen = 0;
+}
+
+
+
+
+
+
+var railWait = false;
+function trainGone(o) { var s = trainSegs(o); return s[s.length - 1] >= 0.84; }
+
+function trainRush(o) {
+var e = { p: o.p, cars: o.cars };
+for (var n = 0; n < 500 && !trainGone(e); n++) e.p += 0.02;
+return Math.max(1, (e.p - o.p) * TUNE.trainPass / TUNE.trainStay);
+}
+
+function putRail(x) {
+objs.push({ t:'rail', x: x });
+for (var i = 0, a = x - 380 * S; i < 6; i++, a -= 60 * S) if (lowFree(a)) { pushStar(a, 86 * S); break; }
+lowX -= LOW.slow.rail * S;
+}
+
+function railBrake(dt) {
+railWait = false;
+if (story || outOfFuel) return false;
+for (var i = 0; i < objs.length; i++) {
+var o = objs[i], v = easy ? EASYSPD : CRUISE, left;
+if (o.t !== 'rail' || !o.train || !o.said || o.gone || o.x - carX < 60 * S) continue;
+if (o.ok) {
+if (!o.brk || spd >= v) return false;
+spd = Math.min(v, spd + 700 * S * dt); return true;
+}
+left = o.x - TUNE.trainStop * S - carX;
+if (o.wait == null) {
+if (!o.brk && left > spd * spd / (300 * S)) return false;
+if (!o.brk) { o.brk = 1; o.rush = trainRush(o); }
+spd = Math.max(0, spd - Math.min(900 * S, left > S ? spd * spd / (2 * left) : 900 * S) * dt);
+if (spd > 9 * S) return true;
+o.wait = 0; idleT = 0;
+}
+spd = 0; railWait = true; o.wait += dt;
+if (!o.told && !A.talking()) { o.told = 1; A.say('Его надо пропустить!'); }
+if (trainGone(o)) { o.gone = 1; railWait = false; }
+return true;
+}
+return false;
+}
+
+
+
+
+
+
+var roadT = 0, placeN = 0, repairT = 0;
+function startPlace() {
+var n = 0;
+try {
+n = (localStorage.getItem('babygame.place') | 0) % THEMES.length;
+localStorage.setItem('babygame.place', String((n + 1) % THEMES.length));
+} catch (e) {}
+return n;
+}
+function stepPlace() {
+var n = Math.floor(stars / TUNE.themeEvery);
+if (!placeN || n <= placeN) return;
+placeN = n; archPending = true; A.cheer();
+}
+function firstPlaceDue(x) {
+return !placeN && !robot.on && !trainNear() && roadT + (x + 260 * S - carX) / Math.max(spd, easy ? EASYSPD : CRUISE) > TUNE.firstPlace;
 }
 
 function spawnFuel(x) {
@@ -2065,6 +2142,7 @@ var rhythm = !story && metEl.jump0;
 
 
 if (rhythm && x > nextX && x + LOW.lead * S > lowX + LOW.max * S) { nextX = lowTrail(nextX, 3); continue; }
+if (rhythm && firstPlaceDue(x)) { placeN = Math.max(1, Math.floor(stars / TUNE.themeEvery)); archPending = true; }
 if (archPending) {
 if (rhythm && lowLate(x + 900 * S)) lowStars(x, 3);
 objs.push({ t:'arch', x: x + 260 * S, h: 340 * S, used: false, gate: true });
@@ -2442,7 +2520,7 @@ var PATTERNS = [
 
 
 
-var LOW = { top: 100, max: 1740, lead: 300, slow: { pit: 110, mon: 110, puddle: 40 } };
+var LOW = { top: 100, max: 1740, lead: 300, slow: { pit: 110, mon: 110, puddle: 40, rail: 380 } };
 var lowX = 0;
 function lowLate(end) { return end > lowX + LOW.max * S; }
 function pushStar(x, y) {
@@ -2891,6 +2969,7 @@ emptyShown = true; emptyT = 0; A.say('Бензин закончился!'); setP
 if (spd > 20 * S && RNG() < dt * 8)
 P({ x: carX - cw * 0.4, y: carY + ch * 0.5, vx: rnd(-160,-40)*S, vy: rnd(60,180)*S,
 r: rnd(10,22)*S, c: pick(['#9aa3b2','#c8cfda']), kind:'puff', life: rnd(0.5,0.9), ay: -120*S });
+} else if (railBrake(dt)) {
 } else if (easy) {
 spd += (EASYSPD - spd) * Math.min(1, dt * 1.6);
 } else {
@@ -2908,7 +2987,7 @@ if (rr > 1) wheelA += (spd * dt) / rr;
 
 
 var scripted = story && curStage().t === 'fuelrun' && stageSub >= 1 && stageSub <= 3;
-if (!outOfFuel && !scripted) {
+if (!outOfFuel && !scripted && !railWait) {
 fuel -= (spd * dt) / FUELDIST + dt * 0.005;
 if (fuel < 0.25) {
 beepT -= dt;
@@ -2997,7 +3076,7 @@ groundT = grounded ? groundT + dt : 0;
 if (!story && firstLessons()) return;
 
 if (!outOfFuel) railT += dt;
-if (!story && railT > 95 && stars > 20) { railT = 0; objs.push({ t:'rail', x: obsMark(obsFrom(carX + W * 1.6)) }); }
+if (!story && railT > 95 && stars > 20) { railT = 0; putRail(obsMark(obsFrom(carX + W * 1.6))); }
 
 rocketT += dt;
 if (rocketT > 40) { rocketT = 0; objs.push({ t:'rocket', x: carX + W * 1.3, h: 0, wait: rnd(2.5, 5) }); }
@@ -3071,7 +3150,7 @@ if (!robot.on && !wantEl && !wordArmed) {
 robotT += dt * (nk ? 1 / TUNE.robotIdle : 1);
 if (robotT >= robotDue && unlockedNow().robot && state === 'play' && !tn) startChase(false);
 }
-if (robot.on && !robot.flee) {
+if (robot.on && !robot.flee && !railWait) {
 robot.life += dt;
 
 
@@ -3089,7 +3168,7 @@ A.tense(robot.on && !robot.flee && !outOfFuel);
 if (robot.on) {
 
 
-var rs = robot.flee ? -420 * S : outOfFuel ? 0
+var rs = robot.flee ? -420 * S : outOfFuel || railWait ? 0
 : (story ? spd + 62 * S
 : (carX - robot.x < 300 * S ? spd + 30 * S : EASYSPD * TUNE.robotSpeed));
 robot.x += rs * dt;
@@ -3108,6 +3187,7 @@ if (ao.t === 'pit' && carX > ao.x - 300 * S) { autoJump = false; action(); break
 }
 
 
+if (!story) { if (!outOfFuel) { roadT += dt; if (repairT > 0) repairT -= dt; } stepPlace(); }
 spawnAhead(); stepPour(dt);
 var bx0 = carX - cw * 0.36, bx1 = carX + cw * 0.36;
 var by0 = carY + 6 * S,     by1 = carY + ch * 0.92;
@@ -3162,20 +3242,18 @@ o.over = 1; stars += 1; bumpRow(); A.coin(5); praiseJump();
 if (o.t === 'rail') {
 
 if (!o.train && !o.done && o.x - carX < Math.max(spd, CRUISE) * (0.30 * TUNE.trainPass + TUNE.trainLead)) {
-o.train = 1; o.p = 0; o.cars = ri(2, 4); A.bell();
+o.train = 1; o.p = 0; o.cars = TUNE.trainCars; A.bell();
 }
+if (o.gone && !o.bye && !A.talking()) { o.bye = 1; A.say('Поехали!'); }
 if (o.train) {
-o.p += dt / TUNE.trainPass;
+o.hz = lerp(o.hz || 1, o.brk && !o.ok ? o.rush : 1, Math.min(1, dt * 2));
+o.p += o.hz * dt / TUNE.trainPass;
 if (!o.met && o.p > 0.06) { o.met = 1; markFirst(o, 'train'); }
 if (o.p > 0.06 && !o.said && !o.lesson) { o.said = 1; if (!A.talking()) A.say('Его надо перепрыгнуть!'); }
 
-if (o.said && vy > 0) o.ok = 1;
-if (o.ok && !outOfFuel && vy <= 0 && carY < 70 * S && Math.abs(carX - o.x) < 60 * S + spd * 0.1 && trainOnLane(o)) { jumps = 0; jumpGo(cw); }
-
-if (!outOfFuel && trainOnLane(o) && Math.abs(carX - o.x) < 60 * S) {
-if (carY < 60 * S && !o.ok) { o.train = 0; o.done = 1; toBreakdown('train'); return; }
-o.flying = 1;
-}
+if (o.said && vy > 0 && o.wait == null) o.ok = 1;
+if (o.ok && !outOfFuel && vy <= 0 && carY < 70 * S && Math.abs(carX - o.x) < 60 * S + spd * 0.1 && o.p > 0.3 && !trainGone(o)) { jumps = 0; jumpGo(cw); }
+if (!outOfFuel && o.ok && o.p > 0.3 && !trainGone(o) && Math.abs(carX - o.x) < 60 * S) o.flying = 1;
 if (o.flying && !o.over && carX > o.x + 60 * S) {
 o.over = 1; stars += 3; bumpRow(); A.coin(6);
 if (!A.talking() && !lessonSoon()) A.say('Здорово!');
@@ -3208,7 +3286,7 @@ paintPuffs(o.col.c, mix(o.col.c, '#ffffff', 0.45));
 objs.splice(q, 1); continue;
 }
 if (o.t === 'mon') {
-if (!outOfFuel) o.x -= TUNE.monSpeed * (o.bump ? 3 : 1) * S * dt;
+if (!outOfFuel && !railWait) o.x -= TUNE.monSpeed * (o.bump ? 3 : 1) * S * dt;
 if (!o.said && !outOfFuel && o.x - carX < (W - CARX) * 0.9 && T - monTalk > 6 && !A.talking()) {
 o.said = 1; monTalk = T; A.say(pick(MONSTER_LINES));
 }
@@ -3235,7 +3313,6 @@ o.x += mdx * Math.min(1, dt * 7); o.y += mdy * Math.min(1, dt * 7);
 if (bx1 > o.x - 34*S && bx0 < o.x + 34*S && by1 > o.y - 36*S && by0 < o.y + 36*S) {
 stars++; combo++; comboT = 1.2;
 A.coin(combo);
-if (!story && stars % TUNE.themeEvery === 0) { archPending = true; A.cheer(); }
 popText('+1', o.x, o.y + 30 * S, '#ffd93d');
 burst(o.x, o.y, 7, ['#ffd93d','#fff3b0','#ffb703'], 300 * S, 'spark', [0.3, 0.6]);
 bumpRow();
@@ -8302,7 +8379,9 @@ for (var i = 0; i < 16; i++)
 P({ x: carX + rnd(-40, 40) * S, y: carY + rnd(20, 80) * S, vx: rnd(-260, 260) * S,
 vy: rnd(60, 260) * S, r: rnd(4, 11) * S, c: pick(['#9aa3b2', '#d8dee8', '#ffd93d']),
 kind: 'spark', life: rnd(0.3, 0.7) });
-if (damage >= TUNE.hits) toBreakdown();
+if (damage < TUNE.hits) return;
+if (!story && repairT > 0) damage = TUNE.hits - 1;
+else toBreakdown();
 }
 var robot = { on: false, x: 0, flee: false };
 var wsh = { phase: '', t: 0 }, carDirty = false, dirtA = 0;
@@ -8776,6 +8855,7 @@ var repairsDone = 0, breakN = 0;
 var rep = { n: 0, fixed: 0, phase: '', t: 0, wheels: [], listening: false, numT: 0, lesson: null,
 echoPhase: '', echoT: 0, echoWord: '', idle: 0, nudge: 0 };
 var NUMKEY = ['', 'one', 'two', 'three', 'four'];
+var COUNTED = ['', LESSONS.one.tip, LESSONS.two.tip, LESSONS.three.tip, 'Четыре! Скажи четыре!'];
 var level = 0, pendingRepair = false;
 
 function numWord(n) { return ['', 'один', 'два', 'три', 'четыре'][n] || String(n); }
@@ -8814,12 +8894,13 @@ A.say('Сколько колёс надо починить?');
 setPad();
 }
 
-function answerRepair() {
+
+function answerRepair(silent) {
 if (rep.phase !== 'ask') return;
 Mic.cancel(); rep.listening = false;
-rep.phase = 'answer'; rep.t = 0; rep.numT = 1;
-A.fanfare(stars);
-A.say('Правильно! ' + wheelsWord(rep.n) + '!');
+rep.phase = 'answer'; rep.t = 0; rep.numT = 1; rep.silent = !!silent; rep.hush = silent && rep.n === 4 ? 3 : 0;
+if (silent) A.say(COUNTED[rep.n]);
+else { A.fanfare(stars); A.say('Правильно! ' + wheelsWord(rep.n) + '!'); }
 setPad();
 }
 
@@ -8940,17 +9021,18 @@ Mic.listen(12, function (sample) {
 rep.listening = false;
 if (state !== 'repair' || rep.phase !== 'ask') return;
 if (sample) Voice.add('num.' + rep.n, sample);
-answerRepair();
+answerRepair(!sample);
 });
 }
 
 if (!rep.listening && !A.talking()) {
-if (rep.t > 8) answerRepair();
+if (rep.t > 8) answerRepair(true);
 else if (!rep.hinted && rep.t > 4) { rep.hinted = 1; A.say('Посчитай, сколько колёс на экране!'); }
 }
 }
 else if (rep.phase === 'answer') {
-if (rep.t > 2.6 && !A.talking()) {
+if (rep.hush > 0 && !A.talking()) rep.hush -= dt;
+if (rep.t > 2.6 && !A.talking() && rep.hush <= 0) {
 if (rep.lesson && !learned[rep.lesson]) { toLesson(rep.lesson); return; }
 toFix(); setPad();
 }
@@ -8968,7 +9050,7 @@ else if (rep.phase === 'done')   {
 if (rep.t > 3.0 && !A.talking() && !rep.echoPhase) {
 damage = 0; repairsDone++;
 if (story) nextStage();
-else { state = 'play'; fuel = 1; celebrate = 0; setPad(); }
+else { repairT = TUNE.repairRest; state = 'play'; fuel = 1; celebrate = 0; setPad(); }
 }
 }
 }
@@ -9085,7 +9167,7 @@ else
 outText(KEYW('ОТВЕТИТЬ'), W / 2, 160 * S, 30 * S, '#fff', '#e0691f');
 } else if (rep.phase === 'answer') {
 var k = 1 + rep.numT * 0.35;
-outText('ПРАВИЛЬНО!', W / 2, 76 * S, 40 * S, '#fff', '#2f9e50');
+if (!rep.silent) outText('ПРАВИЛЬНО!', W / 2, 76 * S, 40 * S, '#fff', '#2f9e50');
 outText(String(rep.n), W / 2, 176 * S, 110 * S * k, '#ffd93d', '#7a4b00');
 outText(wheelsWord(rep.n).toUpperCase(), W / 2, 250 * S, 34 * S, '#fff', '#2b6cb0');
 } else if (rep.phase === 'fix') {
@@ -10470,7 +10552,7 @@ tune(); resetWorld();
 learned = {}; metEl = {}; resetRhythm(); if (!story) seedKnown();
 stage = 0; night = 0; nightTo = 0; lights = false; stageFired = false; damage = 0;
 clearPaint(); carDirty = false; robot.on = false; stopHold = 0; finishing = false;
-themeIx = 0; themeFrom = 0; themeK = 1;
+themeIx = themeFrom = story ? 0 : startPlace(); themeK = 1;
 if (story || voiceCtl) {
 if (Voice.on) Mic.request(false);
 if (!Kid.met()) { toName(); return; }

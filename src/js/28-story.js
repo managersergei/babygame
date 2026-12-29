@@ -13,7 +13,9 @@ function hurt(why) {                            // получили по куз�
     P({ x: carX + rnd(-40, 40) * S, y: carY + rnd(20, 80) * S, vx: rnd(-260, 260) * S,
         vy: rnd(60, 260) * S, r: rnd(4, 11) * S, c: pick(['#9aa3b2', '#d8dee8', '#ffd93d']),
         kind: 'spark', life: rnd(0.3, 0.7) });
-  if (damage >= TUNE.hits) toBreakdown();
+  if (damage < TUNE.hits) return;
+  if (!story && repairT > 0) damage = TUNE.hits - 1;   // мастерская была недавно: удар показали, поломка ждёт
+  else toBreakdown();
 }
 var robot = { on: false, x: 0, flee: false };
 var wsh = { phase: '', t: 0 }, carDirty = false, dirtA = 0;   // dirtA — остаток грязи, пока её смывают

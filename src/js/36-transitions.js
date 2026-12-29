@@ -82,7 +82,7 @@ function startGame() {
   learned = {}; metEl = {}; resetRhythm(); if (!story) seedKnown();   // бесконечный: известное — мимо очереди
   stage = 0; night = 0; nightTo = 0; lights = false; stageFired = false; damage = 0;
   clearPaint(); carDirty = false; robot.on = false; stopHold = 0; finishing = false;
-  themeIx = 0; themeFrom = 0; themeK = 1;
+  themeIx = themeFrom = story ? 0 : startPlace(); themeK = 1;
   if (story || voiceCtl) {
     if (Voice.on) Mic.request(false);
     if (!Kid.met()) { toName(); return; }          // знакомимся один раз, а не на каждом старте
