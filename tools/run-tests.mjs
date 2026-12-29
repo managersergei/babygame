@@ -52,7 +52,10 @@ for (const f of list) {
   else {
     bad.push(f);
     console.log(`FAIL  ${f}  (код ${code}, ${sec} с)`);
-    console.log(out.trim().split("\n").slice(-14).map((l) => "        " + l).join("\n"));
+    const L = out.trim().split("\n"), tail = L.slice(-14);
+    // строки с провалом могут стоять выше последних 14 — без них причина нестабильного теста не видна
+    const miss = L.slice(0, -14).filter((l) => /^\s*(FAIL|✗|не ok)\b/.test(l)).slice(0, 12);
+    console.log(miss.concat(tail).map((l) => "        " + l).join("\n"));
   }
 }
 
