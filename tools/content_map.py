@@ -17,18 +17,22 @@ SRC = io.open(os.path.join(BASE, _cfg["template"]), encoding="utf-8").read() + "
 
 GROUPS = [
     ("Машинки игрока", "cars", r"^(monster|fire|race|police)$"),
+    ("«Руль»: машинки со спины", "cars", r"^((monster|fire|race|police)_back|auto[0-3])$"),
     ("Скины машинок: цвет", "cars", r"^(monster|fire|race|police)_(black|red|yellow)$"),
     ("Скины машинок: поломки", "cars", r"^(monster|fire|race|police)_d[123]$"),
     ("Скины машинок: без колёс", "cars", r"^(monster|fire|race|police)_w[0-4]$"),
     ("Транспорт у дороги", "cars", r"^(ambulance|bus|excavator|garbage|tractor|tow)$"),
-    ("Дорога и препятствия", "world", r"^(cone|ramp|pit|puddle|crossing|launchpad|restart)$"),
-    ("Что собирать", "world", r"^(star|coin|chest|apple|balloon|fuel|fuel_empty|paint|wheel)$"),
-    ("Живность", "world", r"^(cow|horse|chicken|sheep|hedgehog|butterfly|bird|loc_monkey)$"),
+    ("Части ригованной машинки", "cars", r"^monster_(body|tire)$"),
+    ("Дорога и препятствия", "world", r"^(cone|ramp|pit|puddle|crossing|launchpad|restart|car_red|wheel_(fire|race|police)|lamp|planter|bench|hydrant)$"),
+    ("Что собирать", "world", r"^(star|coin|chest|apple|balloon|fuel|fuel_empty|paint|paint_(red|yellow)|wheel)$"),
+    ("Живность", "world", r"^(cow|horse|chicken|sheep|hedgehog|butterfly|bird|loc_monkey|cat|dog|bunny)$"),
+    ("Живность: кадры движения", "world", r"^(cow|horse|chicken|sheep|hedgehog|butterfly|bird|loc_monkey)_[bc]$"),
     ("Монстрики и робот", "world", r"^(monster_[a-d](_run)?|robot|master)$"),
-    ("Растения и природа", "world", r"^(tree|bush|flower|daisies|haystack|loc_palm|loc_fir|loc_jungle|sun|cloud|arch)$"),
-    ("Постройки и локации", "world", r"^(house|fence|windmill|loc_tower|loc_shop|loc_rock|loc_rocket|loc_umbrella|loc_snowman|door)$"),
-    ("Транспорт фона", "world", r"^(train|plane|ball)$"),
-    ("Прочее", "world", r"^(headlight)$"),
+    ("Растения и природа", "world", r"^(tree|bush|flower|daisies|haystack|loc_palm|loc_fir|loc_jungle|sun|cloud|arch|mushroom|aut|tree3|bushA|cactus|crystal|palmlet|stump|tulip|rock|fern|shell|starfish|drift|dry)$"),
+    ("Постройки и локации", "world", r"^(house|fence|windmill|loc_tower|loc_shop|loc_rock|loc_rocket|loc_umbrella|loc_snowman|door|house[BD]|adobe|mesa|barn|stilt|hut|dome|cabin|tent|crater|sail|windmill_[bc])$"),
+    ("Дальний план (красит игра)", "world", r"^far_"),
+    ("Транспорт фона", "world", r"^(train|wagon|tunnel|plane|ball)$"),
+    ("Прочее", "world", r"^(headlight|coin_[bc])$"),
 ]
 
 import sys

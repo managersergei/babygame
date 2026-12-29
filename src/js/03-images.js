@@ -105,7 +105,9 @@ ASSETS.push('monster_body', 'monster_tire',        // части ригован�
             'monster_a_run', 'monster_b_run', 'monster_c_run', 'monster_d_run',
             'paint', 'paint_red', 'paint_yellow', 'sail', 'far_hill', 'far_peak', 'far_fir', 'far_round', 'far_jungle', 'far_city',
             'aut', 'bushA', 'houseB', 'houseD', 'adobe', 'mesa', 'cactus', 'crystal', 'palmlet', 'sheep', 'robot', 'master', 'monster_a', 'monster_b', 'monster_c', 'monster_d',
-            'ambulance', 'bus', 'excavator', 'garbage', 'tractor', 'tow');   // части машин (…_body, wheel_…) убраны: подход «колёса отдельно» отменён, файлов нет
+            'ambulance', 'bus', 'excavator', 'garbage', 'tractor', 'tow',
+            'monster_back', 'fire_back', 'race_back', 'police_back', 'auto0', 'auto1', 'auto2', 'auto3',      // «руль»: герои и попутные со спины
+            'barn', 'stilt', 'hut', 'dome', 'cabin', 'tent', 'lamp', 'tree3', 'stump', 'tulip', 'rock', 'fern', 'planter', 'bench', 'hydrant', 'shell', 'starfish', 'drift', 'dry', 'crater');   // части машин (…_body, wheel_…) убраны: подход «колёса отдельно» отменён, файлов нет
 for (var an in ANIM) ['b', 'c'].forEach(function (c) { if (ANIM[an].seq.indexOf(c) >= 0) ASSETS.push(an + '_' + c); });
 /* Две фазы: первые CORE_N картинок (машинки, дорога, база) — и игра стартует,
    остальное догружается фоном; чего ещё нет, spr() просто пропускает.

@@ -11,7 +11,7 @@
 Запускать после ЛЮБОЙ генерации или переобработки машинок. Вызывается автоматически
 из gen_sprites.py и gen_variants.py.
 """
-import os, subprocess, sys
+import os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from assets_paths import all_sprites, sprite_path
 from PIL import Image, ImageChops, ImageStat
@@ -108,6 +108,9 @@ def to_webp(path):
         subprocess.run(["cwebp", "-quiet", "-q", "88", path, "-o", wp], check=False)
 
 
+REAR = re.compile(r"^(monster|fire|race|police)_back$|^auto[0-3]$")      # снимки со спины для «руля»: едут от нас, направления нет
+
+
 def base_of(f):
     """monster_d3.png -> путь к monster.png, если такой есть; иначе None (значит, это не вариант)."""
     stem = f[:-4]
@@ -141,6 +144,8 @@ def check_variants(fix=False, tone_tol=0.12):
     не «уехал» ли общий тон — повреждение не должно перекрашивать машинку."""
     bad, off = [], []
     for name, path in all_sprites("cars"):
+        if REAR.match(name):
+            continue
         if name.endswith("_tire"):                   # колесо симметрично: сверять не с чем
             continue
         f = name + ".png"
@@ -170,7 +175,7 @@ def check_variants(fix=False, tone_tol=0.12):
 
 
 def check(fix=False):
-    files = sorted(n + ".png" for n, _p in all_sprites("cars") if not base_of(n + ".png"))   # варианты — в check_variants()
+    files = sorted(n + ".png" for n, _p in all_sprites("cars") if not base_of(n + ".png") and not REAR.match(n))   # варианты — в check_variants()
     bad, unknown = [], []
     for f in files:
         path = sprite_path(f[:-4])

@@ -1,8 +1,8 @@
 /* ═══════════════ 17f. РУЛЬ — дорога от третьего лица ═══════════════
    Машинка едет «от нас», ребёнок рулит влево-вправо (стрелки, кнопки внизу или
    телефон-руль) и объезжает то, что едет навстречу. Проигрыша нет: удар — «ой»,
-   звёздочка — «ура». Вид машинки сзади пока рисуем сами: настоящие спрайты
-   «сзади» — после согласования с владельцем (ПРАВИЛА-КОНТЕНТА).                */
+   звёздочка — «ура». Машинки со спины и обочина — снимки
+   гранёных моделей (tools/shoot-toys.mjs).                */
 /* Настройки режима в одном месте: скорость, зазоры, зона удара, прыжок.
    Раньше эти числа были рассыпаны по коду тремя разными системами координат. */
 var LN = {
@@ -57,15 +57,15 @@ var LANE_DECOR = [ { t:'tree', h: 170 }, { t:'house', h: 160 }, { t:'bush', h: 7
 /* Предметы темы (корова, мельница…) — только обочина: decor обязателен, иначе каждый
    проезд мимо коровы засчитывался как «объехал препятствие» и давал звезду. */
 function laneKindProp(t) { return PROP_H[t] ? { t: t, h: PROP_H[t], decor: true } : null; }
-/* У каждого места — только своё. Общие дом, дерево, куст и цветок стояли везде: деревенский дом — в космосе, цветы — на снегу. В 3D
-   «дом» и «дерево» показывает местный предмет (купол, хижина, пальма, ель — LOCAL в 33b-lane3d.js), и слово остаётся; чего в месте
+/* У каждого места — только своё. Общие дом, дерево, куст и цветок стояли везде: деревенский дом — в космосе, цветы — на снегу. 
+   «Дом» и «дерево» показывает местный предмет (купол, хижина, пальма, ель — LOCAL в 33b-lane3d.js, LOOK в 15-background.js), и слово остаётся; чего в месте
    честно не бывает — не ставим и не называем: слово подождёт следующего места. */
 var LANE_NO = { 'космос': 'tree bush flower bird cloud', 'пляж': 'bush flower', 'зима': 'flower', 'пустыня': 'flower' };
 function laneHas(t) { return (' ' + (LANE_NO[TH().name] || '') + ' ').indexOf(' ' + t + ' ') < 0; }
 function lane3dOn() { return typeof Lane3D !== 'undefined' && Lane3D.on(); }
 function laneDecorPool() {
-  var th = TH(), d3 = lane3dOn(), own = (th.props || []).concat(th.extra || []);
-  var pool = LANE_DECOR.filter(function (k) { return laneHas(k.t) && (d3 || !/^loc_/.test(own[0])); });   // в 2D местных картинок для «дома» нет — там обходимся предметами темы
+  var th = TH(), own = (th.props || []).concat(th.extra || []);
+  var pool = LANE_DECOR.filter(function (k) { return laneHas(k.t); });
   return pool.concat(own.map(laneKindProp).filter(Boolean));
 }
 var LANE_SKY   = [ { t:'bird', h: 56 }, { t:'cloud', h: 90 }, { t:'balloon', h: 92 } ];
@@ -78,67 +78,11 @@ function laneKind(t) {
   for (var i = 0; i < all.length; i++) if (all[i].t === t) return all[i];
   return null;
 }
-/* Цвета «вида сзади» сняты с картинок машинок в гараже (assets/cars/players): раньше монстр-трак
-   здесь был зелёным, «Молния» жёлтой, полиция белой — ребёнок выбирал одну машинку, а ехала другая. */
-var CAR_BACK = { monster: ['#ff9a22', '#d9691a'], fire: ['#e63946', '#a4161a'], race: ['#ef3b4a', '#b3122a'], police: ['#3f8fe0', '#2b6cb0'] };
-/* Попутные машины рисуются тем же drawRearCar, что и машинка игрока: отдельного
-   спрайта не нужно, а «сзади» — единственный ракурс, который в этом режиме и виден. */
-var TRAFFIC = [['#4fc3f7', '#2b6cb0'], ['#f4a261', '#c1121f'], ['#b7e4c7', '#40916c'], ['#ffcf3d', '#e0691f']];
+var CAR_BACK = { monster: ['#ff9a22', '#d9691a'], fire: ['#e63946', '#a4161a'], race: ['#ef3b4a', '#b3122a'], police: ['#3f8fe0', '#2b6cb0'] };   // запасная коробочная машинка 3D
+var TRAFFIC = [['#4fc3f7', '#2b6cb0'], ['#f4a261', '#c1121f'], ['#b7e4c7', '#40916c'], ['#ffcf3d', '#e0691f']];                            // попутные; снимки auto0…auto3 — в тех же цветах
+/* Машинка сзади: снимок той же модели, что в гараже (tools/shoot-toys.mjs, <машинка>_back). w — ширина места под неё. */
+function drawRearCar(x, y, w) { spr(car.id + '_back', x, y, w * 0.78); }
 
-/* Тень рисуется отдельно от кузова и остаётся на земле — иначе прыжка не видно. */
-function drawRearShadow(x, y, w, lift) {
-  var k = clamp(1 - lift / (260 * S), 0.35, 1);
-  g.save(); g.globalAlpha = 0.28 * k;
-  g.fillStyle = '#000'; g.beginPath(); g.ellipse(x, y + 6 * S, w * 0.56 * k, 14 * S * k, 0, 0, TAU); g.fill();
-  g.restore();
-}
-function drawRearCar(x, y, w, h, tilt, blink, col, bd) {
-  var c = col || CAR_BACK[car.id] || CAR_BACK.race, big = !col && car.id === 'monster';
-  g.save(); g.translate(x, y); g.rotate(clamp(tilt, -1, 1) * 0.07);
-  var wr = big ? h * 0.36 : h * 0.26, wy = -wr * 0.9;
-  g.fillStyle = '#2b2140';
-  roundRect(-w * 0.5 - wr * 0.2, wy - wr, wr * 1.3, wr * 2, wr * 0.5); g.fill();
-  roundRect(w * 0.5 - wr * 1.1, wy - wr, wr * 1.3, wr * 2, wr * 0.5); g.fill();
-  /* Кузов на подвеске: колёса на асфальте, кузов кренится, приседает и клюёт.
-     Сзади клевок виден так: нос вверх — корма садится. */
-  if (bd) {
-    g.save();
-    g.translate(0, -h * 0.2 - bd.sy + bd.pitch * h * 0.5);
-    g.rotate(bd.roll);
-    g.translate(0, h * 0.2);
-  }
-  if (blink) g.globalAlpha = 0.55;
-  g.fillStyle = c[0]; roundRect(-w * 0.46, -h * 0.72, w * 0.92, h * 0.62, 22 * S); g.fill();
-  g.fillStyle = c[1]; roundRect(-w * 0.46, -h * 0.30, w * 0.92, h * 0.2, 14 * S); g.fill();
-  g.fillStyle = c[0]; roundRect(-w * 0.32, -h * 1.05, w * 0.64, h * 0.42, 18 * S); g.fill();
-  g.fillStyle = '#bfe9ff'; roundRect(-w * 0.27, -h * 1.0, w * 0.54, h * 0.28, 12 * S); g.fill();
-  g.fillStyle = '#ff5252';
-  roundRect(-w * 0.44, -h * 0.5, w * 0.12, h * 0.1, 6 * S); g.fill();
-  roundRect(w * 0.32, -h * 0.5, w * 0.12, h * 0.1, 6 * S); g.fill();
-  /* Крыша и кусок капота: камера стоит чуть сверху, и передний край корпуса даёт
-     точку отсчёта — без неё непонятно, где машинка кончается и когда прыгать. */
-  g.fillStyle = mix(c[0], '#ffffff', 0.18);
-  g.beginPath();
-  g.moveTo(-w * 0.30, -h * 1.05); g.lineTo(w * 0.30, -h * 1.05);
-  g.lineTo(w * 0.26, -h * 1.30); g.lineTo(-w * 0.26, -h * 1.30); g.closePath(); g.fill();
-  g.fillStyle = c[0];
-  g.beginPath();
-  g.moveTo(-w * 0.26, -h * 1.30); g.lineTo(w * 0.26, -h * 1.30);
-  g.lineTo(w * 0.22, -h * 1.52); g.lineTo(-w * 0.22, -h * 1.52); g.closePath(); g.fill();
-  g.fillStyle = 'rgba(255,255,255,.55)';
-  roundRect(-w * 0.22, -h * 1.55, w * 0.44, 3 * S, 1.5 * S); g.fill();   // светлая кромка переднего края
-  if (car.id === 'police') {                       // плавное перетекание вместо мигания 3 раза в секунду
-    var pk = 0.5 + Math.sin(T * 3.4) * 0.5;
-    g.fillStyle = mix('#ff3b3b', '#2b6cb0', pk);
-    roundRect(-w * 0.12, -h * 1.15, w * 0.24, h * 0.1, 5 * S); g.fill();
-  }
-  if (car.id === 'fire') { g.fillStyle = '#c0c0c0'; roundRect(-w * 0.05, -h * 1.62, w * 0.1, h * 0.28, 4 * S); g.fill(); }
-  if (bd) g.restore();
-  g.restore();
-}
-
-/* ЕДИНСТВЕННЫЙ источник правды о геометрии дороги. По нему строятся края, разметка,
-   объекты, машинка И зоны столкновения — раньше это были три разные системы. */
 /* Профиль рельефа. Две несоразмерные синусоиды дают неповторяющуюся череду подъёмов
    и спусков без таблицы сегментов. */
 function hillAt(wz) {
@@ -150,13 +94,14 @@ function hillAt(wz) {
 function curveAt(wz) {
   return (Math.sin(wz * LN.curvA) + 0.5 * Math.sin(wz * LN.curvB + 1.3)) * LN.curvAmp * S * 0.5;
 }
-/* ЕДИНСТВЕННЫЙ источник правды о геометрии. Рельеф встроен ВНУТРЬ проекции и вычитает
+/* ЕДИНСТВЕННЫЙ источник правды о ЗОНАХ: по ней считаются касания и когда предмет убрать. Рисуют своё — laneViewTo() в 2D
+   и камера в 3D. Рельеф встроен ВНУТРЬ проекции и вычитает
    высоту под самой машинкой — поэтому при z = 0 смещение всегда ноль, и вся арифметика
    столкновений остаётся ровно такой же, как без холмов. */
 /* Проекция глубины в экранные координаты. Вариант с out нужен горячим циклам:
    без него разметка и объекты создавали по две с лишним сотни объектов за кадр —
    это десятки килобайт мусора в секунду и работа сборщику на слабом телефоне. */
-function laneProjTo(z, out) {
+function laneZoneTo(z, out) {
   var hy = roadTop() - LN.camUp * S, by = H * LN.carY;
   var p = Math.pow(clamp(1 - z, 0, LN.zMax), LN.pow);
   var half = LN.hzHalf * S + (W * LN.nearHalf - LN.hzHalf * S) * p;
@@ -170,7 +115,8 @@ function laneProjTo(z, out) {
   out.hy = hy; out.by = by; out.dy = dy; out.cx = W / 2 + dx;
   return out;
 }
-function laneProj(z) { return laneProjTo(z, {}); }
+/* Урок наводит кружок на то, что на экране, — ему точка картинки, а не зоны. */
+function laneProj(z) { return state === 'lesson' ? laneViewTo(z, {}) : laneZoneTo(z, {}); }
 var lpA = {}, lpB = {}, lpC = {}, lp3 = {};      // рабочие проекции для горячих циклов
 function laneH(o, k) { return o.h * S * k * 1.6; }        // экранная высота объекта
 
@@ -190,6 +136,169 @@ function laneFace(o, x) {
   return faceTo(o.t, o.fdir);
 }
 
+/* ════════ 2D-КАРТИНКА «РУЛЯ» ════════ Камера, дорога и обочина — как в 3D (33b-lane3d.js), только снимками моделей. Касания, полосы и
+   спавн считает laneZoneTo() в своих единицах, картинка на них не влияет — так же, как у 3D.
+   d — метры от камеры: до машинки LV.d; k — масштаб (у машинки 1); laneM() — пикселей в метре у машинки. */
+var LV = { d: 11.5, up: 4.4, road: 5.6, edge: 6.3, curve: 0.28, hill: 0.03, far: 1.24, step: 0.04 };
+function laneM() { return Math.min(H * 0.105, W * 0.079); }
+function laneViewTo(z, out) {
+  var w = ln.wz, m = laneM(), k = LV.d / Math.max(2.2, LV.d + z * L3.depth), by = H * (LN.carY - (H < 500 ? 0 : 0.03));      // на высоком экране колёса — с запасом над кнопками
+  var X = (curveAt(w + z) - curveAt(w) - (curveAt(w + 0.01) - curveAt(w - 0.01)) * 50 * z) / S * LV.curve;       // камера смотрит вдоль дороги: виден изгиб, а не снос
+  var Y = (hillAt(w + z) - hillAt(w) - (hillAt(w + 0.01) - hillAt(w - 0.01)) * 30 * z) / S * LV.hill;
+  out.k = out.p = k; out.half = LV.road * m * k; out.hy = by - LV.up * m;
+  out.cx = W / 2 + (X - ln.x * LV.road * LN.laneK * L3.camFollow) * m * k;
+  out.y = out.hy + (LV.up - Y) * m * k;
+  return out;
+}
+/* Краски места по дальности: 0 — у камеры, 24 — у горизонта, в дымке. Город, как в 3D, — плитка и газоны. */
+var laneInk = {};
+function laneInks(ix) {
+  if (laneInk[ix]) return laneInk[ix];
+  var t = THEMES[ix], city = t.name === 'город', gr = city ? '#86bd6c' : t.grass, fog = mix(mix(city ? '#9fc79a' : t.h1, gr, 0.35), t.sky[2], t.sun ? 0.3 : 0.12), o = { t: t, city: city, sea: t.far === 'sea', fog: fog };
+  function row(c) { var r = []; for (var i = 0; i < 25; i++) r.push(mix(c, fog, clamp((i - 7) / 17, 0, 1))); return r; }
+  o.grass = row(gr); o.lite = row(mix(gr, '#ffffff', 0.07)); o.dark = row(mix(gr, '#10261c', 0.07)); o.blade = mix(gr, '#0c2a18', 0.22);
+  o.road = row(t.road[0]); o.walk = row('#d3c3aa'); o.seam = row('#a8967c'); o.water = row('#3cc0e0'); o.foam = row('#eafcff');
+  o.red = row('#e63946'); o.redD = row('#b42c38'); o.wh = row('#ffffff'); o.whD = row('#c9d2d3');
+  return (laneInk[ix] = o);
+}
+/* Новое место начинается у горизонта и подъезжает вместе с дорогой: предметы и земля не подменяются на глазах. */
+var laneNow = 0, laneWas = 0, laneCut = -9;
+function laneAt(wz) { return laneInks(wz < laneCut ? laneWas : laneNow); }
+/* Рост на обочине: у таблиц поездки трак — 146 точек, в «руле» он 2,67 м. */
+function sideM(nm) { return nm === 'bush' ? 2.45 : (PROP_H[nm] || lowH(nm)) / 54.7; }
+var laneItems = [];
+/* Предмет сцены: z — глубина, lat — метры от оси, h — рост в метрах, up — над землёй. */
+function laneItem(nm, z, lat, h, ph, o, up) { laneItems.push({ nm: nm, z: z, lat: lat, h: h, ph: ph, o: o, up: up || 0 }); }
+/* Обочина стоит по сетке мира, касаний не имеет. Где вырос предмет игры (слово «дом»), сосед уступает место. */
+function laneSpan(sp, far, fn) {
+  for (var i = Math.floor((ln.wz - 0.12) / sp) + 1; i * sp < ln.wz + far; i++) for (var sd = -1; sd <= 1; sd += 2) fn(i, sd, laneAt(i * sp), h1r(i * 2.3 + sd * 5.1), h1r(i * 3.7 + sd * 1.3));
+}
+function laneScenery() {
+  var own = laneItems.slice();
+  function put(nm, wz, sd, gap, h) {
+    var r = sprW(nm, h) * (/tree|aut|palm|jungle|fir/.test(nm) ? 0.34 : 0.5), lat = sd * (LV.edge + gap + r), z = wz - ln.wz;
+    if (own.some(function (o) {                                              // и не заслоняет его от камеры: слово показывают на нём; одинаковых домов рядом нет
+      var d = o.z - z; return Math.abs(o.lat - lat) < r + o.h * 0.55 && Math.abs(d) < 0.045 || o.nm === nm && Math.abs(d) < 0.18 && o.lat * lat > 0 || o.o.decor && d > 0 && d < 0.2 && o.lat * lat > 0 && h > o.h * 0.3 && Math.abs(lat) < Math.abs(o.lat) + r;
+    })) return;
+    laneItem(nm, z, lat, h, Math.floor(wz * 97), null);
+  }
+  laneSpan(0.112, LV.far, function (i, sd, q, a, b) {
+    var L = PLACE[q.t.name][0].split(' '), nm = L[(((sd < 0 ? i : i + (L.length >> 1)) % L.length) + L.length) % L.length];
+    put(nm, (i + (b - 0.5) * 0.35) * 0.112, sd, nm === 'lamp' ? 0.4 : 0.9 + b * 2.6, sideM(nm) * (0.92 + a * 0.18));
+  });
+  laneSpan(0.05, 0.8, function (i, sd, q, a, b) {
+    if (a < 0.42) return;
+    var L = PLACE[q.t.name][1].split(' '), nm = L[Math.floor(h1r(i * 7.7 + sd * 3.3) * L.length)];
+    put(nm, (i + b * 0.5) * 0.05, sd, 0.4 + b * b * 4.5, lowH(nm) / 54.7 * (0.9 + b * 0.3));
+  });
+  laneSpan(0.034, LV.far, function (i, sd, q, a, b) {                      // лес, кварталы и барханы за ними
+    var f = q.t.far; if (a > (f === 'city' ? 0.6 : f === 'sea' ? 0.1 : f === 'dunes' ? 0.2 : q.t.name === 'космос' ? 0 : 0.5) || (q.sea && sd < 0)) return;
+    var nm = f === 'city' ? 'far_city' : f === 'sea' ? 'loc_palm' : f === 'dunes' ? (b < 0.6 ? 'mesa' : 'cactus') : f === 'peaks' ? 'loc_fir' : f === 'jungle' ? 'far_jungle' : b < 0.6 ? 'far_fir' : 'far_round';
+    laneItem(nm, i * 0.034 - ln.wz, sd * (LV.edge + (f === 'city' ? 22 : 15) + b * 42), (f === 'city' ? 8 : f === 'dunes' ? 3 : 5.4) * (0.8 + h1r(i * 6.1 + sd) * 0.45), i, null);
+  });
+}
+/* Предметы игры в метрах — те же числа, что GAME в 3D: рост и место над дорогой. */
+var LANE_M = { star: 1.85, fuel: 1.55, cone: 1.25, ball: 1.16, hedgehog: 1.25, haystack: 1.5, balloon: 1.75, auto: 2.2 };
+function laneThings() {
+  ln.objs.forEach(function (o) {
+    if (o.done === 'take' || (o.done === 'over' && o.pop)) return;         // лопнувший шарик не летит дальше целым
+    if (o.z > LV.far || (state === 'lesson' && o !== les.obj && LESSON_HIDE[o.t])) return;
+    var side = !o.sky && (o.decor || Math.abs(o.lane) > 1.4), lat = o.lane * LV.road * LN.laneK, sg = o.lane < 0 ? -1 : 1, up = o.air ? o.air * L3.pxK - 1.05 : 0, h, nm;
+    if (side) {
+      nm = o.nm || (o.nm = (LOOK[laneAt(ln.wz + o.z).t.name] || {})[o.t] || o.t); h = o.t === 'bush' && nm !== 'bush' ? lowH(nm) / 46 : sideM(nm);
+      lat = sg * Math.max(Math.abs(lat) + 1.6, LV.edge + 0.5 + sprW(nm, h) * 0.5);
+    } else if (o.sky) { nm = o.t; h = o.t === 'balloon' ? 4 : o.t === 'bird' ? 2.4 : 3.4; up = 6 + (o.ph % 1) * 4; lat *= 2.4; }
+    else {
+      nm = o.slow ? 'auto' + Math.max(0, TRAFFIC.indexOf(o.col)) : o.t;
+      h = (LANE_M[o.t] || 1.3) * (1 + L3.farK * clamp((o.z - 0.15) / 0.85, 0, 1));       // вдали подрастают: на телефоне конус был в несколько точек
+      if (o.t === 'star') up = 0.15 + Math.sin(T * 3 + o.ph) * 0.1; else if (o.t === 'fuel') up = 0.12 + Math.sin(T * 2.2 + o.ph) * 0.08;
+      lat += (o.fx || 0) / S * L3.pxK; up += (o.fy || 0) / S * L3.pxK;
+    }
+    laneItem(nm, o.z, lat, h, o.ph, o, up);
+  });
+}
+function laneDrawItem(q) {
+  if (q.nm === 'hero') { laneHero(); return; }
+  var p = laneViewTo(q.z, lpC), m = laneM() * p.k, h = q.h * m, x = p.cx + q.lat * m, y = p.y - q.up * m, o = q.o, w = sprW(q.nm, h);
+  if (x + w < 0 || x - w > W || y - h > H) return;
+  var a = clamp((LV.far - q.z) / 0.25, 0, 1) * clamp(1 + (q.z + 0.03) / 0.1, 0, 1); if (a <= 0) return;      // из дымки проявляется, у самой камеры тает
+  if (!(o && o.sky) && !/crater|shell|starfish/.test(q.nm)) {
+    g.globalAlpha = 0.24 * a; g.fillStyle = '#0a1420';
+    var sw = o && o.air ? 0.5 * m : /^far_/.test(q.nm) ? w * 0.2 : footW(q.nm, h) * 1.05; g.beginPath(); g.ellipse(x, p.y - sw * 0.04, sw, Math.max(S, sw * 0.24), 0, 0, TAU); g.fill();
+  }
+  g.globalAlpha = a;
+  if (/^far_/.test(q.nm)) {
+    var im = tinted(q.nm, q.nm === 'far_city' ? CITY_COL[Math.floor(h1r(q.ph * 2.3) * 5)] : mix(laneAt(ln.wz + q.z).fog, '#ffffff', 0.45)); if (im) g.drawImage(im, x - w / 2, y - h, w, h);
+  } else {
+    if (o && o.t === 'fuel') {                                             // сияние канистры — градиент, гаснущий к краю, как в поездке
+      var r = 1.5 * m, gl = g.createRadialGradient(x, y - h / 2, 0, x, y - h / 2, r);
+      gl.addColorStop(0, 'rgba(255,236,150,.6)'); gl.addColorStop(0.45, 'rgba(255,217,61,.24)'); gl.addColorStop(1, 'rgba(255,217,61,0)'); g.fillStyle = gl; g.fillRect(x - r, y - h / 2 - r, 2 * r, 2 * r);
+    }
+    var fo = { sx: o ? laneFace(o, x) : faceTo(q.nm, FACE[q.nm] ? (q.lat < 0 ? 1 : -1) : 1) };
+    if (o && o.fly) fo.rot = o.frotA || 0;
+    if (o && o.t === 'ball') { fo.rot = -T * 3; fo.mid = true; y -= h / 2; }
+    spr(frameOf(q.nm, q.ph), x, y, h, o && o.t === 'ball' ? fo : withMove(q.nm, q.ph, h, fo));
+  }
+  g.globalAlpha = 1;
+}
+/* Герой: снимок со спины. Перестроение и крен — наклоном, прыжок, посадка и удар — растяжением; колёса остаются на дороге. */
+function laneHero() {
+  var p = laneViewTo(0, lpC), m = laneM(), h = 2.6 * car.h / 146 * m, x = p.cx + ln.x * p.half * LN.laneK, up = ln.y / S * L3.jumpK * m, w = sprW(car.id + '_back', h), k = clamp(1 - up / (3.2 * m), 0.55, 1);
+  g.fillStyle = '#0a1420'; g.globalAlpha = 0.3 * k; g.beginPath(); g.ellipse(x, p.y - 0.12 * m, w * 0.56 * k, w * 0.15 * k, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
+  var ow = Math.sin(Math.PI * clamp((ln.hitT - 0.5) / 0.4, 0, 1)), sy = (ln.gas ? 0.97 : 1) + clamp(ln.sy / S, -18, 14) * 0.007 - ow * 0.12 - ln.pitch * 0.3 + (ln.y > 0 ? clamp(ln.vy / (LN.jumpV * S), -0.5, 1) * 0.08 : 0);
+  g.save(); g.translate(x, p.y - up + (ow * 0.16 + 0.05) * m);
+  g.rotate(clamp(ln.vx * 0.03, -0.1, 0.1) + ln.roll * 0.5); g.scale(1 + (1 - sy) * 0.6, sy);
+  spr(car.id + '_back', 0, 0, h); g.restore();
+}
+/* Земля: от горизонта к камере, лентами по сетке мира; предметы — между лентами, поэтому гребень холма честно их закрывает.
+   Предмет ждёт ещё одну ленту: она ближе него и срезала бы ему тень. */
+function laneGround(hy) {
+  var ix = (thForce !== null ? thForce : themeIx) % THEMES.length, G = Math.floor(ln.wz / LV.step), n = Math.floor(LV.far / LV.step), A = {}, B = {}, i, j, sd, c;
+  if (ln.t < 0.3 || ln.wz + LV.far < laneCut) { laneNow = laneWas = ix; laneCut = -9; }
+  else if (ix !== laneNow) { laneWas = laneNow; laneNow = ix; laneCut = ln.wz + LV.far; }
+  laneItems.length = 0; laneThings(); laneScenery(); laneItem('hero', 0, 0, 0, 0);
+  laneItems.sort(function (a, b) { return b.z - a.z; });
+  function lx(p, lat) { return p.cx + lat * p.half / LV.road; }
+  function quad(col, a, l0, l1, b, l2, l3, u0, u1) {                       // плашка поперёк дороги: дальний край a от l0 до l1, ближний b от l2 до l3; u — подъём, м; дальний край заходит на соседа, иначе на наезде камеры урока между лентами щели
+    var ma = a.half / LV.road, mb = b.half / LV.road; u0 = u0 || 0; u1 = u1 || 0;
+    g.fillStyle = col; g.beginPath(); g.moveTo(a.cx + l0 * ma, a.y - u0 * ma - 1); g.lineTo(a.cx + l1 * ma, a.y - u1 * ma - 1); g.lineTo(b.cx + l3 * mb, b.y - u1 * mb); g.lineTo(b.cx + l2 * mb, b.y - u0 * mb); g.fill();
+  }
+  function row(z, o) { laneViewTo(z, o); o.y = Math.round(o.y * DPR) / DPR; }      // стык лент — ровно по точкам экрана, иначе между ними просвечивает щель
+  row((G + n) * LV.step - ln.wz, A);
+  var q = laneAt(ln.wz + LV.far); g.fillStyle = q.fog; g.fillRect(0, hy - S, W, Math.max(0, A.y - hy) + 2 * S);
+  if (A.y < hy) g.fillRect(0, A.y, W, hy - A.y);
+  for (i = n, j = 0; i > -5; i--) {
+    var gi = G + i - 1, z = gi * LV.step - ln.wz; c = clamp(Math.round((z + 0.02) / LV.far * 24), 0, 24); q = laneAt(gi * LV.step);
+    row(z, B);
+    if (B.y > A.y) {
+      g.fillStyle = q.grass[c]; g.fillRect(0, A.y, W, B.y - A.y);
+      if (!(gi & 1)) for (sd = -1; sd <= 1; sd += 2) for (var r = 0; r < 4; r++) {      // грани лужайки: клинья чуть светлее и темнее
+        var l0 = sd * [LV.edge, 12, 21, 36][r], l1 = sd * [12, 21, 36, 64][r], h = h1r(gi * 1.3 + r * 7.1 + sd);
+        g.fillStyle = h < 0.5 ? q.lite[c] : q.dark[c]; g.beginPath(); g.moveTo(lx(A, h1r(h) < 0.5 ? l0 : l1), A.y); g.lineTo(lx(B, l0), B.y); g.lineTo(lx(B, l1), B.y); g.fill();
+      }
+      if (q.sea) { quad(q.foam[c], A, -400, -17.5, B, -400, -17.5); quad(q.water[c], A, -400, -18.2, B, -400, -18.2); }
+      if (q.city) for (sd = -1; sd <= 1; sd += 2) {
+        quad(q.walk[c], A, sd * 6.2, sd * 9.8, B, sd * 6.2, sd * 9.8); quad(q.seam[c], A, sd * 7.95, sd * 8.05, B, sd * 7.95, sd * 8.05);
+        if (A.k > 0.16) quad(q.seam[c], { cx: B.cx, y: B.y - 0.07 * B.half / LV.road, half: B.half }, sd * 6.2, sd * 9.8, B, sd * 6.2, sd * 9.8);
+      }
+      quad(q.road[c], A, -LV.road, LV.road, B, -LV.road, LV.road);
+      if (q.city && (gi % 40 + 40) % 40 === 5) for (r = -3; r < 4; r++) quad(q.wh[c], A, r * 1.56 - 0.42, r * 1.56 + 0.42, B, r * 1.56 - 0.42, r * 1.56 + 0.42);
+      else if (gi & 1) for (sd = -1; sd <= 1; sd += 2) { r = sd * LV.road * LN.laneK / 2; quad(q.wh[c], A, r - 0.14, r + 0.14, B, r - 0.14, r + 0.14); }
+      for (sd = -1; sd <= 1; sd += 2) {                                      // бордюр: внутренняя грань темнее, верх — светлый
+        if (A.k > 0.14) quad((gi & 1 ? q.redD : q.whD)[c], A, sd * 5.56, sd * 5.7, B, sd * 5.56, sd * 5.7, 0, 0.2);
+        quad((gi & 1 ? q.red : q.wh)[c], A, sd * 5.7, sd * 6.3, B, sd * 5.7, sd * 6.3, 0.2, 0.2);
+      }
+      if (z < 0.6 && !q.city && q.t.name !== 'космос') {
+        var L = []; for (r = 0; r < 3; r++) { h = h1r(gi * 2.7 + r * 3.1); if (h > 0.45) L.push([lx(B, (r & 1 ? 1 : -1) * (LV.edge + 0.4 + h1r(gi * 1.1 + r) * 9)), B.y, (0.4 + h * 0.35) * laneM() * B.k]); }
+        blades(L, q.t.grass);
+      }
+    }
+    for (; j < laneItems.length && laneItems[j].z >= z + LV.step; j++) laneDrawItem(laneItems[j]);
+    q = A; A = B; B = q;
+  }
+  for (; j < laneItems.length; j++) laneDrawItem(laneItems[j]);
+}
+
 /* Подписи наград живут НАД крышей и едут вместе с машинкой, как в поездке сбоку: раньше «+1» и «ОЙ!» печатались поверх кузова.
    Подряд идущие «+1» — одна надпись, она считает и растёт. */
 function roofText(txt, col) {
@@ -203,7 +312,7 @@ function roofText(txt, col) {
 }
 function roofPt(out) {
   if (lane3dOn() && Lane3D.roof(out)) return out;
-  var n = laneProjTo(0, lpC); out.x = n.cx + ln.x * n.half * LN.laneK; out.y = H * LN.carY - ln.y - LN.carH * S * 1.7;
+  var n = laneViewTo(0, lpC); out.x = n.cx + ln.x * n.half * LN.laneK; out.y = n.y - (ln.y / S * L3.jumpK + 2.8 * car.h / 146) * laneM();
   return out;
 }
 /* Награда видна всегда: крупные искры над крышей, а собранная звезда ещё и летит к счётчику.
@@ -347,7 +456,7 @@ var Lane = {
       if (o.lesson && o.z < 0.62 && o.z > 0.18) {            // предмет заказанного слова доехал до кадра
         o.lesson = false; Lane.learn(o.lessonKey, o); return;
       }
-      if (!o.done && !o.decor && !o.sky && o.z < LN.hitHi && o.z > LN.hitLo) {
+      if (!o.done && !o.decor && !o.sky && o.z < LN.hitHi && (o.pend || o.z > LN.hitLo)) {   // прыжок судим в верхней точке, даже если предмет уже проехал зону: запас был в один кадр
         var hpx = laneH(o, near.k);
         var ow = (o.slow ? hpx * 1.9 : sprW(o.t, hpx)) * 0.5;   // у попутной машины спрайта нет — ширину знает только отрисовка
         var dx = Math.abs(o.lane - ln.x) * near.half * LN.laneK;
@@ -362,7 +471,7 @@ var Lane = {
           else Lane.touch(o, near);
         }
       }
-      if (!o.done && o.z <= LN.hitLo) {
+      if (!o.done && !o.pend && o.z <= LN.hitLo) {
         o.done = 'passed';
         if (!o.decor && !o.sky && !o.good) {                 // объехал — тоже молодец
           /* Раньше звезда за объезд падала молча и без картинки: ребёнок не понимал,
@@ -383,7 +492,7 @@ var Lane = {
         o.fx = (o.fx || 0) + o.fvx * dt; o.fy = (o.fy || 0) + o.fvy * dt;
         o.fvy -= 900 * S * dt; o.frotA = (o.frotA || 0) + o.frot * dt;
       }
-      var q = laneProjTo(o.z, lpC);
+      var q = laneZoneTo(o.z, lpC);
       if (q.y - laneH(o, q.k) > H + 40 * S || o.z < -1.2) ln.objs.splice(i, 1);
     }
   },
@@ -530,7 +639,7 @@ var Lane = {
     }
   },
   touch: function (o, near, peak) {
-    var p = laneProj(o.z), px = p.cx + o.lane * p.half * LN.laneK, py = p.y;
+    var p = laneViewTo(o.z, {}), px = p.cx + o.lane * p.half * LN.laneK, py = p.y;
     /* В 3D надписи и искры ставим по 3D-камере: 2D-проекция там с картинкой не совпадает. */
     if (typeof Lane3D !== 'undefined' && Lane3D.on()) {
       var q3 = o.pop ? Lane3D.projObj(o, 0, lp3) : Lane3D.project(o.z, o.lane, 0, lp3);
@@ -609,7 +718,7 @@ var Lane = {
     }
   },
   pos: function (z, lane) {
-    var q = laneProj(z); q.x = q.cx + lane * q.half * LN.laneK;
+    var q = laneViewTo(z, {}); q.x = q.cx + lane * q.half * LN.laneK;
     if (typeof Lane3D !== 'undefined' && Lane3D.on()) { var q3 = Lane3D.project(z, lane, 0, lp3); if (q3) { q.x = q3.x; q.y = q3.y; } }   // 3D: точка по 3D-камере
     return q;
   },
@@ -625,132 +734,25 @@ var Lane = {
       }
     }
     bgX = ln.run;
-    drawSky(); drawClouds(); drawFar();
+    drawSky(); drawClouds();
+    /* Дальний план — тот же, что в поездке, опущен к горизонту «руля» и прижат: неба на телефоне мало. */
+    var v0 = laneViewTo(0, {}), hy = v0.hy, fk = hy / grassTop() * (H < 500 ? 0.75 : 1);
+    g.save(); g.translate(0, hy - grassTop() * fk); g.scale(1, fk); drawFar(); g.restore();
     bgX = null;
-    var far = laneProj(1);
-    /* Трава заливается по верхней кромке САМОЙ дальней точки дороги: с рельефом
-       горизонт гуляет, и прямоугольник от постоянного hy срезал бы полотно на гребне. */
-    var gy0 = Math.min(far.y, far.hy) - LN.hillAmp * S;
-    var gg2 = g.createLinearGradient(0, gy0, 0, H);
-    gg2.addColorStop(0, mix(TH().grass, TH().sky[2], 0.35)); gg2.addColorStop(0.35, TH().grass);
-    g.fillStyle = gg2; g.fillRect(0, gy0, W, H - gy0);
-    // край дороги — по той же кривой, что и всё остальное, а не двумя прямыми
-    /* Проекции считаем один раз на кадр: раньше те же 40 точек прогонялись через
-       laneProj трижды (полотно, кромка, бордюр) — 120 объектов в мусор на кадр. */
-    var SEG = 40, zs = [], PR = [], i;                        // чаще у камеры: там экранный шаг наибольший
-    for (i = 0; i <= SEG; i++) { zs.push(1 - 1.35 * Math.pow(i / SEG, 1.4)); PR.push(laneProj(zs[i])); }
-    g.fillStyle = TH().road[0];
-    g.beginPath();
-    for (i = 0; i <= SEG; i++) { var a = PR[i]; if (i === 0) g.moveTo(a.cx - a.half, a.y); else g.lineTo(a.cx - a.half, a.y); }
-    for (i = SEG; i >= 0; i--) { var b = PR[i]; g.lineTo(b.cx + b.half, b.y); }
-    g.closePath(); g.fill();
-
-    /* Полосатый бордюр. На идеально прямой дороге разметка по центру — единственный
-       источник скорости, и его мало: обочина, бегущая мимо, читается куда сильнее.
-       Фаза привязана к ln.dash — тому же счётчику, что и пунктир. */
-    for (i = 0; i < SEG; i++) {
-      var ra = PR[i], rb = PR[i + 1];
-      /* Дальние сегменты у точки схода занимают доли пикселя — рисовать их незачем.
-         Отсекаем по экранной высоте отрезка: это снимает примерно треть заливок. */
-      if (ra.p <= 0.001 && rb.p <= 0.001) continue;
-      if (rb.y - ra.y < 0.7) continue;
-      g.fillStyle = ((i + Math.floor(ln.dash)) % 2) ? '#e8402f' : '#f7f2ea';
-      for (var sd = -1; sd <= 1; sd += 2) {
-        g.beginPath();
-        g.moveTo(ra.cx + sd * ra.half, ra.y);
-        g.lineTo(ra.cx + sd * (ra.half + 20 * S * ra.k), ra.y);
-        g.lineTo(rb.cx + sd * (rb.half + 20 * S * rb.k), rb.y);
-        g.lineTo(rb.cx + sd * rb.half, rb.y);
-        g.closePath(); g.fill();
-      }
-    }
-
-    /* Кромка сужается к горизонту, как и всё остальное: постоянные 6*S у точки схода
-       выходили толще самой полосы. Рисуем отрезками, каждый со своей толщиной. */
-    /* Кромка сужается к горизонту, но обводить каждый из сорока отрезков отдельно
-       дорого. Группируем в четыре ступени толщины: на глаз это та же плавность,
-       а вызовов stroke() восемь вместо восьмидесяти. */
-    g.strokeStyle = '#f2f6fb'; g.lineCap = 'round';
-    for (var side = -1; side <= 1; side += 2) {
-      for (var step = 0; step < 4; step++) {
-        g.lineWidth = Math.max(1.2 * S, 6 * S * (0.14 + step * 0.29));
-        g.beginPath();
-        var open = false;
-        for (i = 0; i <= SEG; i++) {
-          var c = PR[i];
-          var bucket = Math.min(3, Math.max(0, Math.floor(c.k * 4)));
-          if (bucket !== step) { open = false; continue; }
-          if (!open) { g.moveTo(c.cx + side * c.half, c.y); open = true; }
-          else g.lineTo(c.cx + side * c.half, c.y);
-          if (i > 0 && Math.min(3, Math.max(0, Math.floor(PR[i - 1].k * 4))) === step) { /* уже соединено */ }
-        }
-        g.stroke();
-      }
-    }
-    g.lineCap = 'butt';
-    g.fillStyle = 'rgba(255,255,255,.85)';
-    for (i = 0; i < 16; i++) {
-      var z0 = (((i - ln.dash) % 16) + 16) % 16 / 16, z1 = Math.min(1, z0 + 0.035);
-      laneProjTo(z1, lpA); laneProjTo(z0, lpB);
-      for (var j = 0; j < 2; j++) {
-        var l = j ? 0.5 : -0.5;
-        var ax = lpA.cx + l * lpA.half * LN.laneK, bx2 = lpB.cx + l * lpB.half * LN.laneK;
-        g.beginPath(); g.moveTo(ax - 3 * S * lpA.k, lpA.y); g.lineTo(ax + 3 * S * lpA.k, lpA.y);
-        g.lineTo(bx2 + 4 * S * lpB.k, lpB.y); g.lineTo(bx2 - 4 * S * lpB.k, lpB.y); g.closePath(); g.fill();
-      }
-    }
-    // массив уже упорядочен по спавну: дальние впереди, ближние в конце — сортировать не нужно
-    for (i = 0; i < ln.objs.length; i++) {
-      var o = ln.objs[i], p = laneProj(o.z);
-      if (p.p <= 0.001) continue;
-      var hpx = laneH(o, p.k), x = p.cx + o.lane * p.half * LN.laneK + (o.fx || 0) * p.k;
-      var y = o.sky ? p.y - (140 + (o.ph % 1) * 90) * S * p.k - 40 * S
-            : o.air ? p.y - o.air * S * p.k
-            : p.y + 4 * S * p.k;
-      if (o.fy) y -= o.fy * p.k;
-      var a = clamp(1 + o.z / 0.28, 0, 1);                  // на выезде гаснет, а не пропадает хлопком
-      if (o.done === 'take' || (o.done === 'over' && o.pop)) continue;   // лопнувший шарик не должен лететь дальше целым
-      if (state === 'lesson' && o !== les.obj && LESSON_HIDE[o.t]) continue;
-      g.save(); g.globalAlpha = a;
-      if (!o.sky) {
-        /* Тень — единственная подсказка «объект близко», а раньше она пряталась под спрайтом.
-           Ниже, шире, у камеры темнее и пульсирует: это и подсказка дистанции, и таймер прыжка. */
-        var near0 = o.z < 0.35, pu = near0 ? 1 + 0.12 * Math.sin(T * 12) : 1;
-        g.save(); g.globalAlpha = a * (near0 ? 0.45 : 0.32); g.fillStyle = '#000';
-        /* Тень была 1,24 ширины объекта (0,62 полуоси × 2) — шире самого предмета.
-           И одной высоты у камеры и у горизонта. Теперь 0,86 ширины и высота от глубины. */
-        var shw = (o.slow ? hpx * 1.9 : sprW(o.t, hpx)) * 0.43 * pu;
-        g.beginPath(); g.ellipse(x, p.y + 10 * S * p.k, shw, Math.max(2 * S, shw * 0.3), 0, 0, TAU);
-        g.fill(); g.restore();
-      }
-      if (o.slow) drawRearCar(x, y, hpx * 1.9, hpx, 0, false, o.col);
-      else {
-        var fo = { sx: laneFace(o, x) };
-        if (o.fly) fo.rot = o.frotA || 0;
-        spr(frameOf(o.t, o.ph), x, y, hpx, withMove(o.t, o.ph, hpx, fo));
-      }
-      g.restore();
-    }
+    laneGround(hy);
     /* Скоростные штрихи от точки схода — единственная безопасная для дошкольника подсказка
        скорости: она не двигает кадр, в отличие от тряски и наплыва камеры. */
     var r0 = clamp((ln.spd - LN.spd0) / (LN.spdMax - LN.spd0), 0, 1);
     if (r0 > 0.35) {
       g.save(); g.globalAlpha = (r0 - 0.35) * 0.5; g.strokeStyle = '#ffffff'; g.lineWidth = 2.5 * S;
       for (var q3 = 0; q3 < 8; q3++) {
-        var ph3 = ((ln.t * (0.9 + r0) + q3 * 0.125) % 1), zz = 1 - ph3;
-        var pa = laneProjTo(zz, lpA), pb2 = laneProjTo(Math.max(-0.2, zz - 0.06), lpB);
-        var lx = (q3 % 2 ? 1 : -1) * (0.86 + (q3 % 3) * 0.06);
-        g.beginPath(); g.moveTo(pa.cx + lx * pa.half, pa.y); g.lineTo(pb2.cx + lx * pb2.half, pb2.y); g.stroke();
+        var ph3 = ((ln.t * (0.9 + r0) + q3 * 0.125) % 1), zz = 0.6 * (1 - ph3) - 0.05;
+        var pa = laneViewTo(zz + 0.02, lpA), pb2 = laneViewTo(zz, lpB);
+        var lx = (q3 % 2 ? 1 : -1) * (1.3 + (q3 % 3) * 0.3);
+        g.beginPath(); g.moveTo(pa.cx + lx * pa.half, pa.y - 30 * S * pa.k); g.lineTo(pb2.cx + lx * pb2.half, pb2.y - 30 * S * pb2.k); g.stroke();
       }
       g.restore();
     }
-    var near = laneProj(0), cx = near.cx + ln.x * near.half * LN.laneK;
-    drawRearShadow(cx, H * LN.carY, LN.carW * S, ln.y);
-    /* На удар кузов приседает и клюёт вниз — это заметно не хуже тряски кадра,
-       но не двигает весь мир и не нарушает возрастное правило. */
-    var squat = (ln.gas ? 0.96 : 1) * (1 - ln.kick * 0.10);
-    drawRearCar(cx, H * LN.carY - ln.y + ln.kick * 10 * S, LN.carW * S, LN.carH * S * squat,
-                clamp(Lane.steer(), -1, 1) - ln.x, ln.hitT > 0 && Math.floor(ln.t * 5) % 2 === 0, null, ln);   // 2,5 вспышки в секунду — в пределах правила о трёх
     drawParts(false);
   },
   draw: function (dt) {

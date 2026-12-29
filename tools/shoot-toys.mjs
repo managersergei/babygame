@@ -48,6 +48,12 @@ const WORLD = {
   /* новое: то, во что 3D переодевает место (ALT и низкий ряд в updProps) */
   houseB: ["houseB", 0.12, 400, 512], houseD: ["houseD", 0.12, 560, 512], cloud: ["cloud", 0, 520, 385, 1],
   mesa: ["mesa", 0.4, 400, 400], adobe: ["adobe", 0.15, 512, 512], aut: ["aut", 0.3, 460, 512], cactus: ["cactus", 0.1, 260, 360], crystal: ["crystal", 0.2, 260, 320], palmlet: ["palmlet", 0.2, 320, 280], bushA: ["bushA", 0, 400, 260],
+  /* местные дома и мелочь обочины: «руль» и лужайка перед дорогой. Ширина 0 — рамка по модели, высота задана */
+  barn: ["barn", 0.12, 0, 360], stilt: ["stilt", 0.12, 0, 400], hut: ["hut", 0.12, 0, 360], dome: ["dome", 0.12, 0, 300], cabin: ["cabin", 0.12, 0, 360], tent: ["tent", 0.12, 0, 320], lamp: ["lamp", 0, 0, 420], tree3: ["tree3", 0.3, 0, 460],
+  stump: ["stump", 0.3, 0, 180], tulip: ["tulip", 0, 0, 200], rock: ["rock", 0.4, 0, 150], fern: ["fern", 0.2, 0, 200], planter: ["planter", -0.2, 0, 180], bench: ["bench", -0.2, 0, 180], hydrant: ["hydrant", 0, 0, 180],
+  shell: ["shell", 0.3, 0, 90, 0, 0.4], starfish: ["starfish", 0.3, 0, 80, 0, 0.6], drift: ["drift", 0, 0, 110], dry: ["dry", 0.2, 0, 160], crater: ["crater", 0, 0, 90, 0, 0.35],
+  /* попутные машины «руля» сзади — четыре цвета TRAFFIC (33-lane.js) */
+  auto0: ["auto#0", HP, 0, 300, 0, 0.3], auto1: ["auto#1", HP, 0, 300, 0, 0.3], auto2: ["auto#2", HP, 0, 300, 0, 0.3], auto3: ["auto#3", HP, 0, 300, 0, 0.3],
   /* дальний план: белое, игра красит под место (умножением, как instanceColor в 3D) */
   far_hill: ["far_hill", 0, 640, 126, 3, 0], far_peak: ["far_peak", 0.3, 420, 185, 0, 0], far_fir: ["far_fir", 0.4, 220, 400, 0, 0.1], far_round: ["far_round", 0.4, 260, 400, 0, 0.1], far_jungle: ["far_jungle", 0.3, 320, 400, 0, 0.1], far_city: ["far_city", 0.12, 260, 420, 0, 0.1]
 };
@@ -135,6 +141,12 @@ function shootWorld(poses, kind, ry, W, H, mid, tilt, SIDE, Q) {
     for (var r2 = 0; r2 < 7; r2++) for (var cc = 0; cc < 3; cc++) P.push(part(box(0.18, 0.12, 0.02), '#ffe9a8', [-0.28 + cc * 0.28, 0.17 + r2 * 0.21, 0.455]));
   }
   else if (b[0] === 'cloud') P = [[-1.8, 0, 0.8], [-0.8, 0.45, 1.05], [0.25, 0.85, 1.25], [1.2, 0.3, 1], [2, 0, 0.7], [0.2, -0.05, 1]].map(function (q, m) { return part(ico(q[2], 1), '#ffffff', [q[0], q[1], hash(m) * 0.4], [0, m * 1.3, 0], [1.08, 0.88, 0.9]); });      // как M.cloud в buildDecor()
+  else if (b[0] === 'auto') {                                             // как autoParts() в 33b-lane3d.js: без глаз, с фонарями и номером
+    var tc = TRAFFIC[+b[1]];
+    P = PP.car_red.slice(0, -8).map(function (q) { return q.c === '#ff3f4a' ? { g: q.g, c: tc[0], fn: q.fn } : q; }).concat([
+      part(box(0.05, 0.13, 0.2), '#ff3b3b', [-0.96, 0.5, -0.31]), part(box(0.05, 0.13, 0.2), '#ff3b3b', [-0.96, 0.5, 0.31]),
+      part(box(0.05, 0.1, 0.26), '#f2f6fb', [-0.98, 0.4, 0]), part(box(0.05, 0.05, 0.86), tc[1], [-0.965, 0.6, 0])]);
+  }
   if (!P) throw new Error('нет модели ' + kind);
   return P;
   }
@@ -155,6 +167,7 @@ function shootWorld(poses, kind, ry, W, H, mid, tilt, SIDE, Q) {
   var ox = (or.x + 1) / 2 * SIDE, oy = (1 - or.y) / 2 * SIDE, w, h, k;
   if (mid === 3) y1 = Math.round(oy) - 1;
   if (mid === 2) { h = Math.max(ox - x0, x1 - ox, oy - y0, y1 - oy) + 2; x0 = ox - h; y0 = oy - h; w = h = 2 * h; } else { w = x1 - x0 + 1; h = y1 - y0 + 1; }
+  if (!W) W = Math.ceil(w * H / h);
   k = Math.min(W / w, H / h);
   var dx = (W - w * k) / 2, dy = mid === 1 ? (H - h * k) / 2 : H - h * k;
   return raw.map(function (c) {
@@ -195,6 +208,19 @@ function shootCar(id, W, H, SIDE, Q) {
     return { name: id + V[n][0], w: W, h: H, fill: Math.round(w) + '×' + Math.round(h), png: r.toDataURL('image/png'), webp: r.toDataURL('image/webp', Q) };
   });
 }
+/* Внутри Hero3D: герой со спины, как его видит камера 3D-«руля»: 11 м позади, 4,3 м над дорогой, рост трака 2,67 м. Лица не видно. */
+function shootBack(id, H, SIDE, Q) {
+  var h = make(id, 1, null), sc = new T3.Scene(), d = new T3.DirectionalLight('#ffffff', 2.3), cam = new T3.PerspectiveCamera(24, 1, 0.1, 50), x, y, x0 = SIDE, y0 = SIDE, x1 = -1, y1 = -1;
+  h.g.rotation.y = Math.PI; h.g.traverse(function (e) { if (e.isMesh && e.geometry.type === 'ExtrudeGeometry') e.visible = false; });
+  h.eyes.concat(h.mouth, h.oh).forEach(function (e) { e.visible = false; });
+  sc.add(h.holder); sc.add(new T3.HemisphereLight('#ffffff', SHOT_GROUND, 1.7)); d.position.set(3.4, 9, 5.2); sc.add(d);
+  cam.position.set(0, 4.3 / 2.67, 11 / 2.67); cam.lookAt(0, 0.45, 0);
+  var c = frameOf3(sc, cam, SIDE, SIDE), a = c.getContext('2d').getImageData(0, 0, SIDE, SIDE).data; h.dispose();
+  for (y = 0; y < SIDE; y++) for (x = 0; x < SIDE; x++) if (a[(y * SIDE + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x0 < 4 || x1 > SIDE - 5 || y0 < 4 || y1 > SIDE - 5) throw new Error(id + ': модель не влезла в кадр съёмки');
+  var w = x1 - x0 + 1, hh = y1 - y0 + 1, r = document.createElement('canvas'), g2 = r.getContext('2d'); r.width = Math.round(w * H / hh); r.height = H; g2.imageSmoothingQuality = 'high'; g2.drawImage(c, x0, y0, w, hh, 0, 0, r.width, H);
+  return { w: r.width, h: H, png: r.toDataURL('image/png'), webp: r.toDataURL('image/webp', Q) };
+}
 /* Внутри Hero3D: колесо, как лежит в 3D-ремонте (wheelShot), по центру рамки — картинка крутится вокруг середины. */
 function shootWheel(id, HI, SIDE, Q) {
   var h = make(id, 1, null), w = h.wheels[0], o = new T3.Group(), sc = new T3.Scene(), d = new T3.DirectionalLight('#ffffff', 2.3), hw = 0.34, cam = new T3.OrthographicCamera(-hw, hw, hw, -hw, 0.1, 50);
@@ -218,13 +244,15 @@ const server = spawn("python3", ["-m", "http.server", String(PORT), "--bind", "1
 process.on("exit", () => server.kill());
 for (let i = 0; i < 40; i++) { try { if ((await fetch(B + "sw.js")).ok) break; } catch {} await new Promise(r => setTimeout(r, 250)); }
 
-const ANCHOR = "function prop(kind, col) {", src = readFileSync(join(ROOT, "index.html"), "utf8");
-if (src.split(ANCHOR).length !== 2) { console.error("якорь съёмки в index.html не один: " + ANCHOR); process.exit(1); }
+const ANCHOR = "function prop(kind, col) {", cfg = JSON.parse(readFileSync(join(ROOT, "src/build.json"), "utf8"));
+/* Страница — прямо из src/: в собранном index.html пробелы сняты, и якоря там другие. */
+const src = readFileSync(join(ROOT, cfg.template), "utf8").replace("<!--BUILD:JS-->", () => "var BUILD_ID = 'shoot';\n" + cfg.js.map(f => readFileSync(join(ROOT, "src/js", f), "utf8")).join("\n"));
+if (src.split(ANCHOR).length !== 2) { console.error("якорь съёмки в src/ не один: " + ANCHOR); process.exit(1); }
 const ANCH2 = "return { wheelShot: wheelShot,";
-if (src.split(ANCH2).length !== 2) { console.error("якорь съёмки героя в index.html не один: " + ANCH2); process.exit(1); }
+if (src.split(ANCH2).length !== 2) { console.error("якорь съёмки героя в src/ не один: " + ANCH2); process.exit(1); }
 const YAWS = {};                                    // разворот к зрителю, рад; нет в списке — 0,8, как в 3D-поездке (P3.heroYaw)
 const html = src.replace(ANCHOR, () => "window.__shoot = " + shoot + ";\nwindow.__shootTrain = " + shootTrain + ";\nwindow.__shootWorld = " + shootWorld + ";\n" + ANCHOR)
-  .replace(ANCH2, () => `var YAWS = ${JSON.stringify(YAWS)};\nwindow.__shootCar = ${shootCar};\nwindow.__shootWheel = ${shootWheel};\n${ANCH2}`);
+  .replace(ANCH2, () => `var YAWS = ${JSON.stringify(YAWS)};\nwindow.__shootCar = ${shootCar};\nwindow.__shootWheel = ${shootWheel};\nwindow.__shootBack = ${shootBack};\n${ANCH2}`);
 
 const chromium = await loadChromium();
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -237,7 +265,7 @@ await p.waitForFunction(() => window.__shoot && window.__bg && window.__bg().p3d
 
 /* Куда класть: имя уже есть в игре — на его место, новое — рядом с роднёй. */
 const paths = JSON.parse(readFileSync(join(ROOT, "assets/paths.js"), "utf8").match(/\{.*\}/s)[0]);
-const NEWDIR = n => "world/" + (/^(aut|cactus|palmlet|bushA|crystal|far_(fir|round|jungle|hill|peak))$/.test(n) ? "nature/" : /^(sail|house[BD]|adobe|mesa|far_city)$/.test(n) ? "places/" : /^wheel/.test(n) ? "road/" : /^paint/.test(n) ? "pickups/" : "vehicles/");
+const NEWDIR = n => /_back$/.test(n) ? "cars/players/" : /^auto/.test(n) ? "cars/traffic/" : "world/" + (/^(tree3|stump|tulip|rock|fern|shell|starfish|drift|dry|aut|cactus|palmlet|bushA|crystal|far_(fir|round|jungle|hill|peak))$/.test(n) ? "nature/" : /^(barn|stilt|hut|dome|cabin|tent|crater|sail|house[BD]|adobe|mesa|far_city)$/.test(n) ? "places/" : /^(wheel|lamp|planter|bench|hydrant)/.test(n) ? "road/" : /^paint/.test(n) ? "pickups/" : "vehicles/");
 function save(name, im, note = "") {
   const kb = {}, to = OUT ? join(OUT, name) : join(ROOT, "assets", paths[name] || NEWDIR(name) + name);
   mkdirSync(dirname(to), { recursive: true });
@@ -253,7 +281,8 @@ for (const n in WORLD) if (want(n)) {
   const [k, ry, W, H, mid = 0, tilt = 0.21] = WORLD[n], ps = POSES[n] || [""];
   (await p.evaluate(a => window.__shootWorld(...a), [ps, k, ry, W, H, mid, tilt, SIDE, Q])).forEach((im, i) => save(n + ps[i], im, im.note));
 }
-for (const id in CARS) if (want(id)) for (const im of await p.evaluate(a => window.__shootCar(...a), [id, ...CARS[id], 2000, Q])) save(im.name, im, `, модель ${im.fill}`);
+for (const id in CARS) if (want(id) && !ONLY.includes(id + "_back")) for (const im of await p.evaluate(a => window.__shootCar(...a), [id, ...CARS[id], 2000, Q])) save(im.name, im, `, модель ${im.fill}`);
+for (const id in CARS) if (want(id + "_back")) save(id + "_back", await p.evaluate(a => window.__shootBack(...a), [id, 420, SIDE, Q]));
 for (const n in TRAIN) if (want(n)) save(n, await p.evaluate(a => window.__shootTrain(...a), [TRAIN[n][0], TRAIN[n][1], TILT, 170, 420, 440, 0.25, Q]));
 for (const id in CARS) { const nm = id === "monster" ? "wheel" : "wheel_" + id; if (want(nm)) save(nm, await p.evaluate(([id, H, S, Q]) => {
   const c = window.__shootWheel(id, H, S, Q), a = c.getContext("2d").getImageData(0, 0, S, S).data; let m = 0;

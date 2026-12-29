@@ -96,7 +96,7 @@ function drawSky() {
     return q;
   });
   g.fillStyle = sky; g.fillRect(0, 0, W, roadTop() + 2 * S);
-  if (t.sun) spr('sun', W * 0.87, 160 * S + Math.sin(T * 0.7) * 6 * S, 118 * S, { mid: true });
+  if (t.sun) spr('sun', W * (H < 500 ? 0.765 : 0.87), (H < 500 ? 84 : 160) * S + Math.sin(T * 0.7) * 6 * S, 118 * S, { mid: true });
   else {
     /* Звёзды были приклеены к экрану: дорога ехала, небо стояло. Даём им
        собственный медленный параллакс — как самому дальнему слою. */
@@ -247,14 +247,30 @@ var PROP_H = { car_red:76, cow:101, horse:111, chicken:39, fence:46, haystack:88
                loc_umbrella:151, loc_jungle:263, loc_monkey:64, loc_rock:98, loc_rocket:263,
                loc_fir:260, loc_snowman:105, cat:49, dog:53, bunny:47, mushroom:85,
                chest:57, sheep:79, bus:118, ambulance:112, excavator:122, tractor:118,
-               garbage:116, tow:114, master:117, aut:244, adobe:207, mesa:130, houseB:275, houseD:230 };
+               garbage:116, tow:114, master:117, aut:244, adobe:207, mesa:130, houseB:275, houseD:230,
+               barn:245, stilt:224, hut:209, dome:160, cabin:192, tent:175, lamp:213, tree3:230, crater:26 };
 /* Место переодевает ряд, как ALT и низкий ряд в 3D: в пустыне глинобитный дом и столовая гора, осенью рыжее дерево, у дороги — своё растение. */
 var LOOK = { 'деревня': { house:'houseB' }, 'закат': { house:'houseD', tree:'aut', bush:'bushA' }, 'пустыня': { house:'adobe', loc_rock:'mesa', bush:'cactus' },
-             'космос': { bush:'crystal' }, 'пляж': { bush:'palmlet' }, 'зима': { bush:'loc_fir' } };
+             'космос': { house:'dome', bush:'crystal' }, 'пляж': { house:'stilt', tree:'loc_palm', bush:'palmlet' }, 'зима': { house:'cabin', tree:'loc_fir', bush:'loc_fir' },
+             'город': { house:'loc_tower' }, 'джунгли': { house:'hut', tree:'loc_jungle' } };
+/* Чем живёт место, как ROW и LOW в 3D (33b-lane3d.js): дома, деревья и жители вдоль «руля»; мелочь у обочины и на лужайке поездки. */
+var PLACE = {
+  'деревня': ['house tree houseB barn cow tree3 haystack windmill tree horse', 'bush tulip daisies stump rock mushroom'],
+  'город':   ['loc_tower lamp loc_shop tree lamp loc_tower tree3 bus lamp loc_shop dog', 'planter bench hydrant planter bush'],
+  'пляж':    ['loc_palm stilt loc_umbrella loc_palm chest stilt loc_umbrella loc_palm', 'palmlet shell rock starfish palmlet'],
+  'джунгли': ['loc_jungle hut loc_palm loc_monkey loc_jungle hut fern', 'fern mushroom rock tulip fern'],
+  'закат':   ['houseD aut mushroom house aut haystack', 'bushA mushroom stump rock daisies'],
+  'космос':  ['loc_rocket crystal dome loc_rock crystal dome crater', 'crystal crater loc_rock'],
+  'зима':    ['cabin loc_fir loc_snowman loc_fir bunny cabin loc_fir', 'loc_fir drift stump drift rock'],
+  'луг':     ['tree horse tree3 cow tree haystack bush tree3 mushroom', 'tulip bush mushroom daisies rock'],
+  'пустыня': ['adobe cactus tent mesa adobe cactus mesa', 'cactus rock dry mesa']
+};
 /* Полуширина пятна на земле: у дерева и зонтика — по стволу, а не по кроне. */
 function footW(nm, h) { return sprW(nm, h) * (/tree|aut|palm|jungle|umbr|fir/.test(nm) ? 0.2 : /mill|tower|rocket/.test(nm) ? 0.3 : 0.42); }
 function look(nm) { var a = LOOK[TH().name]; return a && a[nm] || nm; }
-var LOW_H = { bush:134, bushA:74, cactus:78, crystal:60, palmlet:70, loc_fir:88 };
+var LOW_H = { bush:134, bushA:74, cactus:78, crystal:60, palmlet:70, loc_fir:88, stump:40, tulip:46, rock:38, fern:56, planter:46, bench:46, hydrant:46, shell:20, starfish:16, drift:32, dry:42, crater:24,
+              mushroom:62, daisies:54, loc_rock:52, mesa:44 };
+function lowH(nm) { return LOW_H[nm] || PROP_H[nm] || 60; }
 /* Переезд. Рельсы уходят от горизонта на зрителя и пересекают дорогу целиком,
    поезд идёт по ним наискось — сверху вниз, а не вдоль дороги. */
 function railGeom(sx) {
@@ -285,6 +301,7 @@ function drawRail(o, sx) {
   var hl = tinted('far_hill', mix(TH().grass, '#1c3a2a', 0.06));                   // холм с тоннелем: поезд выходит из него, а не из воздуха
   if (hl) g.drawImage(hl, G.x0 - 136 * S, roadTop() - 142 * S, 300 * S, 144 * S);
   lazyImg('wagon'); lazyImg('tunnel'); trainSpr('tunnel', G, 0, 0);
+  g.save(); g.beginPath(); g.rect(0, GY + 236 * S, W, H); g.clip(); strip(0, 0, 40, 96, mix(TH().grass, '#1a1230', 0.1)); g.restore();      // лужайка стекает к зрителю вместе с путём
   g.globalAlpha = 0.55; strip(0, 0, 24, 40, '#93856c'); g.globalAlpha = 1;
   g.fillStyle = '#6b5a45';
   P.forEach(function (q) {
@@ -447,7 +464,7 @@ function drawProps() {
   rowPrune('far'); rowPrune('near');
 }
 function drawClouds() {
-  if (bg3Ready()) return;
+  if (bg3Ready() || !TH().sun) return;                      // в космосе облаков нет
   /* Собственный ветер: слой облаков раньше двигался только вместе с машинкой,
      и на всех стартовых экранах мир стоял стоп-кадром. ~11*S px/с — это дрейф,
      облако пересекает кадр примерно за две минуты. */
@@ -494,47 +511,103 @@ function drawRoad() {
   });
   g.fillRect(0, gt - 10 * S, W, 36 * S);
   forest(t, gt);
+  var y0 = GY + 62 * S, x, i, per = 130;                                    // ближний край асфальта
   g.fillStyle = grd('road', function (th) {
-    var q = g.createLinearGradient(0, top, 0, H);
-    q.addColorStop(0, th.road[0]); q.addColorStop(1, th.road[1]);
+    var q = g.createLinearGradient(0, top, 0, y0);
+    q.addColorStop(0, mix(th.road[0], th.road[1], 0.35)); q.addColorStop(1, th.road[0]);
     return q;
   });
-  g.fillRect(0, top, W, H - top);
-  g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(0, top, W, 3 * S);
-  /* Тень от обочины на асфальт: без неё дорога начиналась ровной линией и читалась
-     как приклеенная плита. */
-  var edge = g.createLinearGradient(0, top, 0, top + 26 * S);
-  edge.addColorStop(0, 'rgba(0,0,0,.20)'); edge.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = edge; g.fillRect(0, top, W, 26 * S);
-  /* Накатанные колеи: две широкие светлые полосы вдоль движения. */
-  g.save(); g.globalAlpha = 0.055; g.fillStyle = '#ffffff';
-  g.fillRect(0, top + (H - top) * 0.30, W, (H - top) * 0.13);
-  g.fillRect(0, top + (H - top) * 0.62, W, (H - top) * 0.15);
-  g.restore();
-  g.fillStyle = 'rgba(255,255,255,.85)';
-  var per = 150 * S, off = carX % per;
-  for (var x = -per; x < W + per; x += per) g.fillRect(x - off, GY + 62 * S, 76 * S, 9 * S);
-  drawNearSide(t);
+  g.fillRect(0, top, W, y0 - top + S);
+  g.fillStyle = grd('edge', function () {                                   // тень бордюра на асфальте
+    var q = g.createLinearGradient(0, top + 10 * S, 0, top + 24 * S);
+    q.addColorStop(0, 'rgba(0,0,0,.22)'); q.addColorStop(1, 'rgba(0,0,0,0)'); return q;
+  });
+  g.fillRect(0, top + 10 * S, W, 14 * S);
+  curb(top - 4 * S, 8, 6); curb(y0, 9, 7);
+  g.fillStyle = '#f4f4ee'; g.beginPath();
+  for (i = gFrom(per); (x = gx(i * per * S, GY + 34 * S)) < W; i++) {
+    var x2 = gx(i * per * S, GY + 39 * S), k = gk(GY + 34 * S) * 66 * S, k2 = gk(GY + 39 * S) * 66 * S;
+    g.moveTo(x, GY + 34 * S); g.lineTo(x + k, GY + 34 * S); g.lineTo(x2 + k2, GY + 39 * S); g.lineTo(x2, GY + 39 * S);
+  }
+  g.fill();
+  nearLawn(t, y0 + 16 * S);
 }
 
-/* Ближняя обочина. Раньше нижняя треть кадра была ровной серой плитой — теперь у дороги
-   виден край, и слой едет быстрее остальных, отчего появляется глубина. */
-function drawNearSide(t) {
-  var y = H - 54 * S;
-  g.save();
-  g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(0, y, W, H - y);
-  g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(0, y, W, 5 * S);
-  g.fillStyle = t.grass; g.globalAlpha = 0.9;
-  g.fillRect(0, H - 16 * S, W, 16 * S);
-  g.globalAlpha = 1;
-  /* Отражатели. Слой шёл со скоростью 1,55 — быстрее самой дороги, а чередование
-     двух контрастных цветов давало в фиксированной точке экрана до дюжины смен в
-     секунду. Теперь скорость дороги и одна краска с мягкой разницей в яркости. */
-  layer(1.0, 120 * S, function (x, i) {
-    g.fillStyle = i % 2 ? 'rgba(255,217,61,.95)' : 'rgba(255,217,61,.6)';
-    g.fillRect(x, y + 14 * S, 16 * S, 7 * S);
+/* Земля от дороги к зрителю — в перспективе, как в 3D: чем ниже строка, тем крупнее и быстрее. На линии колёс (GY) масштаб ровно 1,
+   поэтому предметы, бордюр и лужайка едут вместе. gk — масштаб строки, gx — где на экране точка мира X. */
+function gk(y) { return 1 + (y - GY) / (330 * S); }
+function gx(X, y) { return W / 2 + (X - carX) * gk(y); }
+function gFrom(per) { return Math.floor((carX - W * 0.7) / (per * S)); }
+/* Красно-белый бордюр: верхняя грань и лицевая, темнее. */
+function curb(y, h, f) {
+  var y1 = y + h * S, y2 = y1 + f * S, i, x;
+  g.fillStyle = '#ffffff'; g.fillRect(0, y, W, y2 - y);
+  g.fillStyle = '#e63946'; g.beginPath();
+  for (i = Math.floor(gFrom(44) / 2) * 2; (x = gx(i * 44 * S, y)) < W + 60 * S; i += 2) {
+    var a = gx(i * 44 * S, y1), b = gx((i + 1) * 44 * S, y1);
+    g.moveTo(x, y); g.lineTo(gx((i + 1) * 44 * S, y), y); g.lineTo(b, y1); g.lineTo(b, y2); g.lineTo(a, y2); g.lineTo(a, y1);
+  }
+  g.fill();
+  g.fillStyle = 'rgba(30,10,40,.2)'; g.fillRect(0, y1, W, y2 - y1);
+}
+/* Пучки травы гранями: три клина, правая половина каждого темнее. Все — двумя заливками. */
+function blades(list, col) {
+  for (var n = 0; n < 2; n++) {
+    g.fillStyle = mix(col, n ? '#0c2a18' : '#ffffff', n ? 0.34 : 0.04); g.beginPath();
+    list.forEach(function (q) {
+      for (var j = -1; j < 2; j++) {
+        var x = q[0] + j * q[2] * 0.3, h = q[2] * (j ? 0.72 : 1), tx = x + j * q[2] * 0.34, w = q[2] * 0.17;
+        g.moveTo(tx, q[1] - h); g.lineTo(x + (n ? w : -w), q[1]); g.lineTo(x, q[1]);
+      }
+    });
+    g.fill();
+  }
+}
+/* Лужайка перед дорогой: трава, песок, снег или плитка места, на ней — его мелочь (PLACE), ниже — срез земли. Что стоит на месте,
+   решается, пока оно за краем кадра: при смене места предметы не подменяются на глазах. */
+var EARTH = { 'зима': '#8fa3bd', 'город': '#6d737e', 'космос': '#3d3763', 'пляж': '#c9a468', 'пустыня': '#a8733c' }, LAWN = {};
+function nearLawn(t, y) {
+  var yE = GY + 236 * S, yF = yE + 46 * S, i, r, x, q, row, city = t.name === 'город', list = [], rails = objs.filter(function (o) { return o.t === 'rail'; });
+  g.fillStyle = grd('lawn', function (th) {
+    var c = th.grass, l = g.createLinearGradient(0, y, 0, yE);
+    l.addColorStop(0, mix(c, '#000000', 0.05)); l.addColorStop(1, c); return l;
   });
-  g.restore();
+  g.fillRect(0, y, W, yE - y + S);
+  g.fillStyle = mix(t.grass, '#1a1230', 0.22); g.fillRect(0, yE, W, yF - yE);
+  if (H > yF) {
+    q = EARTH[t.name] || '#8a5a38';
+    g.fillStyle = q; g.fillRect(0, yF, W, H - yF);
+    g.fillStyle = mix(q, '#1a0f14', 0.28); g.beginPath();                    // камешки в срезе
+    for (i = gFrom(120); (x = gx(i * 120 * S, yE)) < W + 60 * S; i++) {
+      var yy = yF + (26 + h1r(i * 5.7) * 80) * S, w = (12 + h1r(i * 2.2) * 16) * S; x += h1r(i * 3.3) * 90 * S;
+      g.moveTo(x - w, yy); g.lineTo(x - w * 0.4, yy - w * 0.6); g.lineTo(x + w * 0.7, yy - w * 0.5); g.lineTo(x + w, yy + w * 0.2); g.lineTo(x, yy + w * 0.5);
+    }
+    g.fill();
+  }
+  if (city) {                                                               // тротуар: швы плиток сходятся вдаль
+    g.strokeStyle = mix(t.grass, '#20242c', 0.35); g.lineWidth = 2 * S; g.beginPath();
+    for (i = gFrom(84); (x = gx(i * 84 * S, y)) < W + 84 * S; i++) { g.moveTo(x, y); g.lineTo(gx(i * 84 * S, yE), yE); }
+    [y + 42 * S, y + 94 * S].forEach(function (l) { g.moveTo(0, l); g.lineTo(W, l); });
+    g.stroke();
+  }
+  function free(x, yy) { return !rails.some(function (o) { return Math.abs(railAt(railGeom(scr(o)), 0.6 + (yy - GY) / (170 * S))[0] - x) < 170 * S; }); }
+  if (!city && t.name !== 'космос') for (i = gFrom(52); i * 52 * S < carX + W * 0.6; i++) {
+    r = h1r(i * 1.7); if (r < 0.42) continue;
+    q = y + (24 + h1r(i * 2.9) * 126) * S; x = gx((i + r) * 52 * S, q);
+    if (free(x, q)) list.push([x, q, (15 + r * 16) * S * gk(q)]);
+  }
+  blades(list, t.grass);
+  for (row = 0; row < 2; row++) for (i = gFrom(420); i * 420 * S < carX + W * 0.7; i++) {      // дальний ряд лужайки, потом ближний
+    var id = row + '|' + i + '|' + thForce + '|' + rowEpoch, L = (PLACE[t.name] || PLACE['деревня'])[1].split(' '), s = LAWN[id];
+    r = h1r(i * 3.9 + row * 7.7 + 0.5);
+    if (!s) s = LAWN[id] = { nm: r < 0.2 ? '' : L[Math.floor(h1r(i * 7.1 + row * 3.3) * L.length)] };
+    s.seen = T; q = GY + (row ? 196 + r * 24 : 128 + r * 14) * S; x = gx((i + row * 0.5 + r * 0.3) * 420 * S, q);
+    if (!s.nm || x < -160 * S || x > W + 160 * S || !free(x, q)) continue;
+    var hh = lowH(s.nm) * S * gk(q) * (0.92 + r * 0.16);
+    if (!/crater|starfish|shell/.test(s.nm)) shadow(x, q - 2 * S, sprW(s.nm, hh) * 0.42, 0.2);
+    spr(s.nm, x, q, hh, withMove(s.nm, i, hh, {}));
+  }
+  for (id in LAWN) if (LAWN[id].seen !== T) delete LAWN[id];
 }
 
 /* Высота мяча над землёй: одна формула для отрисовки и для удара. */

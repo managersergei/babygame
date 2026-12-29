@@ -14,15 +14,15 @@ A = os.path.join(BASE, "assets")
 
 # (подпапка, откуда, шаблон имени) — порядок важен: первое совпадение выигрывает
 RULES = [
-    ("cars/players",   "cars",  r"^(monster|fire|race|police)$"),
+    ("cars/players",   "cars",  r"^(monster|fire|race|police)(_back)?$"),
     ("cars/skins",     "cars",  r"^(monster|fire|race|police)_(black|red|yellow|d[123]|w[0-4])$"),
-    ("cars/traffic",   "cars",  r"^(ambulance|bus|excavator|garbage|tractor|tow)$"),
-    ("world/road",     "world", r"^(cone|ramp|pit|puddle|crossing|launchpad|restart|wheel|wheel_(fire|race|police)|door|headlight)$"),
+    ("cars/traffic",   "cars",  r"^(ambulance|bus|excavator|garbage|tractor|tow|auto[0-3])$"),
+    ("world/road",     "world", r"^(cone|ramp|pit|puddle|crossing|launchpad|restart|lamp|planter|bench|hydrant|wheel|wheel_(fire|race|police)|door|headlight)$"),
     ("world/pickups",  "world", r"^(star|coin|chest|apple|balloon|fuel|fuel_empty|paint|paint_(red|yellow))$"),
     ("world/animals",  "world", r"^(cow|horse|chicken|sheep|hedgehog|butterfly|bird|loc_monkey|cat|dog|bunny)$"),
     ("world/monsters", "world", r"^(monster_[a-d](_run)?|robot|master)$"),
-    ("world/nature",   "world", r"^(tree|bush|flower|daisies|haystack|mushroom|loc_palm|loc_fir|loc_jungle|sun|cloud|arch|aut|bushA|cactus|crystal|palmlet|far_(hill|peak|fir|round|jungle))$"),
-    ("world/places",   "world", r"^(house|fence|windmill|loc_tower|loc_shop|loc_rock|loc_rocket|loc_umbrella|loc_snowman|sail|house[BD]|adobe|mesa|far_city)$"),
+    ("world/nature",   "world", r"^(tree|bush|flower|daisies|haystack|mushroom|loc_palm|loc_fir|loc_jungle|sun|cloud|arch|aut|bushA|cactus|crystal|palmlet|tree3|stump|tulip|rock|fern|shell|starfish|drift|dry|far_(hill|peak|fir|round|jungle))$"),
+    ("world/places",   "world", r"^(house|fence|windmill|loc_tower|loc_shop|loc_rock|loc_rocket|loc_umbrella|loc_snowman|sail|house[BD]|adobe|mesa|barn|stilt|hut|dome|cabin|tent|crater|far_city)$"),
     ("world/vehicles", "world", r"^(train|wagon|tunnel|plane|ball)$"),
 ]
 
