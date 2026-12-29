@@ -43,21 +43,10 @@ function tufts(x, y, w, seed) {
   g.stroke();
   g.restore();
 }
-/* Забор пролётом, а не одной секцией: одиночная доска у дороги выглядела случайной. */
+/* Забор пролётом, а не одной секцией: одиночная доска у дороги выглядела случайной. Перекладины в снимке идут от края до края — секции встают встык. */
 function fenceRun(x, y, h, n) {
-  /* Перекладина в спрайте обрывается, не доходя до краёв (замер: 390 столбцов из 640),
-     и составленные встык копии читались как отдельные колья. Прогоняем две сквозные
-     перекладины по всей длине — цвет и высоты взяты из самого спрайта. */
-  var w = sprW('fence', h) * 0.94, x0 = x - (n - 1) / 2 * w - w * 0.5, len = n * w;
-  g.save();
-  g.fillStyle = '#d5ccc4';
-  g.fillRect(x0, y - h * 0.63, len, h * 0.13);
-  g.fillRect(x0, y - h * 0.27, len, h * 0.12);
-  g.fillStyle = 'rgba(120,104,92,.22)';                      // тень под каждой перекладиной
-  g.fillRect(x0, y - h * 0.51, len, h * 0.02);
-  g.fillRect(x0, y - h * 0.16, len, h * 0.02);
-  g.restore();
-  for (var i = 0; i < n; i++) spr('fence', x + (i - (n - 1) / 2) * w, y, h, { alpha: 0.98 });
+  var w = sprW('fence', h);
+  for (var i = 0; i < n; i++) spr('fence', x + (i - (n - 1) / 2) * w, y, h);
 }
 /* Порядок по РЕАЛЬНОЙ глубине основания. Раньше светофор (стоит на асфальте,
    ближе всех) и овца уходили ПОД ежа и цветок, которые стоят у кромки травы
@@ -80,7 +69,7 @@ function drawObjs() {
     if (sx < -500 * S || sx > W + 600 * S) return;
     if (state === 'lesson' && o !== les.obj && LESSON_HIDE[o.t]) return;
     if (o.t === 'ramp') {
-      spr('ramp', sx + o.w * 0.5, GY + 2 * S, o.h * 1.25);
+      spr('ramp', sx + o.w * 0.5, GY + o.h * 0.2, o.h * 1.39);      // скат снимка лёг на скат физики: o.w × o.h
     } else if (o.t === 'star') {
       var bob = Math.sin(o.ph * 2.4) * 10 * S;
       g.save(); g.translate(sx, GY - o.y - bob); g.rotate(Math.sin(o.ph * 1.7) * 0.22);
@@ -100,13 +89,13 @@ function drawObjs() {
       g.save(); g.fillStyle = fgr;
       g.beginPath(); g.arc(sx, GY - fy + 20 * S, frr, 0, TAU); g.fill();
       g.restore();
-      spr('fuel', sx, GY - fy + 48 * S, 90 * S, { rot: Math.sin(o.ph * 1.4) * 0.08 });
+      spr('fuel', sx, GY - fy + 41 * S, 76 * S, { rot: Math.sin(o.ph * 1.4) * 0.08 });
     } else if (o.t === 'balloon') {
       var by = o.y + Math.sin(o.ph * 1.6) * 16 * S;
-      spr('balloon', sx, GY - by + 42 * S, 84 * S, { rot: Math.sin(o.ph * 1.1) * 0.12 });
+      spr('balloon', sx, GY - by + 38 * S, 92 * S, { rot: Math.sin(o.ph * 1.1) * 0.12 });
     } else if (o.t === 'cone') {
       shadow(sx, GY + 4 * S, 20 * S, 0.18);
-      spr('cone', sx, GY - (o.y || 0), 40 * S, { rot: o.rot || 0 });
+      spr('cone', sx, GY - (o.y || 0), 46 * S, { rot: o.rot || 0 });
     } else if (o.t === 'puddle') {
       var pw3 = o.w * 0.52, ph3 = 20 * S, py3 = GY + 16 * S, ph2 = o.ph || 0;   // картинка была шире своей зоны удара
       g.save();
@@ -143,12 +132,12 @@ function drawObjs() {
       g.restore();
     } else if (o.t === 'bird') {
       var fl = Math.sin((o.ph || 0) * 7) * 8 * S;
-      spr(frameOf('bird', o.ph), sx, o.y + fl, 78 * S, withMove('bird', o.ph, 78 * S, { mid: true }));
+      spr(frameOf('bird', o.ph), sx, o.y + fl, 88 * S, withMove('bird', o.ph, 88 * S, { mid: true }));
     } else if (o.t === 'plane') {
       spr('plane', sx, o.y + Math.sin((o.ph || 0) * 1.6) * 7 * S, 96 * S, { mid: true, sx: faceTo('plane', -1) });
     } else if (o.t === 'flower') {
       ground(sx, roadTop() - 8 * S, 16 * S);
-      spr(frameOf('flower', o.ph), sx, roadTop() - 8 * S, 60 * S, withMove('flower', o.ph, 60 * S, {}));
+      spr(frameOf('flower', o.ph), sx, roadTop() - 8 * S, 72 * S, withMove('flower', o.ph, 72 * S, {}));
     } else if (o.t === 'apple') {
       var ab = Math.sin((o.ph || 0) * 2.4 + T * 2) * 8 * S;
       spr('apple', sx, GY - o.y + 30 * S - ab, 58 * S);
@@ -162,17 +151,17 @@ function drawObjs() {
          когда мяч вверху, и наоборот. Без неё мяч висел в воздухе без опоры. */
       var bhh = ballH(o), bk = clamp(1 - bhh / (70 * S), 0.35, 1);
       shadow(sx, GY + 8 * S, 24 * S * bk, 0.10 + 0.18 * bk);
-      spr('ball', sx, GY + 4 * S - bhh, 62 * S, { rot: -T * 3 });   // по экрану мяч уходит влево — и катится влево
+      spr('ball', sx, GY - 27 * S - bhh, 62 * S, { rot: -T * 3, mid: true });   // по экрану мяч уходит влево — и катится влево
     } else if (o.t === 'hedgehog') {
       ground(sx, roadTop() - 6 * S, 18 * S);
       spr(frameOf('hedgehog', o.ph), sx, roadTop() - 6 * S, 58 * S, withMove('hedgehog', o.ph, 58 * S, {}));
     } else if (o.t === 'butterfly') {
-      spr(frameOf('butterfly', o.ph), sx, o.y + Math.sin(T * 5) * 12 * S, 56 * S, withMove('butterfly', o.ph, 56 * S, { mid: true }));
+      spr(frameOf('butterfly', o.ph), sx, o.y + Math.sin(T * 5) * 12 * S, 82 * S, withMove('butterfly', o.ph, 82 * S, { mid: true }));
     } else if (o.t === 'rocket') {
-      var rb = roadTop() - 6 * S;                    // космодром стоит в глубине, за дорогой
+      var rb = roadTop() - 24 * S;                   // космодром стоит в глубине, за дорогой
       ground(sx, rb, 30 * S);
-      if (!o.gone) spr('launchpad', sx + 34 * S, rb, 150 * S);
-      spr('loc_rocket', sx, rb - (o.h || 0), 178 * S, { rot: (o.h || 0) > 0 ? 0.06 : 0 });   // была 118*S против 170*S у декорации на обочине
+      if (!o.gone) spr('launchpad', sx, rb + 19 * S, 195 * S);        // стол и ракета в одном масштабе, ракета стоит в круге
+      spr('loc_rocket', sx, rb - 6 * S - (o.h || 0), 178 * S, { rot: (o.h || 0) > 0 ? 0.06 : 0 });   // была 118*S против 170*S у декорации на обочине
       if ((o.h || 0) > 0) {                          // огонь и дым при взлёте
         g.save(); g.globalAlpha = 0.9;
         for (var fz = 0; fz < 3; fz++) {
@@ -188,18 +177,16 @@ function drawObjs() {
       drawRail(o, sx);
     } else if (o.t === 'prop') {
       var pby = roadTop() - 10 * S;                            // на траве, а не на кромке асфальта
-      var phh = (PROP_H[o.kind] || 130) * S;
-      /* Забор — это ЧЕТЫРЕ пролёта: пятно земли под ним считаем по всей длине,
-         иначе оно вчетверо уже самого забора. */
-      var isFence = o.kind === 'fence';
-      ground(sx, pby - 1 * S, sprW(o.kind, phh) * (isFence ? 1.88 : 0.42));
+      var kd = look(o.kind), phh = (PROP_H[kd] || 130) * S;
+      var isFence = kd === 'fence'; if (isFence) phh *= 1.8;
       if (isFence) { fenceRun(sx, pby, phh, 4); tufts(sx, pby, phh * 0.6, o.ph || 1); return; }
-      spr(frameOf(o.kind, o.ph), sx, pby, phh,
-          withMove(o.kind, o.ph, phh,
+      ground(sx, pby - 1 * S, footW(kd, phh));
+      spr(frameOf(kd, o.ph), sx, pby, phh,
+          withMove(kd, o.ph, phh,
                    { sy: 1 + Math.sin(T * 1.3 + (o.ph || 0)) * 0.010 }));   // общий «вдох» плюс своё движение
-      tufts(sx, pby, sprW(o.kind, phh) * 0.36, o.ph || 2);
+      tufts(sx, pby, sprW(kd, phh) * 0.36, o.ph || 2);
     } else if (o.t === 'traffic') {
-      var tby = roadTop() + 30 * S, thh = (PROP_H[o.kind] || 118) * S * 0.9;
+      var tby = roadTop() + 30 * S, thh = (PROP_H[o.kind] || 118) * S * (o.kind === 'car_red' ? 1.05 : 0.9);
       if (!ok(imgOf(o.kind))) { lazyImg(o.kind); return; }   // ещё не загрузилось — не рисуем одну тень
       ground(sx, tby - 1 * S, sprW(o.kind, thh) * 0.42);
       spr(frameOf(o.kind, o.ph), sx, tby + Math.sin(T * 6 + (o.ph || 0)) * 1.6 * S, thh,
@@ -208,13 +195,7 @@ function drawObjs() {
       spr('cloud', sx, o.y, 110 * S, { mid: true });
     } else if (o.t === 'bucket') {
       var bob2 = Math.sin((o.ph || 0) * 2.4) * 7 * S;
-      spr('paint', sx, GY + 6 * S - bob2, 84 * S);
-      g.save();
-      g.fillStyle = o.col.c;
-      g.beginPath(); g.arc(sx, GY - 96 * S - bob2, 26 * S, 0, TAU); g.fill();
-      g.lineWidth = 4 * S; g.strokeStyle = '#fff';
-      g.beginPath(); g.arc(sx, GY - 96 * S - bob2, 26 * S, 0, TAU); g.stroke();
-      g.restore();
+      spr('paint_' + o.col.skin, sx, GY + 8 * S - bob2, 132 * S);      // капля над ведром — того цвета, в который перекрасит
     } else if (o.t === 'plat') {
       var py2 = GY - o.h;
       g.save();

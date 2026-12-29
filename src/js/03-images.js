@@ -5,20 +5,14 @@
    Кадр ещё не загрузился — возвращаем базовое имя, игра при этом не ломается.
    ОСТОРОЖНО с новыми именами: monster_b и monster_c в assets/world/ — это отдельные
    монстрики фона, а не кадры. Имя, у которого <имя>_b уже занято, в таблицу не добавлять. */
-/* ПОЧЕМУ ЗДЕСЬ ТАК МАЛО КАДРОВ. Сгенерированные кадры b/c проверены контактным листом
-   10.09.2026 и почти все оказались браком: у курицы и обезьяны проволочные артефакты
-   на голове, у ежа жёлтая клякса поперёк тела, у мельницы вместо крыльев два леденца,
-   у монеты вместо решки золотой слиток, у лошади три РАЗНЫХ лошади. Игра мигала ими —
-   со стороны это и читалось как «анимация сломана».
-
-   Правило: в seq попадает только кадр, который отличается от 'a' ПОЗОЙ и совпадает с ним
-   ПО ОБЪЕКТУ. Всё остальное движение делает MOVE — преобразованием одного чистого кадра.
-   Так идентичность не плавает по определению. Новый кадр — только после контактного листа
-   (tools/anim_sheet.py). */
+/* Кадры снимает tools/shoot-toys.mjs с одной модели: другая поза, масштаб и место общие. Правило прежнее: в seq попадает только
+   кадр, который отличается от 'a' ПОЗОЙ и совпадает с ним ПО ОБЪЕКТУ; остальное движение делает MOVE — преобразованием кадра.
+   Новый кадр — только после контактного листа. */
 var ANIM = {
   cow:        { seq: 'bbbbbbbbabbbbbbbbac', fps: 1.6 },   // подолгу пасётся, изредка поднимает голову
-  hedgehog:   { seq: 'abab', fps: 6 },                    // кадр c — жёлтая клякса, выброшен
-  windmill:   { seq: 'ab',   fps: 5 }                     // кадр c — леденцы вместо крыльев, выброшен
+  hedgehog:   { seq: 'ab', fps: 6 },                      // лапы крест-накрест
+  bird:       { seq: 'abcb', fps: 9 },                    // взмах крыльев
+  butterfly:  { seq: 'abcb', fps: 8 }
 };
 /* Живое движение без новых картинок: маленькие сдвиги самого спрайта. Читается как анимация,
    идентичность и палитра сохраняются идеально (сгенерированные кадры теряли и то, и другое).
@@ -31,15 +25,15 @@ var MOVE = {
   chicken:    { rot: 0.075, sy: 0.020, sp: 2.4, bias: 0.6 },      // клюёт: наклон вперёд и назад
   hedgehog:   { rot: 0.030, sy: 0.040, d: 0.030, sp: 5.0 },       // семенит
   star:       { sx: 0.42, d: 0.055, sp: 3.2 },                    // подпрыгивает и поворачивается, как монетка
-  windmill:   { rot: 0.012, sy: 0.008, sp: 0.9 },                 // тяжело покачивается на ветру
-  butterfly:  { sx: 0.46, d: 0.040, sp: 8.0 },                    // взмах — сжатием по ширине, кадры были браком
-  bird:       { sx: 0.34, d: 0.030, sp: 6.5 },
+  butterfly:  { d: 0.040, sp: 8.0 },
+  bird:       { d: 0.030, sp: 6.5 },
   coin:       { sx: 0.88, sp: 3.4 },                              // оборот — сжатие почти в ноль и обратно
   loc_monkey: { rot: 0.090, sy: 0.010, sp: 1.4 },
   tree:       { rot: 0.022, sp: 0.8 },                            // качается от ветра
   loc_palm:   { rot: 0.030, sp: 0.7 },
   loc_fir:    { rot: 0.016, sp: 0.9 },
   bush:       { rot: 0.014, sy: 0.012, sp: 1.2 },
+  aut:        { rot: 0.022, sp: 0.8 },
   daisies:    { rot: 0.030, sp: 1.6 },
   flower:     { rot: 0.034, sp: 1.7 }
 };
@@ -81,7 +75,7 @@ function frameOf(name, ph) {
   var c = a.seq.charAt(i);
   if (c === 'a') return name;
   var v = name + '_' + c;
-  return ok(imgOf(v)) ? v : name;
+  return shot3(v) || (!R3D.want(P3.on) && ok(imgOf(v))) ? v : name;      // в 3D кадр — только снимок модели, картинку ради него не качаем
 }
 var ASSETS = ['monster','fire','race','police',
               'star','balloon','cone','ramp','arch','cloud','tree','house','bush','sun','fuel','wheel'];
@@ -109,13 +103,10 @@ ASSETS.push('monster_body', 'monster_tire',        // части ригован�
             'loc_tower', 'loc_shop', 'loc_palm', 'loc_umbrella', 'loc_jungle', 'loc_monkey',
             'loc_rock', 'loc_rocket', 'loc_fir', 'loc_snowman', 'cat', 'dog', 'bunny', 'mushroom',
             'monster_a_run', 'monster_b_run', 'monster_c_run', 'monster_d_run',
-            'paint', 'sheep', 'robot', 'master', 'monster_a', 'monster_b', 'monster_c', 'monster_d',
+            'paint', 'paint_red', 'paint_yellow', 'sail', 'far_hill', 'far_peak', 'far_fir', 'far_round', 'far_jungle', 'far_city',
+            'aut', 'bushA', 'houseB', 'houseD', 'adobe', 'mesa', 'cactus', 'crystal', 'palmlet', 'sheep', 'robot', 'master', 'monster_a', 'monster_b', 'monster_c', 'monster_d',
             'ambulance', 'bus', 'excavator', 'garbage', 'tractor', 'tow');   // части машин (…_body, wheel_…) убраны: подход «колёса отдельно» отменён, файлов нет
-/* ВКЛЮЧИТЬ ВМЕСТЕ С КАДРАМИ: как только в assets/world/ появятся <имя>_b.webp и <имя>_c.webp
-   для всех имён из ANIM — снять комментарий со следующей строки. Раньше нельзя: каждый
-   недостающий файл даёт 404 в консоли, и tools/smoke.mjs краснеет. Пока строка выключена,
-   frameOf() просто всегда возвращает базовое имя и игра выглядит как до правки. */
-for (var an in ANIM) { if (ANIM.hasOwnProperty(an)) ASSETS.push(an + '_b', an + '_c'); }   // кадры выпущены 09.09.2026, tools/gen_frames.py
+for (var an in ANIM) ['b', 'c'].forEach(function (c) { if (ANIM[an].seq.indexOf(c) >= 0) ASSETS.push(an + '_' + c); });
 /* Две фазы: первые CORE_N картинок (машинки, дорога, база) — и игра стартует,
    остальное догружается фоном; чего ещё нет, spr() просто пропускает.
    Так грузится 2D-игра. В 3D на первых экранах вместо картинок стоят снимки моделей — см. imgStart(). */
@@ -202,13 +193,7 @@ function lazyImg(name) {                       // варианты подгру�
   if (!IMG[name]) { var im = new Image(); im.src = assetPath(name); IMG[name] = im; }
   return IMG[name];
 }
-/* Доля высоты спрайта, которую занимают колёса. Замерено по самим файлам: считаем
-   в каждом столбце, сколько тёмных пикселей идёт снизу вверх, и берём медиану. */
-var WHEEL_BAND = { monster: 0.25, fire: 0.09, race: 0.30, police: 0.09 };
-
 function carSkin(id) {
-  /* Скины <id>_w1..w4 не используем: стирание колёс оставило в них вертикальные щели,
-     и машинка выглядела перечёркнутой. Вместо скина — посадка на оси, см. drawVehicle. */
   /* Покрашенных повреждённых скинов не бывает, и раньше первый же удар навсегда
      стирал покраску — награда исчезала без объяснения. Теперь вмятины показываются
      полторы секунды после удара, а дальше кузов снова свой, крашеный. */
@@ -222,24 +207,20 @@ function carSkin(id) {
    живом коде — строка ('black' / 'red' / 'yellow'). Покраска давно делается готовыми
    скинами <id>_<цвет>, см. carSkin. Удалено 40 строк вместе с кешем PAINTED. */
 
-/* Снимаем n задних колёс: вырезаем их из спрайта и рисуем голую ось. */
-/* Здесь была brokenCanvas — вырезала колёса из спрайта кодом. Она опиралась на карту
-   WHEELS, которой в файле нет вовсе, поэтому не вызывалась никогда и оставалась ловушкой
-   для следующей правки. Колёса сняты в самих спрайтах (tools/gen_wheels.py), лестница
-   _w1.._w4 проверена числами. */
-
 function imgOf(name) {
   if (car && name === car.id) {
     var sk = carSkin(name);
     if (sk !== name) { var v = lazyImg(sk); if (ok(v)) return v; }
   }
+  if (name === 'wheel' && car && car.id !== 'monster') { v = lazyImg('wheel_' + car.id); if (ok(v)) return v; }   // колесо — своё у каждой машинки
+  if (name === 'paint' && (carPaint === 'red' || carPaint === 'yellow')) name = 'paint_' + carPaint;               // в ведре — та краска, которой красят
   return IMG[name] || (LEAN ? imgLate(name) : undefined);
 }
 
 /* Куда смотрит спрайт В ФАЙЛЕ: 1 — вправо, -1 — влево. Та же таблица, что WORLD_FACE в
    tools/check_dirs.py; tools/facing-test.mjs сверяет обе и ловит движение «спиной вперёд».
    Машинки здесь не перечислены: они все смотрят вправо. */
-var FACE = { bird:-1, butterfly:-1, hedgehog:-1, train:-1, sheep:-1, cow:-1, horse:-1, chicken:-1, cat:-1, dog:-1, bunny:-1,
+var FACE = { bird:-1, butterfly:-1, bird_b:-1, bird_c:-1, butterfly_b:-1, butterfly_c:-1, cow_b:-1, cow_c:-1, hedgehog_b:-1, hedgehog:-1, train:-1, sheep:-1, cow:-1, horse:-1, chicken:-1, cat:-1, dog:-1, bunny:-1,
              monster_a:-1, monster_b:-1, monster_c:-1, monster_d:-1,
              monster_a_run:-1, monster_b_run:-1, monster_c_run:-1, monster_d_run:-1,
              plane:1, robot:1, car_red:1, bus:1, ambulance:1, tractor:1, garbage:1, tow:1, excavator:1, fire:1 };
@@ -272,6 +253,7 @@ function spr(name, x, y, h, o) {
      save/translate/restore — чистая трата. Таких вызовов в кадре большинство. */
   if (!o.rot && !o.sx && !o.sy && o.alpha == null && !o.dy) {
     g.drawImage(im, x - w / 2, o.mid ? y - h / 2 : y - h, w, h);
+    if (name === 'windmill') sail(x, y, h);
     return w;
   }
   g.save();
@@ -280,9 +262,12 @@ function spr(name, x, y, h, o) {
   if (o.sx || o.sy) g.scale(o.sx || 1, o.sy || 1);
   if (o.alpha != null) g.globalAlpha = o.alpha;
   g.drawImage(im, -w / 2, o.mid ? -h / 2 : -h, w, h);
+  if (name === 'windmill') sail(0, 0, h);
   g.restore();
   return w;
 }
+/* Крылья мельницы — отдельный снимок, крутятся вокруг втулки. Доли — от рамки башни (втулка и масштаб — из tools/shoot-toys.mjs). */
+function sail(x, y, h) { spr('sail', x, y - h * 0.641, h * 0.871, { mid: true, rot: T * 0.7 }); }
 /* Ширина к высоте у самих файлов: хитбоксы и тени в 3D считаются по ним, а картинку ради этого не качаем.
    Скины машинок — того же размера, что база. Сверяет tools/assets-test.mjs. */
 var ASPECT = { monster: 640 / 549, fire: 640 / 624, race: 640 / 369, police: 640 / 501, house: 640 / 621, star: 640 / 628, fuel: 563 / 640,

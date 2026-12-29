@@ -260,7 +260,8 @@ function drawRepair() {
      Разводим по-честному: колёса в середине, мастерская и мастер — у правого края. */
   var shx = Math.min(W * 0.86, W - 166 * S), shb = roadTop() + 4 * S;
   repairShed(shx, shb, 290 * S);
-  spr('bush', shx - 168 * S, shb + 2 * S, 62 * S, withMove('bush', 3, 62 * S, {}));
+  var bs = (R3D.want(P3.on) ? 62 : 150) * S;         // в файле куст занимает нижние две пятых рамки, в 3D-снимке — всю
+  spr('bush', shx - 176 * S, shb + 2 * S, bs, withMove('bush', 3, bs, {}));
   var mx = Math.min(W * 0.92, W - 66 * S);
   ground(mx, GY + 2 * S, 34 * S);
   spr('master', mx, GY + 4 * S, 150 * S, { rot: Math.sin(T * 1.5) * 0.025 });

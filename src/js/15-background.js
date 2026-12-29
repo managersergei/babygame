@@ -174,8 +174,7 @@ function airLayer(t) {
   }
 }
 var bgX = null;                       // если задан — параллакс считается от него, а не от carX
-/* pad — сколько лишних плиток держать за правым краем: нужно слоям, чей рисунок шире отступа
-   (палисадник у дома выступает влево от начала плитки и раньше возникал уже в кадре). */
+/* pad — сколько лишних плиток держать за правым краем: нужно слоям, чей рисунок шире отступа. */
 function layer(rate, period, fn, pad) {
   var scroll = (bgX == null ? carX : bgX) * rate, base = Math.floor(scroll / period);
   var off = scroll - base * period, n = Math.ceil(W / period) + 2 + (pad || 0);
@@ -186,162 +185,76 @@ function layer(rate, period, fn, pad) {
    иначе слой телепортируется при прокрутке. */
 function h1r(i) { var x = Math.sin(i * 127.1) * 43758.5453; return x - Math.floor(x); }
 
-var CITY_COL = ['#7f9dc4', '#d99a86', '#8fbfa4', '#b79ccc', '#e0be7e', '#7fb3cc', '#cf8fa8'];
-function cityBand(rate, period, alpha, col, maxH, win) {
+/* Дальний план — снимки тех же гранёных холмов, гор, елей и домов, что в 3D (tools/shoot-toys.mjs, far_*). Снимок белый или
+   светлый, место красит его умножением, как instanceColor в 3D. Крашеные копии помним: на место их три-шесть, смена места
+   пересобирает набор двадцать четыре раза. */
+var TINT = {}, tintN = 0;
+function tinted(nm, col) {
+  var im = imgOf(nm), c = TINT[nm + col], x;
+  if (c || !ok(im)) return c;
+  if (++tintN > 24) { TINT = {}; tintN = 1; }
+  c = TINT[nm + col] = document.createElement('canvas'); c.width = iw(im); c.height = ih(im); x = c.getContext('2d');
+  x.drawImage(im, 0, 0); x.globalCompositeOperation = 'multiply'; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height);
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(im, 0, 0);                  // умножение залило и пустое место: возвращаем контур
+  return c;
+}
+/* Ряд снимков на горизонте: lo…lo+hi — рост, cols — краски по кругу. Холм шире шага, поэтому стоит правым краем и ряд длиннее кадра. */
+function farRow(nm, rate, period, lo, hi, cols) {
   var hb = grassTop() + 6 * S;
-  g.save(); g.globalAlpha = alpha;
-  layer(rate, period, function (x, i) {
-    for (var k = 0; k < 3; k++) {
-      var r1 = h1r(i * 9.7 + k * 3.3), r2 = h1r(i * 4.1 + k * 7.9);
-      var bw = (52 + r1 * 62) * S, bh = (78 + r2 * (maxH - 78)) * S;
-      var bx = x + k * (period / 3) + r1 * 12 * S;
-      g.fillStyle = col || CITY_COL[Math.floor(h1r(i * 2.3 + k * 11.7) * CITY_COL.length)];
-      g.fillRect(bx, hb - bh, bw, bh);
-      if (r2 > 0.78) g.fillRect(bx + bw * 0.42, hb - bh - 26 * S, 5 * S, 26 * S);   // антенна
-      if (r1 > 0.66) g.fillRect(bx - 5 * S, hb - bh - 9 * S, bw + 10 * S, 9 * S);   // карниз
-      if (win) {
-        var cols = Math.max(2, Math.floor(bw / (17 * S))), rows = Math.floor(bh / (26 * S));
-        for (var cx = 0; cx < cols; cx++) for (var cy = 0; cy < rows; cy++) {
-          var lit = h1r(i * 31 + k * 17 + cx * 5 + cy * 2.7);
-          g.fillStyle = night > 0.25 ? (lit > 0.45 ? '#ffe9a8' : 'rgba(20,28,44,.55)')
-                                     : (lit > 0.70 ? '#dff0ff' : 'rgba(255,255,255,.30)');
-          g.fillRect(bx + 7 * S + cx * (bw - 12 * S) / cols,
-                     hb - bh + 16 * S + cy * 26 * S, (bw - 14 * S) / cols * 0.62, 13 * S);
-        }
-      }
-    }
-  });
-  g.restore();
+  layer(rate, period * S, function (x, i) {
+    var r = h1r(i * 3.7), r2 = h1r(i * 8.1), h = (lo + r2 * hi) * S, im = tinted(nm, cols[Math.floor(h1r(i * 2.3) * cols.length)]);
+    if (!im) return;
+    var w = h * im.width / im.height, x1 = x + (1 + r * 0.6) * period * S;
+    if (nm === 'far_hill' && i % 2) { g.save(); g.translate(x1 - w, 0); g.scale(-1, 1); g.drawImage(im, -w, hb - h, w, h); g.restore(); }      // через один — зеркально: гряда не повторяется
+    else g.drawImage(im, x1 - w, hb - h, w, h);
+  }, 3);
 }
-function treeBand() {                                   // плотная опушка на горизонте
-  var hb = grassTop() + 6 * S, t = TH();
-  layer(0.44, 190 * S, function (x, i) {
-    var r = h1r(i * 5.3), h = (74 + r * 62) * S, w = (34 + r * 22) * S;
-    /* Лес брал зелень константой и на закате оставался ярко-зелёным, а в зиме и
-       космосе — тоже. Подмешиваем траву локации: она у каждой темы своя. */
-    var base = mix(t.far === 'jungle' ? '#2c6e45' : '#5aa257', mix(t.grass, '#000000', 0.35), 0.55);
-    var cx = x + 40 * S, cy = hb - h + w * 0.5;
-    g.fillStyle = '#6b4f34';                                    // ствол трапецией, а не прямоугольником
-    g.beginPath();
-    g.moveTo(cx - 7 * S, hb); g.lineTo(cx + 7 * S, hb);
-    g.lineTo(cx + 4 * S, cy + w * 0.4); g.lineTo(cx - 4 * S, cy + w * 0.4); g.closePath(); g.fill();
-    g.fillStyle = haze(mix(base, '#000000', 0.12), 0.22);       // тёмный слой кроны позади
-    g.beginPath();
-    for (var q = 0; q < 4; q++) {
-      var a = h1r(i * 5.3 + q), ax = cx + (a - 0.5) * w * 1.1, ay = cy + (h1r(i + q * 2.1) - 0.5) * w * 0.5;
-      g.moveTo(ax + w * 0.62, ay); g.arc(ax, ay, w * 0.62, 0, TAU);
-    }
-    g.fill();
-    g.fillStyle = haze(base, 0.16);                             // светлый слой сверху
-    g.beginPath();
-    for (var q2 = 0; q2 < 3; q2++) {
-      var b = h1r(i * 9.7 + q2), bx = cx + (b - 0.5) * w * 0.9, by = cy - w * 0.22 + (h1r(i + q2 * 3.3) - 0.5) * w * 0.4;
-      g.moveTo(bx + w * 0.56, by); g.arc(bx, by, w * 0.56, 0, TAU);
-    }
-    g.fill();
-  });
-}
-function peaks() {                                      // горы за холмами
-  var hb = grassTop() + 6 * S, t = TH();
-  layer(0.10, 420 * S, function (x, i) {
-    var r = h1r(i * 3.7), h = (190 + r * 130) * S, w = 250 * S;
-    g.fillStyle = t.h1;
-    g.beginPath(); g.moveTo(x, hb); g.lineTo(x + w * 0.5, hb - h); g.lineTo(x + w, hb); g.closePath(); g.fill();
-    if (t.snow) {                                     // шапки только там, где реально снег
-      g.fillStyle = 'rgba(255,255,255,.85)';
-      g.beginPath(); g.moveTo(x + w * 0.5, hb - h);
-      g.lineTo(x + w * 0.5 + 30 * S, hb - h + 52 * S); g.lineTo(x + w * 0.5 - 30 * S, hb - h + 52 * S);
-      g.closePath(); g.fill();
-    }
-  });
-}
-function dunes() {                                      // барханы: широкие и высокие
-  var hb = grassTop() + 6 * S;
-  g.fillStyle = TH().h1;
-  layer(0.12, 620 * S, function (x) {
-    g.beginPath(); g.moveTo(x - 80 * S, hb);
-    g.bezierCurveTo(x + 120 * S, hb - 260 * S, x + 330 * S, hb - 190 * S, x + 560 * S, hb);
-    g.fill();
-  });
-}
-function seaBand() {                                    // море у горизонта
-  var hb = grassTop() + 6 * S, hh = 120 * S;
-  var gr = g.createLinearGradient(0, hb - hh, 0, hb);
-  gr.addColorStop(0, '#3fb8d8'); gr.addColorStop(1, '#9fe4ee');
-  g.fillStyle = gr; g.fillRect(0, hb - hh, W, hh);
-  g.save(); g.fillStyle = 'rgba(255,255,255,.55)';
-  layer(0.18, 150 * S, function (x, i) {
-    var r = h1r(i * 2.9);
-    g.fillRect(x, hb - hh + (14 + r * 84) * S, (26 + r * 34) * S, 4 * S);
-  });
-  g.restore();
-}
+var CITY_COL = ['#f4a6a6', '#a6d1f4', '#f4e0a6', '#bfe8c2', '#d9c2f0'];
 function drawFar() {
   if (bg3Ready()) return;
-  var kind = TH().far || 'hills';
-  if (kind === 'city') {                                 // город: два ряда домов, ближний — с окнами
-    cityBand(0.13, 340 * S, 0.42, '#aebbcc', 200, 0);   // дальняя дымка — одним тоном
-    cityBand(0.26, 260 * S, 1, 0, 285, 1);              // ближний ряд — цветной, с окнами
-    return;
+  var t = TH(), k = t.far, hb = grassTop() + 6 * S;
+  function pale(c) { return haze(mix(c, t.h2, 0.2), 0.4); }
+  if (k === 'peaks') farRow('far_peak', 0.08, 330, 190, 90, ['#ffffff']);
+  farRow('far_hill', 0.11, 560, 165, 60, [haze(t.h2, 0.45)]);
+  if (k === 'city') { farRow('far_city', 0.15, 125, 130, 130, CITY_COL.map(pale)); farRow('far_city', 0.24, 190, 80, 120, CITY_COL.map(function (c) { return mix(c, '#ffffff', 0.12); })); return; }
+  farRow('far_hill', 0.2, 430, 85, 60, [haze(t.h1, 0.12)]);
+  if (k === 'sea') {                                       // море — перед дальними холмами, сразу за песком
+    g.fillStyle = grd('sea', function () {
+      var q = g.createLinearGradient(0, hb - 62 * S, 0, hb); q.addColorStop(0, '#2fb4d6'); q.addColorStop(1, '#8fe0ec'); return q;
+    });
+    g.fillRect(0, hb - 62 * S, W, 62 * S);
+    g.fillStyle = 'rgba(255,255,255,.5)';
+    layer(0.26, 150 * S, function (x, i) { var r = h1r(i * 2.9); g.fillRect(x, hb - (8 + r * 44) * S, (26 + r * 34) * S, 3 * S); });
   }
-  if (kind === 'peaks') peaks();
-  if (kind === 'dunes') dunes();
-  if (kind === 'sea')   seaBand();
-  drawHills();
-  if (kind === 'forest' || kind === 'jungle') treeBand();
 }
-
-/* Холмы: раньше колбэк игнорировал индекс, и через каждые 520*S шла одна и та же дуга —
-   идеальная периодичность и читалась как «геометрично». Теперь форма и высота гуляют,
-   а дальние слои выцветают в небо. */
-function hill(rate, period, base, amp, col, k, rim) {
-  var hb = grassTop() + 6 * S;
-  var body = haze(col, k);
-  g.fillStyle = body;
-  layer(rate, period, function (x, i) {
-    var r = h1r(i * 3.7), r2 = h1r(i * 8.1);
-    var w = (base + r * base * 0.45) * S, h = (amp * (0.62 + r2 * 0.62)) * S;
-    g.beginPath(); g.moveTo(x - 60 * S, hb);
-    g.quadraticCurveTo(x + w * 0.42 + (r - 0.5) * 120 * S, hb - h, x + w, hb);
-    g.lineTo(x + w, hb + 8 * S); g.lineTo(x - 60 * S, hb + 8 * S); g.closePath(); g.fill();
-  });
-  /* Светлая кромка по гребню. Без неё слои холмов сливаются в одно зелёное пятно:
-     воздушная перспектива даёт разницу в тоне, но форму читает именно кант. */
-  if (!rim) return;
-  g.save();
-  g.strokeStyle = mix(body, '#ffffff', rim);
-  g.lineWidth = 3 * S; g.lineCap = 'round';
-  layer(rate, period, function (x, i) {
-    var r = h1r(i * 3.7), r2 = h1r(i * 8.1);
-    var w = (base + r * base * 0.45) * S, h = (amp * (0.62 + r2 * 0.62)) * S;
-    g.beginPath(); g.moveTo(x - 60 * S, hb);
-    g.quadraticCurveTo(x + w * 0.42 + (r - 0.5) * 120 * S, hb - h, x + w, hb);
-    g.stroke();
-  });
-  g.restore();
+/* Опушка на верхней кромке травы: рощами, то гуще и выше, то с просветом; в каждой свой лес — еловый или круглый (как updFar в 3D). */
+function forest(t, gt) {
+  if (t.far !== 'forest' && t.far !== 'jungle') return;
+  var col = mix(t.h1, '#ffffff', 0.62);
+  layer(0.5, 135 * S, function (x, i) {
+    var a = h1r(i * 1.9 + 3), b = h1r(i * 2.7 + 5), gr = Math.sin(i * 0.37) + Math.sin(i * 0.83 + 1.7) * 0.6;
+    if (a < 0.3 - gr * 0.22) return;
+    var im = tinted(t.far === 'jungle' ? 'far_jungle' : h1r(Math.floor(i / 5) * 3.1) < (t.name === 'луг' ? 0.72 : 0.42) ? 'far_round' : 'far_fir', col), h = (125 + b * 60 + gr * 20) * S;
+    if (im) g.drawImage(im, x, gt + (10 + a * 16) * S - h, h * im.width / im.height, h);
+  }, 1);
 }
-function drawHills() {
-  var t = TH(), hb = grassTop() + 6 * S;
-  /* Свечение у горизонта: дальний план не должен упираться в небо ровной кромкой. */
-  var gl = g.createLinearGradient(0, hb - 190 * S, 0, hb + 10 * S);
-  gl.addColorStop(0, 'rgba(255,255,255,0)');
-  gl.addColorStop(1, 'rgba(255,255,255,.28)');
-  g.save(); g.fillStyle = gl; g.fillRect(0, hb - 190 * S, W, 200 * S); g.restore();
-
-  hill(0.14, 640 * S, 470, 250, t.h1, 0.62, 0.22);   // самый дальний — почти цвета неба
-  hill(0.22, 520 * S, 380, 210, t.h1, 0.34, 0.26);
-  hill(0.34, 430 * S, 300, 150, t.h2, 0.06, 0.30);
-}
-/* Высоты сведены к одной шкале: дом = 132. Раньше курица была ростом в половину коровы,
-   ромашки — почти с курицу, а забор выше коровьей спины. */
 /* Кто может ехать по дороге навстречу обгону, а кто только стоит на обочине. */
 var TRAFFIC_KIND = { car_red:1, bus:1, ambulance:1, tractor:1, garbage:1, tow:1, excavator:1 };
-var PROP_H = { car_red:76, cow:84, horse:92, chicken:34, fence:46, haystack:70, windmill:210, daisies:26,
-               house:132, tree:168, bush:56, loc_tower:230, loc_shop:150, loc_palm:196,
-               loc_umbrella:104, loc_jungle:200, loc_monkey:78, loc_rock:86, loc_rocket:170,
-               loc_fir:180, loc_snowman:96, cat:60, dog:68, bunny:62, mushroom:50,
-               chest:64, sheep:78, bus:118, ambulance:112, excavator:122, tractor:118,
-               garbage:116, tow:114, master:150 };
+/* Рост рамки файла. На экране предмет к герою относится как в 3D: VIEW3 (17b-plat3d.js) × 146 (рост трака), делённое на долю рамки
+   под моделью, — её печатает tools/shoot-toys.mjs. Забор и технику читает и 3D: их числа не трогать, 2D множит сам. */
+var PROP_H = { car_red:76, cow:101, horse:111, chicken:39, fence:46, haystack:88, windmill:307, daisies:70,
+               house:219, tree:261, bush:146, loc_tower:336, loc_shop:197, loc_palm:263,
+               loc_umbrella:151, loc_jungle:263, loc_monkey:64, loc_rock:98, loc_rocket:263,
+               loc_fir:260, loc_snowman:105, cat:49, dog:53, bunny:47, mushroom:85,
+               chest:57, sheep:79, bus:118, ambulance:112, excavator:122, tractor:118,
+               garbage:116, tow:114, master:117, aut:244, adobe:207, mesa:130, houseB:275, houseD:230 };
+/* Место переодевает ряд, как ALT и низкий ряд в 3D: в пустыне глинобитный дом и столовая гора, осенью рыжее дерево, у дороги — своё растение. */
+var LOOK = { 'деревня': { house:'houseB' }, 'закат': { house:'houseD', tree:'aut', bush:'bushA' }, 'пустыня': { house:'adobe', loc_rock:'mesa', bush:'cactus' },
+             'космос': { bush:'crystal' }, 'пляж': { bush:'palmlet' }, 'зима': { bush:'loc_fir' } };
+/* Полуширина пятна на земле: у дерева и зонтика — по стволу, а не по кроне. */
+function footW(nm, h) { return sprW(nm, h) * (/tree|aut|palm|jungle|umbr|fir/.test(nm) ? 0.2 : /mill|tower|rocket/.test(nm) ? 0.3 : 0.42); }
+function look(nm) { var a = LOOK[TH().name]; return a && a[nm] || nm; }
+var LOW_H = { bush:134, bushA:74, cactus:78, crystal:60, palmlet:70, loc_fir:88 };
 /* Переезд. Рельсы уходят от горизонта на зрителя и пересекают дорогу целиком,
    поезд идёт по ним наискось — сверху вниз, а не вдоль дороги. */
 function railGeom(sx) {
@@ -369,8 +282,8 @@ function drawRail(o, sx) {
     g.fill();
   }
   g.save();
-  g.fillStyle = mix(TH().grass, '#1c3a2a', 0.12);          // холм с тоннелем: поезд выходит из него, а не из воздуха
-  g.beginPath(); g.ellipse(G.x0 + 14 * S, roadTop() + S, 136 * S, 142 * S, 0, Math.PI, TAU); g.fill();
+  var hl = tinted('far_hill', mix(TH().grass, '#1c3a2a', 0.06));                   // холм с тоннелем: поезд выходит из него, а не из воздуха
+  if (hl) g.drawImage(hl, G.x0 - 136 * S, roadTop() - 142 * S, 300 * S, 144 * S);
   lazyImg('wagon'); lazyImg('tunnel'); trainSpr('tunnel', G, 0, 0);
   g.globalAlpha = 0.55; strip(0, 0, 24, 40, '#93856c'); g.globalAlpha = 1;
   g.fillStyle = '#6b5a45';
@@ -381,19 +294,19 @@ function drawRail(o, sx) {
   });
   strip(-11, -20, 2, 3, '#aab3c2'); strip(11, 20, 2, 3, '#aab3c2');
   g.restore();
-  spr('crossing', sx + 150 * S, roadTop() + 8 * S, 108 * S);   // знак у обочины, за дорогой
+  spr('crossing', sx + 176 * S, roadTop() + 8 * S, 159 * S);   // знак у обочины, за дорогой
   if (o.train) {
     /* Настоящий переезд: две лампы, попеременно и плавно. Была одна и рубленым
        квадратом на 12 рад/с — почти четыре вспышки в секунду. */
-    var ph = Math.sin(T * 4.4), lx = sx + 150 * S, ly = roadTop() - 74 * S;
+    var ph = Math.sin(T * 4.4), lx = sx + 176 * S, ly = roadTop() - 88 * S;   // линзы нарисованы на знаке, огонь ложится точно в них
     g.save();
     for (var lb = 0; lb < 2; lb++) {
       var k = clamp((lb ? -ph : ph) * 0.5 + 0.5, 0, 1);
       g.globalAlpha = 0.35 + 0.65 * k;
       g.fillStyle = '#ff4b4b';
-      g.beginPath(); g.arc(lx + (lb ? 15 : -15) * S, ly, 9 * S, 0, TAU); g.fill();
+      g.beginPath(); g.arc(lx + (lb ? 14.6 : -14.6) * S, ly, 10 * S, 0, TAU); g.fill();
       g.globalAlpha = 0.18 * k;
-      g.beginPath(); g.arc(lx + (lb ? 15 : -15) * S, ly, 24 * S, 0, TAU); g.fill();
+      g.beginPath(); g.arc(lx + (lb ? 14.6 : -14.6) * S, ly, 24 * S, 0, TAU); g.fill();
     }
     g.restore();
   }
@@ -479,10 +392,10 @@ function rowDecide(row, i, cx, still) {
   if (propBusy(cx)) return { nm: '' };                    // здесь уже стоит предмет со спавна
   if (row === 'near') {
     for (var q in ROW.far) if (ROW.far[q].nm && Math.abs(cx - ROW.far[q].cx) < 120 * S) return { nm: '' };
-    return { nm: 'bush' };
+    return { nm: look('bush') };
   }
   var pr = TH().props || ['house', 'tree'], nm = pr[(i % pr.length + pr.length) % pr.length];
-  return { nm: nm === 'fence' ? '' : nm };                // забор ставим только у дома
+  return { nm: look(nm) };
 }
 /* Плитка ряда или null, если рисовать нечего. */
 function rowSlot(row, i, cx, still) {
@@ -510,12 +423,11 @@ function drawProps() {
   layer(0.74, 430 * S, function (x, i) {
     var cx = x + 90 * S, s = rowSlot('far', i, cx, still);
     if (!s) return;
-    var nm = s.nm, hh = (PROP_H[nm] || 150) * 0.86 * S, ww = sprW(nm, hh) * 0.5;
-    s.ww = nm === 'house' ? Math.max(ww, sprW('fence', 52 * S) * 0.94 * 3) : ww;
+    var nm = s.nm, fen = nm === 'fence', hh = (fen ? 83 : PROP_H[nm] || 150) * S, ww = sprW(nm, hh) * (fen ? 1.5 : 0.5);
+    s.ww = ww;
     g.save(); g.globalAlpha *= s.a;
-    ground(cx, pb - 1 * S, ww * 0.9);
-    spr(frameOf(nm, i), cx, pb, hh, withMove(nm, i, hh, { alpha: 0.94 * s.a }));
-    if (nm === 'house') fenceRun(cx, pb + 14 * S, 52 * S, 6);      // у дома — палисадник перед ним
+    if (!fen) ground(cx, pb - 1 * S, footW(nm, hh));
+    if (fen) fenceRun(cx, pb, hh, 3); else spr(frameOf(nm, i), cx, pb, hh, withMove(nm, i, hh, s.a < 1 ? { alpha: s.a } : null));
     tufts(cx, pb, ww * 0.8, i);
     g.restore();
   }, 1);
@@ -525,10 +437,10 @@ function drawProps() {
     if (i % 2) return;
     var cx = x + 40 * S, s = rowSlot('near', i, cx, still);
     if (!s) return;
-    s.ww = sprW('bush', 66 * S) * 0.5;
+    var nm = s.nm, hh = LOW_H[nm] * S; s.ww = sprW(nm, hh) * 0.5;
     g.save(); g.globalAlpha *= s.a;
-    ground(cx, bb - 1 * S, 22 * S);
-    spr('bush', cx, bb, 66 * S, withMove('bush', i, 66 * S, {}));
+    ground(cx, bb - 1 * S, s.ww * 0.7);
+    spr(nm, cx, bb, hh, withMove(nm, i, hh, {}));
     tufts(cx, bb, 20 * S, i * 1.7);
     g.restore();
   }, 1);
@@ -542,7 +454,7 @@ function drawClouds() {
   var save = bgX;
   bgX = (bgX == null ? carX : bgX) + T * 90 * S;
   layer(0.12, 560 * S, function (x, i) {
-    spr('cloud', x + 100 * S, 64 * S + ((i * 137) % 5) * 38 * S, 86 * S, { mid: true, alpha: 0.95 });
+    spr('cloud', x + 100 * S, 64 * S + ((i * 137) % 5) * 38 * S, 104 * S, { mid: true, alpha: 0.95 });
   });
   bgX = save;
 }
@@ -581,6 +493,7 @@ function drawRoad() {
     return q;
   });
   g.fillRect(0, gt - 10 * S, W, 36 * S);
+  forest(t, gt);
   g.fillStyle = grd('road', function (th) {
     var q = g.createLinearGradient(0, top, 0, H);
     q.addColorStop(0, th.road[0]); q.addColorStop(1, th.road[1]);
