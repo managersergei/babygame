@@ -16,13 +16,14 @@ console.log("sw:", await game.evaluate(async () => { try { const r = await navig
 await game.click("#parentGo"); await game.keyboard.press("Space"); await game.waitForFunction(() => window.__bg().state === "gamemode");
 // Сюжет скрыт (07-cars.js), видимых режимов два — стрелкой листаем до РУЛЯ по id, а не по числу нажатий
 for (let i = 0; i < 4 && (await game.evaluate(() => window.__bg().gmId)) !== "lane"; i++) { await game.keyboard.press("ArrowRight"); await game.waitForTimeout(150); }
-await game.waitForFunction(() => !window.__bg().talking, null, { timeout: 15000 }); await game.keyboard.press("Space");
-await game.waitForFunction(() => window.__bg().state === "lane");
-await game.click("#bPult");                       // окно пульта открывает только 📱: само поверх игры оно больше не встаёт
+await game.click("#bMore"); await game.click("#bPult");   // окно пульта открывает только 📱 в меню ☰, до поездки: в езде значка нет
 await game.waitForFunction(() => /Ждём/.test(document.getElementById("pultState").textContent), null, { timeout: 20000 }).catch(() => {});
 const code = await game.evaluate(() => document.getElementById("pultCode").textContent.trim());
 const status = await game.evaluate(() => document.getElementById("pultState").textContent);
 console.log("code:", code, "| status:", status, "| qr:", await game.evaluate(() => document.getElementById("pultQr").width + "px"));
+await game.click("#pultClose");                    // код прочитан — едем, телефон подключится на ходу
+await game.waitForFunction(() => !window.__bg().talking, null, { timeout: 15000 }); await game.keyboard.press("Space");
+await game.waitForFunction(() => window.__bg().state === "lane");
 const pult = await browser.newPage({ viewport: { width: 390, height: 844 } }); pult.on("pageerror", e => errs.push("pult: " + e.message));
 // Свежий Chromium завёл DeviceOrientationEvent.requestPermission (как Safari) и в headless отвечает
 // «denied» — пульт честно пишет «Нет доступа к движению». На телефоне разрешение даёт человек, здесь — тест.
@@ -68,7 +69,7 @@ async function tiltTo(beta, gamma) {
 }
 await tiltTo(0, -80);                       // ноль калибровки: телефон «как руль», экран к лицу
 await pult.waitForTimeout(150);
-await game.evaluate(() => { window.__lane().ln.x = 0; });   // кнопка ◀ до этого увела машинку в упор
+await game.evaluate(() => { const ln = window.__lane().ln; ln.x = ln.lane = 0; });   // кнопка ◀ до этого увела машинку в упор
 for (let i = 0; i < 26; i++) { await tiltTo(-30, -74); await pult.waitForTimeout(60); }   // шлём непрерывно: свежесть данных руля 1,5 с
 const steer = await game.evaluate(() => window.__bg().pult || null);
 const rot = await pult.evaluate(() => document.getElementById("wheel").style.transform);

@@ -23,17 +23,14 @@ function setPad() {
      В бесконечном ускоряет сама ▶, второй кнопки не нужно. */
   document.getElementById('kG').classList.toggle('hidden', state !== 'lane');
   /* Во время самой игры в панели инструментов нужен только звук: остальное — экраны взрослого,
-     и ребёнок случайно попадает по ним пальцем. */
+     и ребёнок случайно попадает по ним пальцем. 📱 — тоже: телефон-руль подключают до поездки, из ☰ на экране «Во что играем». */
   var playing = state === 'play' || state === 'lane' || state === 'lesson' || state === 'repair'
              || state === 'crash' || state === 'wash' || state === 'paint' || state === 'over';
-  ['bStats', 'bSet', 'bMic', 'bFull', 'bInfo', 'bMore'].forEach(function (id) {   // 🏠 и 🔊 остаются: без них с планшета не выйти и не выключить звук
+  ['bStats', 'bSet', 'bMic', 'bFull', 'bInfo', 'bPult', 'bMore'].forEach(function (id) {   // 🏠 и 🔊 остаются: без них с планшета не выйти и не выключить звук
     var el = document.getElementById(id);
     if (el) el.style.display = (playing && !DBG) ? 'none' : '';
   });
-  var pult = document.getElementById('bPult');
-  if (pult) pult.classList.toggle('pin', state === 'lane');
   if (playing) document.getElementById('tools').classList.remove('open');
-  if (pult) pult.style.display = (playing && state !== 'lane' && !DBG) ? 'none' : '';
   big.textContent = state === 'garage' ? '✓ ДАЛЬШЕ'
                   : state === 'gamemode' ? (MODES.length < 2 ? '✓ ПОЕХАЛИ' : '✓ ДАЛЬШЕ')
                   : state === 'mode'   ? '✓ ПОЕХАЛИ'

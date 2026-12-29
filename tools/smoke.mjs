@@ -36,10 +36,12 @@ await run("desktop: гараж → родители → режим РУЛЬ → 
   let gm = (await bg(page)).gmId;
   for (let i = 0; i < 6 && gm !== "lane"; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(150); gm = (await bg(page)).gmId; }
   if (gm !== "lane") throw new Error("gmId=" + gm + " (ожидали lane = РУЛЬ)");
+  // телефон-руль подключают до поездки: 📱 — в меню ☰, в езде значка нет
+  await page.click("#bMore"); await page.click("#bPult"); if (!(await shown(page, "pult"))) throw new Error("📱 не открывает окно пульта");
+  await page.click("#pultClose");
   await quiet(page); await page.keyboard.press("Space"); await page.waitForFunction(() => window.__bg().state === "lane");
   if (await shown(page, "pult")) throw new Error("окно пульта само открылось поверх игры");
-  await page.click("#bPult"); if (!(await shown(page, "pult"))) throw new Error("📱 не открывает окно пульта");
-  await page.click("#pultClose");
+  if (await page.evaluate(() => document.getElementById("bPult").offsetWidth)) throw new Error("📱 виден во время езды");
   await page.keyboard.down("ArrowLeft"); await page.waitForTimeout(2500); await page.keyboard.up("ArrowLeft");
   let b = await bg(page); if (b.lane.x > -0.6) throw new Error("руль влево не сработал x=" + b.lane.x); if (b.lane.objs < 1) throw new Error("нет объектов");
   await page.keyboard.press("Space"); await page.waitForTimeout(4000);

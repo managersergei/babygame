@@ -1,17 +1,19 @@
 /* ═══════════════ 16. ЭКРАН 1 — ГАРАЖ ═══════════════ */
 /* Ребёнок отошёл или засмотрелся: через 9 с без нажатий меню зовёт голосом и покачивает главную
    кнопку, дальше — не чаще раза в 12 с. Без line — только счёт и кнопка (выбор режима едет сам, 32-screen-gamemode). t — сколько не трогали,
-   call — сколько прошло с последнего зова (просьба «Скажи: …» — тоже зов). */
-var IDLE_WAIT = 9, IDLE_GAP = 12;
+   call — сколько прошло с последнего зова (просьба «Скажи: …» — тоже зов). Молчат и не нажимают IDLE_GO секунд — экран сам жмёт
+   «дальше»: в гараже это машинка, что стоит в центре. Второй зов (21-я секунда) к этому времени дозвучал. */
+var IDLE_WAIT = 9, IDLE_GAP = 12, IDLE_GO = 24;
 var idle = { t: 0, call: 99 };
 function idleReset() { idle.t = 0; idleMark(false); }
 function idleMark(on) { document.getElementById('kS').classList.toggle('call', on); }
 function idleStep(dt, line) {
   if (REC) return;
-  if (pickT > 0 || topOverlay() || (typeof Admin !== 'undefined' && Admin.open())) { idleReset(); return; }   // окно открыл взрослый
+  if (pickT > 0 || adultBusy()) { idleReset(); return; }   // открыто окно или меню ☰ — это взрослый
   idle.t += dt; idle.call += dt;
   if (idle.t < IDLE_WAIT) return;
   idleMark(true);
+  if (line && idle.t > IDLE_GO && !A.talking() && !Mic.busy()) { keyDown('space'); return; }
   if (!line || idle.call < IDLE_GAP || A.talking() || Mic.busy()) return;     // не перебиваем диктора и не говорим поверх ответа
   idle.call = 0; A.say(line);
 }

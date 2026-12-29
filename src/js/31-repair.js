@@ -194,7 +194,7 @@ function updateRepair(dt) {
     if (rep.t > 3.0 && !A.talking() && !rep.echoPhase) {
       damage = 0; repairsDone++;
       if (story) nextStage();
-      else { repairT = TUNE.repairRest; state = 'play'; fuel = 1; celebrate = 0; setPad(); }
+      else { repairT = TUNE.repairRest; railOffT = LES.rail - LES.shop; state = 'play'; fuel = 1; celebrate = 0; setPad(); }
     }
   }
 }

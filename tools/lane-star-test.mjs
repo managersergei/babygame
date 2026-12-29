@@ -18,11 +18,11 @@ async function ride(seed, delay, view) {
           localStorage.setItem("babygame.stats", JSON.stringify(Object.fromEntries(known.map(w => [w, { n: 9, s: 98 }])))); } catch (e) {}
     /* Картинка проверке не нужна: без рисования три минуты идут несколько секунд. */
     for (const f of ["drawImage", "fill", "stroke", "fillText", "strokeText", "fillRect"]) CanvasRenderingContext2D.prototype[f] = function () {};
-    const M = window.__m = { t: 0, first: 0, last: 0, gap: 0, at: 0, takes: 0, hits: 0, stars: 0, praise: [], inside: 0, trails: { "-1": 0, 0: 0, 1: 0 }, midCar: 0, repeat: 0, side: 0, done: false };
+    const M = window.__m = { t: 0, first: 0, last: 0, gap: 0, at: 0, takes: 0, hits: 0, stars: 0, praise: [], inside: 0, trails: { "-1": 0, 0: 0, 1: 0 }, midCar: 0, repeat: 0, stray: 0, side: 0, done: false };
     const ch = new MessageChannel(), q = []; ch.port1.onmessage = () => { const f = q.shift(); if (f) f(performance.now()); };
     window.requestAnimationFrame = (cb) => { if (M.done) return 1; q.push((t) => { cb(t); if (window.__lane) look(); }); ch.port2.postMessage(0); return 1; };
     const log = console.log; console.log = function (a, b) { if (a === "track" && b === "lane_praise") M.praise.push(M.t); return log.apply(console, arguments); };
-    const KEY = { "-1": "ArrowLeft", 1: "ArrowRight" }, seen = new WeakSet(); let held = 0, plan = [];
+    const KEY = { "-1": "ArrowLeft", 1: "ArrowRight" }, seen = new WeakSet(); let held = 0, plan = [];           // нажатие — один ряд, ряд держится; held — ряд, выбранный водителем
     const key = (type, l) => window.dispatchEvent(new KeyboardEvent(type, { code: KEY[l], key: KEY[l], bubbles: true }));
     function look() {
       const L = window.__lane(), ln = L.ln, os = ln.objs.filter(o => !o.decor && !o.sky); if (!ln.t || M.done) return;
@@ -32,15 +32,17 @@ async function ride(seed, delay, view) {
       for (const o of os) {
         if (!seen.has(o)) { seen.add(o); if (o.t === "star" && o.z > 1.3 && M.t > 1) {
           M.trails[o.lane]++;                                  // та же сторона дважды — только если другая занята машиной или помехой
-          if (o.lane && o.lane === M.side && !os.some(w => !w.good && w.lane === -o.lane && w.z > 0.35)) M.repeat++;
-          if (o.lane) M.side = o.lane;
-        } if (o.slow && !o.lane) M.midCar++; }
+          if (!ln.lane) {
+            if (o.lane && o.lane === M.side && !os.some(w => !w.good && w.lane === -o.lane && w.z > 0.35)) M.repeat++;
+            if (o.lane) M.side = o.lane;
+          } else if (o.lane && !os.some(w => !w.good && !w.lane && w.z > 0.35)) M.stray++;   // едет в боковой — третья звезда зовёт в среднюю
+        } if (o.slow && (!o.lane || o.lane === ln.lane)) M.midCar++; }
         if (o.t === "star" && !o.done && o.z > 0) for (const w of os) if (!w.good && !w.done && w.lane === o.lane && Math.abs(w.z - o.z) < 0.06 && !o.bad) { o.bad = 1; M.inside++; }
       }
-      if (delay !== null) {                                  // держим ряд ближайшей звезды: стрелка зажата — боковая полоса, отпущена — средняя
+      if (delay !== null) {                                  // едем в ряд ближайшей звезды: по короткому нажатию на каждый ряд
         const s = os.filter(o => o.t === "star" && !o.done && o.z > 0.02 && o.z < 1).sort((a, b) => a.z - b.z)[0];
         plan.push([M.t + delay, s ? s.lane : held]);
-        while (plan.length && plan[0][0] <= M.t) { const l = plan.shift()[1]; if (l !== held) { if (held) key("keyup", held); if (l) key("keydown", l); held = l; } }
+        while (plan.length && plan[0][0] <= M.t) { const l = plan.shift()[1]; for (; l !== held; held += Math.sign(l - held)) { key("keydown", Math.sign(l - held)); key("keyup", Math.sign(l - held)); } }
       }
       if (M.t >= DRIVE) { M.hits = ln.hits; M.stars = window.__bg().stars; M.done = true; }
     }
@@ -61,13 +63,16 @@ for (const s of SEEDS) {
   ck("проехали без ошибок", [a, b, c].every(r => r.ok && !r.errs.length), a.errs[0] || b.errs[0] || c.errs[0]);
   ck("без рук: первая звезда не позже 4 с", a.first > 0 && a.first <= 4, a.first.toFixed(1) + " с");
   ck("без рук: перерыв между звёздами не больше 8 с", a.gap <= 8, `${a.gap.toFixed(1)} с на ${a.at.toFixed(0)}-й секунде`);
-  ck("рулит к звёздам — берёт в 1,5 раза больше", b.takes >= a.takes * 1.5, `×${(b.takes / a.takes).toFixed(2)}`);
+  ck("рулит к звёздам — на каждом зерне берёт в 1,4 раза больше", b.takes >= a.takes * 1.4, `×${(b.takes / a.takes).toFixed(2)}`);
   ck("фанфара не чаще раза в 20 с", Math.min(min(a), min(b), min(c)) >= 20, [a, b, c].map(r => r.praise.length > 1 ? min(r).toFixed(0) : "—").join(" / ") + " с");
   ck("звёзд внутри препятствий и машин нет", a.inside + b.inside + c.inside === 0, String(a.inside + b.inside + c.inside));
-  ck("попутная — только в боковых полосах", a.midCar + b.midCar + c.midCar === 0);
+  ck("попутная — только в боковых полосах и не по курсу", a.midCar + b.midCar + c.midCar === 0);
+  ck("из боковой полосы третья звезда зовёт в среднюю", a.stray + b.stray + c.stray === 0, String(a.stray + b.stray + c.stray));
   ck("стороны дорожек чередуются", a.trails[-1] > 0 && a.trails[1] > 0 && a.repeat + b.repeat + c.repeat === 0);
 }
 console.log(`всего: рулит ×${(sum.b / sum.a).toFixed(2)}, с задержкой 1 с ×${(sum.c / sum.a).toFixed(2)}`);
+/* 1,5 — по сумме зёрен: на двадцати зёрнах среднее ×1,56, а отдельная поездка бывает и ×1,43 — и до правила «нажатие — ряд» было так же. */
+ck("рулит к звёздам — в сумме берёт в 1,5 раза больше", sum.b >= sum.a * 1.5, `×${(sum.b / sum.a).toFixed(2)}`);
 const ph = out.get("phone"), w3 = out.get("3/null");
 ck("телефон 844×390: боковая звезда не берётся из средней полосы", ph.ok && ph.takes === w3.takes, `${ph.takes} и ${w3.takes}`);
 await browser.close();

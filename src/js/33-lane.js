@@ -11,11 +11,11 @@ var LN = {
   gasK: 0.45, wzGain: 0.0016, wzCap: 0.12,   // прибавка от газа и медленный рост базы от пройденного пути
   gapMin: 0.62, gapMax: 1.00,                // зазор между объектами ПО ГЛУБИНЕ, а не по времени
   pStar: 0.55, pFuel: 0.66,                  // доли выпадения: звезда, бензин, дальше препятствие
-  trailT: 4.0, trailGap: 0.45,               // дорожка звёзд: столько секунд без звезды в средней полосе; прибавка к зазору после неё
+  trailT: 4.0, trailGap: 0.45,               // дорожка звёзд: столько секунд без звезды по курсу; прибавка к зазору после неё
   praiseEvery: 20, pairFrom: 80,             // звёзд до фанфары, до второго препятствия в ряд
   placeFirst: 40, placeEvery: 58,            // секунд езды до первого нового места и между следующими; место открывает звезда
   hazFrom: 17, hazMin: 6, hazMax: 8, hazStar: 5.2,   // препятствие по курсу: с какой секунды, как часто; дольше hazStar без звезды — сначала звёзды
-  hardOn: 14, hardHurt: 30, hardIdle: 65, handsT: 10,  // секунд между теми, что бьют: играет / только что ударился / не нажимает дольше handsT
+  hardOn: 14, hardHurt: 40, hardIdle: 65, handsT: 10,  // секунд между теми, что бьют: играет / только что ударился / не нажимает дольше handsT
   schoolT: 3.7, talkT: 6,                    // после урока ПРЫЖОК до учебного конуса; столько тишины — и диктор что-нибудь скажет
   hitHi: 0.010, hitLo: -0.10,                // окно проверки касания
   forgive: 0.72, greedy: 1.30,               // зона: препятствие строже картинки, бонус щедрее
@@ -34,12 +34,12 @@ var LN = {
 };
 CFG.reg('LN', LN);
 
-/* vx — боковая скорость (ряды в секунду). roll — крен (рад, + верх кузова к правому краю
+/* lane — ряд, который выбрал ребёнок (−1, 0, 1), x — где машинка сейчас; lean — куда наклонён телефон-руль. vx — боковая скорость (ряды в секунду). roll — крен (рад, + верх кузова к правому краю
    экрана), pitch — клевок (рад, + нос вверх), sy — подвеска (px, + кузов вверх). Их же
    читает 3D-отрисовка — имена и знаки не менять. */
-var ln = { x: 0, vx: 0, roll: 0, rollV: 0, pitch: 0, pitchV: 0, sy: 0, syV: 0, accF: 0, vPrev: 0, dsl: 0,
+var ln = { x: 0, lane: 0, lean: 0, vx: 0, roll: 0, rollV: 0, pitch: 0, pitchV: 0, sy: 0, syV: 0, accF: 0, vPrev: 0, dsl: 0,
            y: 0, vy: 0, spd: 0, gas: 0, brake: 0, boost: 0, kick: 0, recShown: 0, dash: 0, run: 0, wz: 0, slope: 0,
-           objs: [], spawnZ: 0, decorZ: 0, skyZ: 0, midT: 0, side: 1,   // midT — секунд езды с последней звезды в средней; side — где была третья звезда дорожки
+           objs: [], spawnZ: 0, decorZ: 0, skyZ: 0, midT: 0, side: 1,   // midT — секунд езды с последней звезды по курсу; side — где была третья звезда дорожки
            t: 0, hitT: 0, jumps: 0, autoT: 0, best: 0, fl: [] };   // fl — звёзды, летящие к счётчику
 var LANE_KINDS = [
   { t:'star',     h: 70,  good: true },
@@ -300,15 +300,19 @@ function laneGround(hy) {
 }
 
 /* Подписи наград живут НАД крышей и едут вместе с машинкой, как в поездке сбоку: раньше «+1» и «ОЙ!» печатались поверх кузова.
-   Подряд идущие «+1» — одна надпись, она считает и растёт. */
-function roofText(txt, col) {
-  var up = 0, n = txt === '+1' ? 1 : 0, i, q;
+   Подряд идущие «+1» — одна надпись, она считает и растёт. Мест над крышей три (up — номер места), каждая надпись стоит на своём;
+   заняты все — новая ждёт очереди (up < 0). «УРА!» — тоже здесь: посреди экрана оно ложилось поверх «+2». */
+function roofFree() {
+  for (var up = 0; up < 3; up++) if (!texts.some(function (t) { return t.roof && t.life > 0 && t.up === up; })) return up;
+  return -1;
+}
+function roofText(txt, col, k) {
+  var n = txt === '+1' ? 1 : 0, i, q;
   for (i = 0; i < texts.length; i++) {
     q = texts[i];
-    if (n && q.roof && q.sum && q.life > 0.2) { q.t = '+' + (++q.sum); q.k = Math.min(1.5, q.k + 0.1); q.life = q.max; return; }
+    if (n && q.roof && q.sum && q.life > 0.2) { q.t = '+' + (++q.sum); q.k = Math.min(1.3, q.k + 0.1); q.life = q.max; return; }
   }
-  while (texts.some(function (t) { return t.roof && t.life > 0 && t.up === up; })) up++;
-  texts.push({ t: txt, x: 0, y: 0, c: col, life: 1.2, max: 1.2, sum: n, k: 1, roof: 1, up: up });
+  texts.push({ t: txt, x: 0, y: 0, c: col, life: 1.2, max: 1.2, sum: n, k: k || 1, roof: 1, up: roofFree() });
 }
 function roofPt(out) {
   if (lane3dOn() && Lane3D.roof(out)) return out;
@@ -336,8 +340,9 @@ function drawRoof(dt) {
   }
   texts.forEach(function (t) {
     if (!t.roof) return;
+    if (t.up < 0) { t.life = t.max; t.up = roofFree(); if (t.up < 0) return; }
     g.save(); g.globalAlpha = clamp(t.life / t.max * 2.5, 0, 1);
-    outText(t.t, clamp(p.x, 90 * r, W - 90 * r), Math.max(p.y - 34 * r - t.up * 66 * r - (1 - t.life / t.max) * 26 * r, 44 * r), 52 * r * textK(t), t.c, '#2b2140');
+    outText(t.t, clamp(p.x, 90 * r, W - 90 * r), Math.max(p.y - 34 * r - t.up * 70 * r - (1 - t.life / t.max) * 8 * r, 44 * r), 52 * r * textK(t), t.c, '#2b2140');
     g.restore();
   });
 }
@@ -349,11 +354,11 @@ function laneSpeak(fn) { var r = RNG; RNG = Math.random; try { return fn(); } fi
 var Lane = {
   start: function () {
     A.init(); car = CARS[sel]; tune(); clearPaint();
-    ln.x = 0; ln.y = 0; ln.vy = 0; ln.spd = LN.spd0; ln.gas = 0; ln.brake = 0; ln.boost = 0; ln.kick = 0; ln.recShown = 0; ln.dash = 0; ln.run = 0; ln.wz = 0; ln.slope = 0;
+    ln.x = ln.lane = ln.lean = 0; ln.y = 0; ln.vy = 0; ln.spd = LN.spd0; ln.gas = 0; ln.brake = 0; ln.boost = 0; ln.kick = 0; ln.recShown = 0; ln.dash = 0; ln.run = 0; ln.wz = 0; ln.slope = 0;
     ln.vx = 0; ln.roll = ln.rollV = ln.pitch = ln.pitchV = ln.sy = ln.syV = ln.accF = ln.dsl = 0; ln.vPrev = ln.spd;
     ln.objs = []; ln.spawnZ = 0.5; ln.decorZ = 0.3; ln.skyZ = 1.5;
     ln.t = 0; ln.hitT = 0; ln.jumps = 0; ln.autoT = 0; ln.hits = 0; ln.overs = 0; ln.takes = 0; ln.fl = [];
-    ln.hazT = 0; ln.hazDue = LN.hazFrom; ln.hardT = 0; ln.hurt = 0; ln.hands = 99; ln.hush = 0; ln.talkN = 0; ln.told = {}; ln.school = null; ln.hop = 0; ln.placeT = LN.placeFirst;
+    ln.hazT = 0; ln.hazDue = LN.hazFrom; ln.hardT = 0; ln.hurt = 0; ln.hands = 99; ln.hush = 0; ln.talkN = 0; ln.told = { 'Объезжай препятствия!': 20 }; ln.school = null; ln.hop = 0; ln.placeT = LN.placeFirst;
     parts.length = 0; texts.length = 0; objs.length = 0;
     stars = 0; totSeen = 0; row = 0; celebrate = 0; shake = 0; flash = 0; themeIx = 0; themeFrom = 0; themeK = 1;
     learned = {}; metEl = {}; resetRhythm(); seedKnown();     // уроки слов — общие с бесконечным режимом
@@ -367,10 +372,13 @@ var Lane = {
     setTimeout(function () { A.say(['Поехали!', 'Объезжай препятствия!']); }, 300);   // сначала зажигание
     EV('lane', 'start');
   },
-  steer: function () {
-    if (AUTO) return ln.autoT;
-    if (Pult.on && Pult.fresh()) return Pult.steer;
-    return (K.left ? -1 : 0) + (K.right ? 1 : 0);
+  steer: function () { return AUTO ? ln.autoT : ln.lane; },
+  /* Одно нажатие — один ряд, и ряд держится до следующего: ребёнок тычет, а не держит. Удержание дальше не ведёт: палец, забытый на
+     кнопке, не должен уводить машинку к краю, а рядов всего три — от края до края два нажатия. Дальше края — толчок о бордюр. */
+  turn: function (d) {
+    var t = clamp(ln.lane + d, -1, 1);
+    ln.hands = 0;
+    if (t === ln.lane) ln.vx += d * 2; else ln.lane = t;
   },
   action: function () {                     // пробел / большая кнопка: прыжок (как и во всей остальной игре)
     ln.hands = 0;
@@ -381,8 +389,11 @@ var Lane = {
   },
   update: function (dt) {
     ln.t += dt;
+    /* Телефон-руль — так же: наклонил — ряд, выровнял и наклонил снова — ещё ряд. */
+    var tl = Pult.on && Pult.fresh() ? Pult.steer : 0, lean = tl < -0.45 ? -1 : tl > 0.45 ? 1 : Math.abs(tl) < 0.2 ? 0 : ln.lean;
+    if (lean !== ln.lean) { ln.lean = lean; if (lean) Lane.turn(lean); }
     var target = clamp(Lane.steer(), -1, 1);
-    ln.hands = target ? 0 : ln.hands + dt;
+    ln.hands = K.left || K.right || lean ? 0 : ln.hands + dt;
     /* Руль — пружина с гашением, а не плавный подвод: машинка набирает боковую скорость,
        сцепление гасит её у ряда, и она встаёт в ряд с лёгкой раскачкой, без проскока.
        На скорости руль чуть мягче — как у настоящей машины. */
@@ -530,9 +541,9 @@ var Lane = {
     function ahead(fn) { return ln.objs.some(function (o) { return !o.done && o.z > 0.45 && o.z < 0.98 && fn(o); }); }
     var ways = [
       function () { return ahead(function (o) { var L = LESSONS['el_' + o.t]; return L && metEl[o.t] && tell(L.ask, 50); }); },
-      function () { return row > 1 && laneSpeak(praiseSay); },
+      function () { return row > 1 && T - praiseT > 10 && cheerNow(); },
       function () { return ahead(function (o) { return o.jump && !o.pop && !(o.soft && metEl.cone); }) && tell('Объезжай препятствия!', 16); },
-      function () { return ahead(function (o) { return o.t === 'star'; }) && tell('Собирай звёздочки!', 16); }
+      function () { return ahead(function (o) { return o.t === 'star'; }) && starTime() && tell('Собирай звёздочки!', 16); }
     ];
     for (var i = 0; i < 4; i++) if (ways[(ln.talkN + i) % 4]()) { ln.talkN += i + 1; ln.hush = 0; return; }
   },
@@ -560,8 +571,8 @@ var Lane = {
       return o.lane === l && !o.decor && !o.sky && (good || !o.good) && o.z > (o.slow ? 0.4 : 0.55);
     });
   },
-  /* Курс ребёнка — ряд, в котором он едет. Молчун едет по средней. */
-  course: function () { return clamp(Math.round(ln.x), -1, 1); },
+  /* Курс ребёнка — ряд, который он выбрал. Молчун едет по средней. */
+  course: function () { return Lane.steer(); },
   /* Пора ли ставить по курсу то, что бьёт: тому, кто не нажимает, — раз в минуту, ударившемуся — реже. */
   hardOk: function () { return metEl.jump0 && ln.hardT >= (ln.hands > LN.handsT ? LN.hardIdle : ln.hurt ? LN.hardHurt : LN.hardOn); },
   onRoad: function (kind) { return kind.jump && !kind.pop && (kind.soft || kind.t !== 'hedgehog' && Lane.hardOk()); },   // предмет слова — прямо по курсу; ёжик «гуляет у дороги»
@@ -569,9 +580,11 @@ var Lane = {
     if (LANE_DECOR.indexOf(kind) >= 0 || (kind && PROP_H[kind.t] && !kind.good && !kind.jump))
       return (RNG() < 0.5 ? -1 : 1) * rnd(1.55, 3.1);   // обочина уходит вглубь, а не стоит в одну линию
     if (LANE_SKY.indexOf(kind) >= 0)   return rnd(-1.2, 1.2);
-    var free = [];                                          // попутная — только в боковых: средняя полоса для дорожки
+    /* Нажал — и уже в другом ряду, поэтому до урока ПРЫЖОК и сразу после удара того, что бьёт, нет ни в одном. */
+    if ((kind.slow || kind.jump && !kind.pop && !kind.soft) && (!metEl.jump0 || ln.hurt && ln.hardT < LN.hardOn)) return;
+    var free = [];                                          // попутная — только в боковых и не по курсу: её не перепрыгнуть
     var c = Lane.course(), no = kind.jump && !kind.pop && (!metEl.jump0 || !kind.soft && !Lane.hardOk());   // до урока ПРЫЖОК по курсу — только звёзды
-    for (var i = -1; i <= 1; i++) if (!(kind.slow && !i) && !Lane.busy(i, 1) && !(on && i !== c) && !(no && i === c)) free.push(i);
+    for (var i = -1; i <= 1; i++) if (!(kind.slow && (!i || i === c)) && !Lane.busy(i, 1) && !(on && i !== c) && !(no && i === c)) free.push(i);
     return free[Math.floor(RNG() * free.length)];           // всё занято — undefined
   },
   push: function (kind, lane, z) {
@@ -581,7 +594,7 @@ var Lane = {
               decor: LANE_DECOR.indexOf(kind) >= 0 || !!kind.decor, sky: LANE_SKY.indexOf(kind) >= 0,
               ph: rnd(0, TAU), done: false };
     ln.objs.push(o);
-    if (o.t === 'star' && !lane) ln.midT = 0;
+    if (o.t === 'star' && lane === Lane.course()) ln.midT = 0;
     if (o.jump && !o.pop && lane === Lane.course()) {        // встало по курсу — отсчёт до следующего заново
       ln.hazT = 0; ln.hazDue = rnd(LN.hazMin, LN.hazMax);
       if (!o.soft) ln.hardT = 0;
@@ -589,12 +602,12 @@ var Lane = {
     markFirst(o, o.t);
     return o;
   },
-  /* Дорожка: две звезды прямо, третья зовёт в боковую полосу. Кто не рулит — собирает две, кто рулит — три.
-     Стороны чередуются; нужная занята — другая, заняты обе — третья тоже прямо. */
+  /* Дорожка: две звезды прямо по курсу, третья зовёт в соседнюю полосу. Кто не рулит — собирает две, кто рулит — три.
+     Из средней стороны чередуются; нужная занята — другая, заняты обе — третья тоже прямо. Из боковой зовём в среднюю. */
   trail: function () {
-    var s = !Lane.busy(-ln.side) ? -ln.side : !Lane.busy(ln.side) ? ln.side : 0;
-    Lane.push(LANE_KINDS[0], 0, 1); Lane.push(LANE_KINDS[0], 0, 1.15); Lane.push(LANE_KINDS[0], s, 1.45);
-    if (s) ln.side = s;
+    var c = Lane.course(), s = c ? (Lane.busy(0) ? c : 0) : !Lane.busy(-ln.side) ? -ln.side : !Lane.busy(ln.side) ? ln.side : 0;
+    Lane.push(LANE_KINDS[0], c, 1); Lane.push(LANE_KINDS[0], c, 1.15); Lane.push(LANE_KINDS[0], s, 1.45);
+    if (s && !c) ln.side = s;
     ln.spawnZ += LN.trailGap;
   },
   spawn: function (dt, v) {
@@ -613,7 +626,7 @@ var Lane = {
         else if (ln.midT >= LN.trailT) kind = null;         // дорожка
       }
       if (ln.midT >= LN.hazStar) { kind = null; on = false; }   // давно без звезды — дорожка важнее даже предмета заказанного слова
-      var l1 = kind ? Lane.freeLane(kind, on) : Lane.busy(0, 1) ? null : 0;
+      var l1 = kind ? Lane.freeLane(kind, on) : Lane.busy(Lane.course(), 1) ? null : 0;
       if (l1 == null) ln.spawnZ = 0.1;                      // негде поставить — чуть позже
       else if (!kind) Lane.trail();
       else { Lane.push(kind, l1, 1); if (on) ln.spawnZ = LN.gapMin; }
@@ -661,7 +674,7 @@ var Lane = {
         stars++; row++; Lane.note(); A.coin(row);
         roofText('+1', '#ffd93d'); roofPop(['#ffd93d', '#fff', '#ffb52e'], 1);
         burst(px, GY - (py - 30 * S), 7, ['#ffd93d', '#fff'], 260 * S, 'spark', [0.3, 0.6]); EV('lane', 'star'); ln.takes++;
-        if (stars % LN.praiseEvery === 0) { celebrate = 2; A.fanfare(stars); laneSpeak(praiseSay); track('lane_praise', { stars: stars }); }
+        if (stars % LN.praiseEvery === 0) { roofText('УРА!', '#ffd93d', 1.4); A.fanfare(stars); laneSpeak(praiseSay); track('lane_praise', { stars: stars }); }
         /* Раньше «руль» был заперт в одной деревне на всю сессию. Без вспышки:
            смена места — по времени езды (как в поездке сбоку, первая на 40-й секунде), открывает её звезда; конфетти и реплика, полноэкранный белый для 2–4 лет запрещён. */
         if (ln.t >= ln.placeT && !wantEl && !wordArmed) {
@@ -768,7 +781,6 @@ var Lane = {
     });
     drawStarCount();
     if (ln.best > 0) drawBest(ln.best, HUDTOP());
-    if (celebrate > 0) { g.save(); g.globalAlpha = Math.min(1, celebrate); outText('УРА!', W / 2, H * 0.3, 90 * S, '#ffd93d', '#e0691f'); g.restore(); }
   },
   auto: function () {                        // автоигра: полоса без препятствий, лучше со звездой
     var bestLane = 0, bestScore = -9;

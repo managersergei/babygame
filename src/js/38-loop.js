@@ -9,7 +9,7 @@ var last = 0;
 var SIM = CFG.reg('SIM', { hz: 120 });
 var SIM_STEP = 1 / SIM.hz;
 var SIM_MAXF = 1800;                 // потолок шагов за кадр: и защита от «спирали смерти», и запас для ?fast=300
-var simAcc = 0;
+var simAcc = 0, paused = false;      // paused — поверх езды или урока открыто окно взрослого: мир под ним стоит. Админка мир не держит: в ней крутят настройки на ходу
 
 var FAST = Math.min(300, +((location.search.match(/[?&]fast=(\d+)/) || [])[1]) || 1);
 var TRACE = [];
@@ -75,7 +75,10 @@ function frame(ts) {
     if (celebrate > 0) celebrate = Math.max(0, celebrate - dt);
   }
   themeStep(dt);                                   // палитра доезжает до новой локации
-  Mic.poll(dt);
+  var menu = state === 'garage' || state === 'mode' || state === 'gamemode', hold = !REC && !menu && !!topOverlay();
+  if (hold && !paused) A.engine(0, 1, false);
+  paused = hold;
+  if (!paused) Mic.poll(dt);
   var sp = A.talking();                              // уступаем диктору место в миксе
   if (sp !== A.sayDuck) A.duck(sp, 'say');
   if (AUTO) autoStep(dt);
@@ -85,7 +88,7 @@ function frame(ts) {
     if (repeatT <= 0) { moveSel(K.left ? -1 : 1); repeatT = 0.28; }
   }
 
-  if (state !== 'garage' && state !== 'mode' && state !== 'gamemode') {
+  if (!menu && !paused) {
     /* ?fast=N ускоряет игровое время в N раз — накапливаем столько же, сколько
        накручивал прежний цикл из N вызовов, но выдаём симуляции ровными шагами. */
     SIM_STEP = 1 / SIM.hz;                    // админка могла поменять частоту прямо сейчас

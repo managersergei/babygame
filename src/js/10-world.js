@@ -379,12 +379,17 @@ function dangSoon(t, x) { return x < dangFrom(t); }
    похвалами не меньше 20 с и речь не перебивается — раньше прыжок, веха и «руль» хвалили каждый сам по себе,
    и «Ты супер!» звучало в трёх случаях из четырёх (решение 28.12.2026). */
 var PRAISE = ['Молодец!', 'Здорово!', 'Ты супер!', 'Вот это да!', 'Отлично!', 'Хорошо!', 'Здорово едешь!'];
-var praiseT = -99, praiseLast = [];
+var praiseT = -99, praiseLast = [], told = {};        // told — до какого времени фразу не повторяем
+function tell(text, rest) {
+  if (told[text] > T || !A.have(text)) return false;
+  told[text] = T + rest; A.say(text); return true;
+}
 function praiseLine(lesson) {
-  var pool = [];
-  for (var i = 0; i < PRAISE.length; i++)
-    if (praiseLast.indexOf(PRAISE[i]) < 0 && !(lesson && PRAISE[i] === 'Здорово едешь!')) pool.push(PRAISE[i]);
-  var p = pick(pool);
+  var pool = [], calm = PRAISE.filter(function (p) { return !(told[p] > T); });
+  if (calm.length < 4) calm = PRAISE;
+  for (var i = 0; i < calm.length; i++)
+    if (praiseLast.indexOf(calm[i]) < 0 && !(lesson && calm[i] === 'Здорово едешь!')) pool.push(calm[i]);
+  var p = pick(pool); told[p] = T + TUNE.sameRest;
   praiseLast.push(p); if (praiseLast.length > 2) praiseLast.shift();
   return p;
 }
@@ -393,6 +398,9 @@ function lessonSoon() {
   return wordArmed || !!wantEl || (state === 'play' && !story && (robotSoon || (!(metEl.jump0 && metEl.gas0)
     && rideT > (rideLes ? TUNE.secondLesson : TUNE.firstLesson) - 2)));
 }
+function cheerNow() { praiseT = T; laneSpeak(function () { A.say(praiseLine(false)); }); return true; }
+/* «Собирай звёздочки!» — ещё и совет урока ЗВЕЗДА: рядом с ним — до урока или сразу после — отдельно не говорим. */
+function starTime() { return nextLessonKey() !== 'star' && !(wordArmed && armedKey === 'star') && !(les.key === 'el_star' && wordT < TUNE.sameRest); }
 function praiseSay() {
   if (T - praiseT < 20 || A.talking() || lessonSoon() || trainNear()) return false;
   praiseT = T; A.say(praiseLine(false)); return true;

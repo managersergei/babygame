@@ -112,6 +112,24 @@ const r4 = await outcome(p, { t: "balloon", h: 60, jump: true, pop: true, air: 1
 ck("шарик без прыжка пролетает мимо, а не бьёт", r4 === "passed", r4);
 await p.close();
 
+console.log("2а) одно нажатие — один ряд, ряд держится до следующего");
+p = await open("?s=lane&test=1", ALL_KNOWN); await freeze(p);
+{
+  const X = async (ms) => { await p.waitForTimeout(ms); return (await lane(p)).x; }, near = (x, l) => Math.abs(x - l) < 0.12;
+  const tap = (k) => p.keyboard.press(k, { delay: 100 });
+  await tap("ArrowRight"); const a = await X(900), b = await X(2500);
+  ck("касание 0,1 с — машинка в правом ряду и через 3 с всё ещё там", near(a, 1) && near(b, 1), a + " / " + b);
+  await tap("ArrowRight"); const c = await X(900); ck("дальше края не уходит", near(c, 1), String(c));
+  await tap("ArrowLeft"); const d = await X(900); ck("одно нажатие обратно — средний ряд", near(d, 0), String(d));
+  await p.keyboard.down("ArrowLeft"); const e = await X(1800); await p.keyboard.up("ArrowLeft"); const f = await X(1200);
+  await tap("ArrowRight"); await tap("ArrowRight"); const g = await X(900);
+  ck("удержание — тоже один ряд, отпустил — ряд держится", near(e, -1) && near(f, -1), e + " / " + f);
+  ck("два коротких нажатия — от края до края", near(g, 1), String(g));
+  /* удержание из бокового ряда не проскакивает средний */
+  await p.keyboard.down("ArrowLeft"); const h = await X(1800); await p.keyboard.up("ArrowLeft"); ck("удержание из правого ряда ведёт только в средний", near(h, 0), String(h));
+}
+await p.close();
+
 console.log("3) скорость и плотность (пункт 12)");
 p = await open("?s=lane&test=1", ALL_KNOWN);
 const s0 = (await lane(p)).spd;

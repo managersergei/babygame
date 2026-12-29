@@ -45,7 +45,8 @@ function keyDown(k) {
     if (ns !== over.sel) { over.sel = ns; A.whoosh(); setPad(); }
     return;
   }
-  if (state !== 'play' && state !== 'lane') { moveSel(k === 'left' ? -1 : 1); repeatT = 0.42; }
+  if (state === 'lane') Lane.turn(k === 'left' ? -1 : 1);
+  else if (state !== 'play') { moveSel(k === 'left' ? -1 : 1); repeatT = 0.42; }
 }
 function keyUp(k) { if (k !== 'space') K[k] = false; }
 
@@ -64,6 +65,10 @@ function topOverlay() {
     if (el && el.style.display !== 'none') return OVERLAYS[i];
   }
   return null;
+}
+/* Взрослый занят: открыто его окно, админка или меню ☰ — сами никуда не едем (idleStep, 19-screen-garage). */
+function adultBusy() {
+  return !!topOverlay() || (typeof Admin !== 'undefined' && Admin.open()) || document.getElementById('tools').classList.contains('open');
 }
 window.addEventListener('keydown', function (e) {
   /* Админка: Ctrl+Shift+A открывает и закрывает. Пока она открыта, игра клавиши

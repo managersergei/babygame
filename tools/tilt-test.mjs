@@ -12,7 +12,7 @@ const ck = (name, ok, info) => { console.log(`  ${ok ? "ok " : "FAIL"} ${name}${
 const chromium = await loadChromium(); const ex = cachedChrome();
 const browser = await chromium.launch(ex ? { executablePath: ex } : {});
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-await ctx.addInitScript(w => { try { const d = {}; w.forEach(x => d[x] = { n: 9, s: 1 }); localStorage.setItem("babygame.stats", JSON.stringify(d)); localStorage.setItem("babygame.session", "99"); } catch (e) {} }, KNOWN);
+await ctx.addInitScript(w => { try { const d = {}; w.forEach(x => d[x] = { n: 9, s: 1 }); localStorage.setItem("babygame.stats", JSON.stringify(d)); localStorage.setItem("babygame.session", "99"); localStorage.setItem("babygame.parent", "1"); } catch (e) {} }, KNOWN);
 const p = await ctx.newPage();
 await p.goto(B + "index.html?test=1&s=play&seed=9");
 await p.waitForFunction(() => window.__bg && window.__bg().state === "play");

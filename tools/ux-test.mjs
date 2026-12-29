@@ -127,7 +127,22 @@ const talk = (await bg(p)).talking; await p.keyboard.press("Space"); await p.wai
 ck("выбор режима: первый же пробел срабатывает", (await bg(p)).state === "play", `диктор говорил: ${talk}, экран ${(await bg(p)).state}`);
 await p.close();
 p = await fresh("?s=lane&test=1"); await p.waitForTimeout(800);
-ck("«Руль»: окно телефона само не открывается", await p.evaluate(() => document.getElementById("pult").style.display === "none" && document.getElementById("bPult").offsetWidth > 0));
+ck("«Руль»: окно телефона само не открывается, и значка 📱 под рукой у ребёнка нет", await p.evaluate(() => document.getElementById("pult").style.display === "none" && document.getElementById("bPult").offsetWidth === 0));
+for (const id of ["bot", "pult", "parent", "stats", "settings"]) {
+  const r = await p.evaluate(async (id) => { const ln = window.__lane().ln, w = (ms) => new Promise(r => setTimeout(r, ms)), e = document.getElementById(id);
+    e.style.display = "block"; await w(200); const a = ln.t; await w(700); const b = ln.t; e.style.display = "none"; await w(500); return { stood: b - a, went: ln.t - b }; }, id);
+  ck(`открыто окно «${id}» — мир стоит, закрыли — едет`, r.stood === 0 && r.went > 0.1, JSON.stringify(r));
+}
+await p.close();
+p = await fresh("?test=1", { "babygame.pick": endl, "babygame.met": "1" }); await p.keyboard.press("Space"); await p.waitForFunction(() => window.__bg().state === "gamemode"); await p.waitForTimeout(400);
+await p.click("#bMore"); ck("«Во что играем»: 📱 — в меню ☰", await p.evaluate(() => document.getElementById("bPult").offsetWidth > 0));
+await p.evaluate(() => { const b = document.getElementById("tools"); window.__open = setInterval(() => b.classList.add("open"), 100); });   // взрослый читает меню
+await p.waitForTimeout(13000); ck("меню ☰ открыто — игра сама не уезжает", (await bg(p)).state === "gamemode", (await bg(p)).state);
+await p.evaluate(() => { clearInterval(window.__open); document.getElementById("tools").classList.remove("open"); });
+await p.waitForFunction(() => window.__bg().state === "play", null, { timeout: 15000 }).catch(() => {}); ck("закрыли ☰ — через 10 с поехали", (await bg(p)).state === "play", (await bg(p)).state);
+await p.close();
+p = await fresh("?test=1", { "babygame.pick": endl, "babygame.met": "1" }); await p.waitForTimeout(12000); ck("гараж: 12 с ждёт выбора", (await bg(p)).state === "garage", (await bg(p)).state);
+await p.waitForFunction(() => window.__bg().state !== "garage", null, { timeout: 18000 }).catch(() => {}); ck("гараж: молчун к 30-й секунде едет дальше сам", (await bg(p)).state === "gamemode", (await bg(p)).state);
 await p.close();
 
 console.log("8) кнопки, заголовки и герой не перекрываются");

@@ -25,10 +25,10 @@ function trainNear() {
    Предмет слова въехал в окно урока (LES.lo..LES.hi ширины экрана), но мир останавливаем, только когда машинка стоит на колёсах
    LES.land секунд и диктор договорил. Осталась последняя LES.last ширины или прыгает уже LES.hop секунд
    подряд — хватает касания дороги: дальше предмет уедет. Нижний край окна — перед носом машинки (она стоит на 0,3 ширины).
-   После поезда — LES.rail секунд просто езды. Не дождались — слово возвращается в очередь и придёт с другим предметом.
+   После поезда — LES.rail секунд просто езды, после мастерской — LES.shop: там мир уже стоял полминуты. Не дождались — слово возвращается в очередь и придёт с другим предметом.
    Нижний край окна у того, что бьёт, дальше: после урока остаётся LES.react секунд пути, чтобы успеть прыгнуть. */
-var LES = { lo: 0.36, hi: 0.68, land: 0.3, last: 0.16, rail: 2, react: 1, train: 0.6, hop: 0.9 };
-var railOffT = 99;                                // секунды езды с тех пор, как проехали рельсы; сброс — resetRhythm()
+var LES = { lo: 0.36, hi: 0.68, land: 0.3, last: 0.16, rail: 2, shop: 5, react: 1, train: 0.6, hop: 0.9 };
+var railOffT = 99;                                // секунды езды с тех пор, как проехали рельсы (уроки — с LES.rail); мастерская ставит меньше нуля; сброс — resetRhythm()
 function lessonLo(o) {
   return Math.max(W * LES.lo, DANG[o.t] ? CARX + (Math.max(spd, CRUISE * 0.8) + (o.t === 'mon' ? TUNE.monSpeed * S : 0)) * LES.react : 0);
 }
@@ -48,6 +48,7 @@ function stepLesson(o, dt) {
   var x = scr(o), lo = lessonLo(o);
   if (x <= lo) { dropWord(o); return false; }
   if (x >= W * LES.hi) return false;
+  if (o.t === 'rail' && railOffT < LES.rail) { dropWord(o); return false; }   // поезд ждать не может: сразу после мастерской — без слова, с одной просьбой
   if (!grounded || ghRamp) {
     o.air = (o.air || 0) + dt;
     if (o.t === 'rail' && o.air > LES.train) dropWord(o);
@@ -89,6 +90,37 @@ function stepHint(dt, cw) {
   padHint(true);                                   // стрелка над кнопкой — только на касании
   A.say(voiceCtl && learned.jump ? 'Скажи прыжок — и машинка подпрыгнет!'
       : TOUCH ? 'Нажимай на кнопку — прыгай!' : 'Нажимай пробел — машинка подпрыгнет!');
+}
+/* ═════ ТИШИНА ═════
+   Диктор молчит TUNE.hush секунд — он называет знакомый предмет впереди, зовёт к звёздам или хвалит, по очереди; одну и ту же фразу —
+   не чаще раза в TUNE.sameRest. Впереди время, когда говорить нельзя (урок, просьба у поезда, подсказка), — говорит заранее, после 3 с.
+   talkRoom() — сколько секунд до него осталось: фраза обязана уместиться. */
+var hushT = 0, talkN = 0;
+function talkRoom() {
+  var v = Math.max(spd, CRUISE * 0.8), r = 9, nk = nextLessonKey();
+  if (wantEl) r = W * 0.6 / v;                      // предмет слова ещё не родился: ему ехать от края кадра
+  if (!metEl.jump0 || nk === 'gas0') r = Math.min(r, (rideLes ? TUNE.secondLesson : TUNE.firstLesson) - rideT);
+  if (nk === 'robot') r = Math.min(r, wordDue - wordT);
+  objs.forEach(function (o) {
+    var t = (o.x - carX) / v;
+    if (o.lesson) r = Math.min(r, (scr(o) - W * LES.hi) / v);
+    if (o.t === 'rail' && !o.past) r = Math.min(r, t - trainTime());
+    if (DANG[o.t] && !o.hit && t > 3.2 && (hopN < 2 || !hopK[o.t]) && hintT + t - 3.7 > TUNE.hintRest + idleN * 6) r = Math.min(r, t - 3.7);
+  });
+  return r;
+}
+function stepTalk(dt) {
+  hushT = A.talking() ? 0 : hushT + dt;
+  if (story || outOfFuel || railWait || hushT < 3) return;
+  var room = talkRoom();
+  if (room < 2 || (hushT < TUNE.hush && room > 4)) return;
+  function ahead(fn) { return objs.some(function (o) { var x = scr(o); return x > W * 0.45 && x < W * 0.95 && !o.got && !o.hit && fn(o); }); }
+  var ways = [
+    function () { return room > 5.5 && ahead(function (o) { var k = o.t === 'prop' ? o.kind : o.t, L = LESSONS['el_' + k]; return L && metEl[k] && !o.lesson && tell(L.ask, 50); }); },
+    function () { return ahead(function (o) { return o.t === 'star'; }) && starTime() && tell('Собирай звёздочки!', TUNE.sameRest); },
+    function () { return row > 0 && T - praiseT > 10 && cheerNow(); }
+  ];
+  for (var i = 0; i < 3; i++) if (ways[(talkN + i) % 3]()) { talkN += i + 1; hushT = 0; return; }
 }
 function updatePlay(dt) {
   var cw = vehW(car.id, car.h * S), ch = car.h * S;
@@ -257,7 +289,7 @@ function updatePlay(dt) {
   }
 
   noteStars();                                   // рекорд обновляется на лету, «РЕКОРД!» — один раз за заезд
-  stepHint(dt, cw);
+  stepHint(dt, cw); stepTalk(dt);
   var tn = trainNear();
 
   /* --- сценарий голосового режима --- */
@@ -398,7 +430,7 @@ function updatePlay(dt) {
         }
         if (o.flying && !o.over && carX > o.x + 60 * S) {   // перепрыгнули состав — награда
           o.over = 1; stars += 3; bumpRow(); A.coin(6);
-          if (!A.talking() && !lessonSoon()) A.say('Здорово!');
+          if (!A.talking() && !lessonSoon()) cheerNow();
           popText('ПЕРЕПРЫГНУЛ!', carX, carY + car.h * S, '#7bd66b');   // над крышей героя, а не у переезда
           burst(o.x, 60 * S, 14, ['#7bd66b', '#ffd93d', '#fff'], 280 * S, 'spark');
         }
