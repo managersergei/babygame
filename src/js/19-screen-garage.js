@@ -1,6 +1,6 @@
 /* ═══════════════ 16. ЭКРАН 1 — ГАРАЖ ═══════════════ */
 /* Ребёнок отошёл или засмотрелся: через 9 с без нажатий меню зовёт голосом и покачивает главную
-   кнопку, дальше — не чаще раза в 12 с. Сама игра не запускается. t — сколько не трогали,
+   кнопку, дальше — не чаще раза в 12 с. Без line — только счёт и кнопка (выбор режима едет сам, 32-screen-gamemode). t — сколько не трогали,
    call — сколько прошло с последнего зова (просьба «Скажи: …» — тоже зов). */
 var IDLE_WAIT = 9, IDLE_GAP = 12;
 var idle = { t: 0, call: 99 };
@@ -12,12 +12,13 @@ function idleStep(dt, line) {
   idle.t += dt; idle.call += dt;
   if (idle.t < IDLE_WAIT) return;
   idleMark(true);
-  if (idle.call < IDLE_GAP || A.talking() || Mic.busy()) return;     // не перебиваем диктора и не говорим поверх ответа
+  if (!line || idle.call < IDLE_GAP || A.talking() || Mic.busy()) return;     // не перебиваем диктора и не говорим поверх ответа
   idle.call = 0; A.say(line);
 }
 
 function drawGarage(dt) {
   garageT += dt; tapReset();
+  if (pickT > 0) saySelT = 0;                      // машинку уже выбрали: её назовёт следующий экран, иначе имя начиналось дважды подряд
   slide += (0 - slide) * Math.min(1, dt * 9);
   if (saySelT > 0) { saySelT -= dt; if (saySelT <= 0) A.say(CARS[sel].say); }
   if (pickT > 0)   { pickT -= dt;   if (pickT <= 0) { pickT = 0; toGameMode(); } }

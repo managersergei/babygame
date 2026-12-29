@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-d07012ff95';
+var BUILD_ID = 'src-535bd75b36';
 
 window.addEventListener('error', function (e) {
 try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -7190,12 +7190,13 @@ if (pickT > 0 || topOverlay() || (typeof Admin !== 'undefined' && Admin.open()))
 idle.t += dt; idle.call += dt;
 if (idle.t < IDLE_WAIT) return;
 idleMark(true);
-if (idle.call < IDLE_GAP || A.talking() || Mic.busy()) return;
+if (!line || idle.call < IDLE_GAP || A.talking() || Mic.busy()) return;
 idle.call = 0; A.say(line);
 }
 
 function drawGarage(dt) {
 garageT += dt; tapReset();
+if (pickT > 0) saySelT = 0;
 slide += (0 - slide) * Math.min(1, dt * 9);
 if (saySelT > 0) { saySelT -= dt; if (saySelT <= 0) A.say(CARS[sel].say); }
 if (pickT > 0)   { pickT -= dt;   if (pickT <= 0) { pickT = 0; toGameMode(); } }
@@ -9181,8 +9182,32 @@ outText('+5 ⭐', W / 2, 156 * S, 40 * S, '#ffd93d', '#7a4b00');
 }
 
 
+
+
+
+var GM_GO = 10;
+var gmCue = { n: 0, gap: 0, hop: -1, t: 0, sel: 0 };
+function gmHop(i) { gmCue.hop = i; gmCue.t = 0; gmCue.gap = 0; }
+function gameModeStep(dt) {
+idleStep(dt);
+gmCue.t += dt;
+if (gmSel !== gmCue.sel) { gmCue.sel = gmSel; gmCue.n = GAMEMODES.length; gmHop(gmSel); }
+gmCue.gap = A.talking() || topOverlay() ? 0 : gmCue.gap + dt;
+if (gmCue.n < GAMEMODES.length && gmCue.gap > 0.35 && (gmCue.hop < 0 || gmCue.t > 1.2)) {
+A.say(GAMEMODES[gmCue.n].say); gmHop(gmCue.n++);
+}
+if (idle.t < GM_GO - 4) return;
+idleMark(true);
+var ride = ixById(GAMEMODES, 'endless', 0);
+if (idle.t > GM_GO - 2 && gmSel !== ride) {
+gmSel = gmCue.sel = ride; modeSel = ixById(MODES, 'full', 0);
+A.whoosh(); A.say(GAMEMODES[ride].say); gmHop(ride);
+}
+if (idle.t >= GM_GO) keyDown('space');
+}
+
 function drawGameMode(dt) {
-gmT += dt; tapReset(); idleStep(dt, 'Поехали!');
+gmT += dt; tapReset();
 drawSky(); drawClouds(); drawFar(); drawRoad(); drawProps();
 
 var hh = car.h * S * 1.0, bob = Math.sin(gmT * 2) * 6 * S, cwid = vehW(car.id, hh);
@@ -9196,25 +9221,26 @@ outText('ВО ЧТО ИГРАЕМ?', W / 2, 58 * S, 46 * S, '#fff', '#2b6cb0');
 var cw = Math.min(W * 0.34, 430 * S), chh = Math.min(H * 0.26, 220 * S);
 var gap = W * 0.03, x0 = W / 2 - (GAMEMODES.length * cw + (GAMEMODES.length - 1) * gap) / 2;
 GAMEMODES.forEach(function (m, i) {
-var isSel = i === gmSel, k = isSel ? 1 + Math.sin(gmT * 4) * 0.015 : 0.9;
+var isSel = i === gmSel, k = isSel ? 1 + Math.sin(gmT * 4) * 0.015 : 0.92;
+var up = gmCue.hop === i && gmCue.t < 0.9 ? Math.abs(Math.sin(gmCue.t / 0.9 * TAU)) * (1 - gmCue.t / 0.9) : 0;
 var x = x0 + i * (cw + gap), cy = H * 0.44;
 tapZone(x + cw / 2, cy + chh / 2, cw, chh, function () { tapGameMode(i); });
 g.save();
-g.translate(x + cw / 2, cy + chh / 2); g.scale(k, k); g.translate(-cw / 2, -chh / 2);
+g.translate(x + cw / 2, cy + chh / 2 - up * 26 * S); g.scale(k + up * 0.06, k + up * 0.06); g.translate(-cw / 2, -chh / 2);
 g.fillStyle = 'rgba(0,0,0,.22)'; roundRect(6 * S, 10 * S, cw, chh, 28 * S); g.fill();
-g.fillStyle = isSel ? 'rgba(255,255,255,.97)' : 'rgba(255,255,255,.7)';
+
+
+g.fillStyle = '#fff';
 roundRect(0, 0, cw, chh, 28 * S); g.fill();
-g.lineWidth = isSel ? 8 * S : 3 * S;
-g.strokeStyle = isSel ? '#ffb703' : 'rgba(43,33,64,.35)';
+g.lineWidth = isSel ? 9 * S : 4 * S;
+g.strokeStyle = isSel ? '#ffb703' : '#7fb2e0';
 roundRect(0, 0, cw, chh, 28 * S); g.stroke();
 
 
 
-g.save(); g.globalAlpha = isSel ? 1 : 0.55;
 if (m.id === 'lane') drawVehicleRear(cw / 2, 100 * S, 72 * S);
 else drawVehicle(car.id, cw / 2, 100 * S, 72 * S, {});
-g.restore();
-outText(m.title, cw / 2, 128 * S, 34 * S, isSel ? '#e0691f' : '#5a6472', '#fff');
+outText(m.title, cw / 2, 128 * S, 34 * S, isSel ? '#e0691f' : '#2b6cb0', '#fff');
 outText(m.sub, cw / 2, 172 * S, Math.max(14, 20 * S), '#5a6472', 'rgba(255,255,255,.9)');
 g.restore();
 });
@@ -9228,6 +9254,7 @@ outText('◀', 46 * S, H * 0.55, 60 * S * pulse, '#fff', '#2b6cb0');
 outText('▶', W - 46 * S, H * 0.55, 60 * S * pulse, '#fff', '#2b6cb0');
 tapArrows(46 * S, H * 0.55, 72 * S);
 g.restore();
+gameModeStep(dt);
 }
 
 
@@ -9240,6 +9267,7 @@ keyDown('space');
 
 function toGameMode(quiet) {
 A.init(); car = CARS[sel]; state = 'gamemode'; gmT = 0;
+gmCue.n = 0; gmCue.gap = 0; gmCue.hop = -1; gmCue.sel = gmSel;
 Lane3DFile.load();
 parts.length = 0; texts.length = 0;
 A.whoosh(); if (!quiet) A.say(car.say);
@@ -11176,7 +11204,7 @@ var trK = trT > 0 ? 1 - trT / 0.26 : 1;
 g.save();
 if (trK < 1) {
 g.globalAlpha = 0.35 + 0.65 * trK;
-var tz = 0.97 + 0.03 * trK;
+var tz = 1.03 - 0.03 * trK;
 g.translate(W / 2, H / 2); g.scale(tz, tz); g.translate(-W / 2, -H / 2);
 }
 if (shake > 0) {
