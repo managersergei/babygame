@@ -2,7 +2,8 @@
 // и 15 секунд езды проходят без ошибок страницы; без WebGL (--disable-3d-apis) игра остаётся 2D
 // и тоже без ошибок. Плюс выбор рендерера без флага: авто, ?3d=0, сторож кадров, память решения.
 // В CI видеокарты нет, поэтому авто-режим проверяется крючком __r3dTest (gpu: 1 — считать SwiftShader
-// видеокартой, ms — длительность кадра; живёт только под ?test=1). Запуск: python3 -m http.server 8765 &  →  node tools/lane3d-test.mjs
+// видеокартой, ms — длительность кадра, число или ряд по кругу; живёт только под ?test=1).
+// Ступени качества и уход в 2D на паузе — журнал window.__r3d(). Запуск: python3 -m http.server 8765 &  →  node tools/lane3d-test.mjs
 import { createRequire } from "node:module"; import { pathToFileURL } from "node:url"; import { existsSync, readdirSync } from "node:fs";
 async function loadChromium() { for (const b of [import.meta.url, pathToFileURL(process.cwd() + "/").href, pathToFileURL(process.env.HOME + "/Documents/pf/").href]) for (const n of ["playwright", "@playwright/test"]) { try { const r = createRequire(b); const m = await import(pathToFileURL(r.resolve(n)).href); const c = m.chromium ?? m.default?.chromium; if (c) return c; } catch {} } throw new Error("playwright не найден"); }
 function cachedChrome() { const cache = `${process.env.HOME}/Library/Caches/ms-playwright`; if (!existsSync(cache)) return null; for (const d of readdirSync(cache).filter(d => /^chromium(_headless_shell)?-\d+$/.test(d)).sort((a, b) => +b.match(/\d+$/)[0] - +a.match(/\d+$/)[0])) for (const l of ["chrome-headless-shell-mac-arm64/chrome-headless-shell", "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"]) { const p = `${cache}/${d}/${l}`; if (existsSync(p)) return p; } return null; }
@@ -69,7 +70,7 @@ async function load({ q = "", hook = null, rec = null, s = "lane", wait, ctx }) 
   }, { hook, rec });
   await p.goto(B + `?s=${s}&test=1&admin=1${q}`);
   await p.waitForFunction((s) => window.__bg && window.__bg().state === s, s, { timeout: 30000 });
-  const hit = await p.waitForFunction(wait, null, { timeout: 40000 }).then(() => true, () => false);
+  const hit = await p.waitForFunction(wait, null, { timeout: 120000 }).then(() => true, () => false);
   await p.waitForTimeout(1200);                          // строка админки обновляется раз в полсекунды
   const r = await p.evaluate(() => ({ on: window.__lane().l3d.on(), why: document.getElementById("adminR3d").textContent,
     rec: JSON.parse(localStorage.getItem("babygame.r3d") || "null"), build: BUILD_ID, st: window.__lane().l3d.stats().st,
@@ -80,7 +81,7 @@ const up = () => window.__lane().l3d.stats().calls > 0;
 const down = () => !!localStorage.getItem("babygame.r3d") && !window.__lane().l3d.on();
 const ran = () => window.__bg().T > 4;
 const show = (r) => `${r.why}; ${JSON.stringify(r.rec)}${r.errs.length ? "; " + r.errs[0] : ""}`;
-const FAST = { gpu: 1, ms: 10 }, SLOW = { gpu: 1, ms: 41 };
+const FAST = { gpu: 1, ms: 10 }, SLOW = { gpu: 1, ms: 55 };
 let r = await load({ wait: ran });
 ck("программный рендер → 2D", !r.on && r.gl === 0 && r.why === "2D: программный рендер" && !r.rec && !r.errs.length, show(r)); await r.c.close();
 r = await load({ hook: FAST, wait: up });
@@ -88,23 +89,73 @@ ck("видеокарта, без флага → 3D", r.hit && r.on && r.why === 
 r = await load({ hook: FAST, q: "&3d=0", wait: ran });
 ck("?3d=0 → 2D", !r.on && r.gl === 0 && r.why === "2D: выключено вручную", show(r)); await r.c.close();
 r = await load({ hook: SLOW, wait: down });
-ck("медленные кадры → 2D, решение записано", r.hit && !r.on && r.gl === 0 && r.why === "2D: кадр 41 мс" && r.rec?.mode === "2d" && r.rec.why === "кадр 41 мс" && r.rec.build === r.build && Date.now() - r.rec.when < 120000 && !r.errs.length, show(r));
+ck("медленные кадры → 2D, решение записано", r.hit && !r.on && r.gl === 0 && r.why === "2D: кадр 55 мс" && r.rec?.mode === "2d" && r.rec.why === "кадр 55 мс" && r.rec.build === r.build && Date.now() - r.rec.when < 120000 && !r.errs.length, show(r));
 await r.p.close();
 const bad = r.rec;
 r = await load({ hook: FAST, ctx: r.c, wait: ran });
-ck("следующая загрузка с записью → сразу 2D", !r.on && r.gl === 0 && r.why === "2D: кадр 41 мс", show(r)); await r.c.close();
+ck("следующая загрузка с записью → сразу 2D", !r.on && r.gl === 0 && r.why === "2D: кадр 55 мс", show(r)); await r.c.close();
 r = await load({ hook: FAST, rec: { ...bad, build: "src-old" }, wait: up });
 ck("новая сборка → 3D пробует снова", r.hit && r.on, show(r)); await r.c.close();
 r = await load({ hook: FAST, rec: { ...bad, when: Date.now() - 15 * 864e5 }, wait: up });
 ck("через 14 дней → 3D пробует снова", r.hit && r.on, show(r)); await r.c.close();
 r = await load({ hook: SLOW, q: "&3d=1", wait: () => window.__bg().T > 6 && window.__lane().l3d.stats().calls > 0 });
-await r.p.waitForTimeout(8000);
-ck("?3d=1 — сторож не вмешивается", await r.p.evaluate(() => window.__lane().l3d.on() && !localStorage.getItem("babygame.r3d")), show(r)); await r.c.close();
+await r.p.waitForFunction(() => window.__r3d().age > 15000, null, { timeout: 90000 }).catch(() => {});
+ck("?3d=1 — сторож не вмешивается", await r.p.evaluate(() => window.__lane().l3d.on() && !localStorage.getItem("babygame.r3d") && window.__r3d().q < 2 && !window.__r3d().log.some((x) => /ждём|2D/.test(x.what))), show(r)); await r.c.close();
+
+/* Экран телефона с плотностью 3; окно маленькое — без видеокарты большой кадр рисуется по 0,1 с. Время — мс езды по подставленным кадрам, на скорость машины не смотрит. */
+console.log("Ступени качества: три профиля кадров");
+const phone = () => br.newContext({ viewport: { width: 480, height: 224 }, deviceScaleFactor: 3 });
+const RAGGED = [45, 70, 52, 60, 47, 66, 50, 58];
+const trail = (r) => r.p.evaluate(() => window.__r3d());
+const line = (t) => `${Math.round(t.age / 1000)} с езды, ступень ${t.q}, 3D ×${t.dpr}, надписи ×${t.hud}` + t.log.map((x) => `; ${(x.t / 1000).toFixed(1)} с ${x.what}${x.ms ? ` (${x.ms} мс)` : ""}`).join("");
+/* Урок сам наступает раз в десяток секунд — откладываем его, пока не проверим, что посреди езды ничего не меняется. */
+const waited = () => (window.__lane().quiet(), window.__phys().quiet(), window.__r3d()).log.some((x) => x.what === "ждём паузы");
+for (const s of ["lane", "play"]) {
+  for (const ms of [16.7, 33.4]) {
+    r = await load({ s, hook: { gpu: 1, ms }, ctx: await phone(), wait: () => window.__r3d().age > 8500 });
+    const t = await trail(r);
+    ck(`${s}, ровные ${ms} мс → 3D без упрощений, записи нет`, r.hit && r.why === "3D авто" && t.q === 0 && t.dpr === 1.5 && t.hud === 2 && !t.log.length && !r.rec && !r.errs.length, `${line(t)}; ${show(r)}`);
+    await r.c.close();
+  }
+  /* До езды — экраны на 2D-холсте, у них своя защита (perfStep): рваные кадры включаем, когда 3D уже на экране. */
+  r = await load({ s, hook: { gpu: 1, ms: 16.7 }, ctx: await phone(), wait: () => window.__lane().l3d.stats().calls > 0 || window.__bg().p3d.calls > 0 });
+  await r.p.evaluate((ms) => { window.__r3dTest.ms = ms; }, RAGGED);
+  r.hit = await r.p.waitForFunction(waited, null, { timeout: 120000 }).then(() => true, () => false);
+  await r.p.waitForTimeout(800); r.why = await r.p.evaluate(() => document.getElementById("adminR3d").textContent);
+  r.rec = await r.p.evaluate(() => JSON.parse(localStorage.getItem("babygame.r3d") || "null"));
+  let t = await trail(r), order = t.log.map((x) => x.what).filter((x) => x !== "2D").join(" → ");
+  ck(`${s}, рваные 45–70 мс → ступени по порядку`, r.hit && order === "ступень 1 → ступень 2 → ступень 3 → ждём паузы" && t.dpr === 0.75 && t.hud === 2 && !r.errs.length, line(t));
+  const steps = t.log.slice(0, 4).map((x) => x.t);
+  ck("  каждая — после 3 с плохих кадров", steps.every((x, i) => i === 0 ? x >= 3000 : x - steps[i - 1] >= 3000), steps.join(", "));
+  ck("  до паузы — 3D и записи нет", r.rec === null && !t.log.some((x) => x.what === "2D") && /ступень 3 из 3, 2D на паузе/.test(r.why), r.why);
+  await r.p.evaluate((s) => s === "play" ? window.__act("crash") : window.__th().set(window.__th().ix + 1), s);      // поездка — авария и мастерская, «руль» — смена места
+  const gone = await r.p.waitForFunction(() => window.__r3d().log.some((x) => x.what === "2D"), null, { timeout: 120000 }).then(() => true, () => false);
+  await r.p.waitForTimeout(1200); t = await trail(r);
+  const w = t.log.find((x) => x.what === "ждём паузы"), e = t.log.find((x) => x.what === "2D"), rec = await r.p.evaluate(() => JSON.parse(localStorage.getItem("babygame.r3d") || "null"));
+  ck("  2D — на паузе, решение записано", gone && (s === "play" ? e.state === "repair" : e.state === "lane" && e.th !== w.th) && rec?.mode === "2d" && !r.errs.length, `${e?.state}; ${JSON.stringify(rec)} ${r.errs[0] || ""}`);
+  await r.c.close();
+}
+r = await load({ hook: { gpu: 1, ms: [33.4, 33.4, 33.4, 33.4, 33.4, 33.4, 33.4, 50.1] }, ctx: await phone(), wait: () => window.__r3d().age > 8500 });
+{ const t = await trail(r); ck("30 в секунду с редкими пропусками → тоже ничего", r.hit && !t.log.length && !r.rec, line(t)); } await r.c.close();
+/* Экран умеет 60, а в поездке стало ровно 30: одна дешёвая ступень (плотность), дальше — ничего. */
+r = await load({ hook: { gpu: 1, ms: 16.7 }, ctx: await phone(), wait: () => window.__r3d().age > 2500 });
+await r.p.evaluate(() => { window.__r3dTest.ms = 33.4; window.__from = window.__r3d().age; });
+await r.p.waitForFunction(() => window.__r3d().age > window.__from + 13000, null, { timeout: 120000 }).catch(() => {});
+{ const t = await trail(r); ck("60, потом ровные 33,4 мс → только плотность 1, записи нет", t.age > 13000 && t.q === 1 && t.log.length === 1 && await r.p.evaluate(() => !localStorage.getItem("babygame.r3d")), line(t)); } await r.c.close();
+for (const [ms, hud] of [[33.4, 2], [RAGGED, 1]]) {
+  r = await load({ hook: { gpu: 1, ms }, q: "&3d=0", ctx: await phone(), wait: () => window.__sim().frames > 250 });
+  const t = await trail(r); ck(`2D-«руль», ${ms === 33.4 ? "ровные 33,4" : "рваные 45–70"} мс → плотность ×${hud}`, t.hud === hud, line(t)); await r.c.close();
+}
+r = await load({ hook: { gpu: 1, ms: [28, 45, 30, 39, 26, 44] }, ctx: await phone(), wait: () => window.__r3d().age > 17500 });
+{ const t = await trail(r); ck("рваные 26–45 мс → все ступени, но остаёмся в 3D", r.hit && t.q === 3 && t.log.length === 3 && !r.rec, line(t)); } await r.c.close();
 // потеря контекста: первая — 2D до перезагрузки, вторая — запоминается
 const lose = () => { const c = [...document.querySelectorAll("canvas")].find((c) => c.id !== "cv" && c.style.position === "fixed"); (c.getContext("webgl2") || c.getContext("webgl")).getExtension("WEBGL_lose_context").loseContext(); };
 r = await load({ hook: FAST, wait: up });
 for (const n of [1, 2]) {
+  const rode = await r.p.evaluate(() => { window.__lostAt = null; const c = [...document.querySelectorAll("canvas")].find((c) => c.id !== "cv" && c.style.position === "fixed");
+    c.addEventListener("webglcontextlost", () => { window.__lostAt = { on: window.__lane().l3d.on(), state: window.__bg().state }; }); return window.__bg().state; });
   await r.p.evaluate(lose); await r.p.waitForTimeout(1200);
+  if (n === 1) { const l = await r.p.evaluate(() => window.__lostAt); ck("потеря контекста → 2D сразу, паузы не ждём", l && !l.on && l.state === rode, JSON.stringify(l)); }
   const s = await r.p.evaluate(() => ({ on: window.__lane().l3d.on(), rec: JSON.parse(localStorage.getItem("babygame.r3d")), why: document.getElementById("adminR3d").textContent }));
   ck(`потеря контекста №${n} → 2D, запись ${n > 1 ? "2d" : "3d"}`, !s.on && s.rec?.lost === n && s.rec.mode === (n > 1 ? "2d" : "3d") && s.why === "2D: потеря WebGL", JSON.stringify(s));
   await r.p.close();

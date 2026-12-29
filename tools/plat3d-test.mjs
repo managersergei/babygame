@@ -98,7 +98,7 @@ async function auto(args, hook, q, want, label) {
   const soft = await p.evaluate(() => { const x = document.createElement("canvas").getContext("webgl2"); const e = x && x.getExtension("WEBGL_debug_renderer_info"); return !x || /swiftshader|llvmpipe/i.test(x.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : x.RENDERER)); });
   if (!hook && soft) { console.log(`  пропуск ${label}: видеокарты нет`); await browser.close(); return; }
   const cond = { up: () => window.__bg().p3d.calls > 0, down: () => !!localStorage.getItem("babygame.r3d"), flat: () => window.__bg().T > 4 }[want];
-  const hit = await p.waitForFunction(cond, null, { timeout: 60000 }).then(() => true, () => false);
+  const hit = await p.waitForFunction(cond, null, { timeout: 120000 }).then(() => true, () => false);
   await p.waitForTimeout(1200);
   const s = await p.evaluate(() => ({ st: window.__bg().p3d.st, why: document.getElementById("adminR3d").textContent, rec: localStorage.getItem("babygame.r3d") }));
   ck(label, hit && (s.st === 2) === (want === "up") && (want !== "down" || JSON.parse(s.rec).mode === "2d") && !errs.length, JSON.stringify(s) + errs.slice(0, 1).join(""));
@@ -132,7 +132,7 @@ console.log("Выбор рендерера без флага");
 await auto(["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"], null, "", "up", "настоящая видеокарта, без флага → 3D");
 await auto(SOFT, { gpu: 1, ms: 10 }, "", "up", "без флага → 3D");
 await auto(SOFT, { gpu: 1, ms: 10 }, "&3d=0", "flat", "?3d=0 → 2D");
-await auto(SOFT, { gpu: 1, ms: 41 }, "", "down", "медленные кадры → 2D с записью");
+await auto(SOFT, { gpu: 1, ms: 55 }, "", "down", "медленные кадры (55 мс) → 2D с записью");
 await garage(SOFT);
 
 if (process.env.GPU === "1") await run(["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"], true, "3D (видеокарта)");

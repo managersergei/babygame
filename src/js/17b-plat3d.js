@@ -1537,7 +1537,7 @@ var Plat3D = (function () {
     foreX.length = 0;
     var F = FORE[thRef && thRef.name], sp = 2.9; if (!F) return;
     for (var i = Math.floor((xw - 14) / sp); i <= Math.floor((xw + 24) / sp); i++) {
-      if (hash(i * 3.9 + 0.5) < 0.26) continue;
+      if (hash(i * 3.9 + 0.5) < 0.26 || thin(i, i * sp)) continue;
       var n = F.length / 2, q = (((i % n) + n) % n + Math.floor(hash(Math.floor(i / n) * 7.1) * n)) % n * 2, h = F[q + 1];
       var x = i * sp - xw + hash(i * 2.3) * 1.5, z = ZE - 0.45 - hash(i * 5.9) * 1.1;
       if (!h || !offRail(x, -0.8, 1.7)) continue;
@@ -1550,7 +1550,7 @@ var Plat3D = (function () {
   function nearProps(k, xw) {
     var i, GT = 0.06;                         // верх травяной полосы: она на 6 см выше полотна
     for (i = Math.floor((xw - 20) / 1.1); i <= Math.floor((xw + 40) / 1.1); i++) {
-      if (hash(i * 8.3) < (k === 'beach' ? 0.285 : 0.45)) continue;
+      if (hash(i * 8.3) < (k === 'beach' ? 0.285 : 0.45) || thin(i, i * 1.1)) continue;
       var vx = i * 1.1 - xw + hash(i * 1.9) * 0.7, vz = ZC + 1.6 + hash(i * 6.1) * (ZE - ZC - 1.9), r = hash(i * 4.4), ry = (hash(i) - 0.5) * 1.2;
       if (!seen(vx, ZC, 0.8) || !foreFree(vx, 0.95)) continue;
       if (k === 'beach') {
@@ -1641,7 +1641,7 @@ var Plat3D = (function () {
     }
     sp = 2.7;
     for (i = Math.floor((xw - 20) / sp); i <= Math.floor((xw + 34) / sp); i++) {
-      if (hash(i * 5.1) < 0.4) continue;
+      if (hash(i * 5.1) < 0.4 || thin(i, i * sp)) continue;
       var bx = i * sp - xw + hash(i * 2.9) * 0.8, bz = -2.25 - hash(i * 4.4) * 0.6;
       var lk = low[Math.floor(hash(i * 7.7) * low.length)], lp = place3('b' + i, bx, bz, false, 0.4, dt);
       if (!lp || lp.k <= 0 || !seen(bx, bz, 0.8)) continue;
@@ -1983,6 +1983,10 @@ var Plat3D = (function () {
     dyPx = camYs / u;
   }
 
+  /* Ступень 2 (R3D.lite): каждого второго куста и цветка нет. Редеет только то, что ещё за краем кадра, — на глазах ничего не пропадает. */
+  var lite = false, thinAt = -1e9, rode = false;
+  function thin(i, x) { return lite && x > thinAt && (i & 1) === 1; }
+
   function render() {
     if (!ensure()) return;
     var t0 = performance.now(), dt = lastNow ? Math.min(0.1, (t0 - lastNow) / 1000) : 0.016;
@@ -1991,6 +1995,9 @@ var Plat3D = (function () {
     try {
       frameId++;
       u = 1 / (100 * S);
+      if (!lite && R3D.lite(scene)) { lite = true; if (rode) thinAt = carX * u + 40; }
+      if (carX * u + 40 < thinAt) thinAt = -1e9;             // новый заезд — всё сначала
+      rode = true;
       bbN = 0; glN = 0; miN = 0; nB = 0; for (var k3 in P3N) n3[k3] = 0;
       updTheme();
       R.setClearColor(fog.color);
@@ -2004,6 +2011,10 @@ var Plat3D = (function () {
       if (!keeping) { checkStars(dt); drawPops(dt, M.star.count); }
       updRobot(dt);
       updCar();
+      for (var sh = 0; lite && !keeping && sh < 2 && nB < 64; sh++) {                    // вместо настоящей тени — пятно под машинкой; в прыжке меньше
+        var gh = groundProbe(carX, carY) * u, sk = 1 - 0.35 * clamp((carY * u - gh) / 2.5, 0, 1);
+        put(M.blob, nB++, 0, gh + 0.02, 0.15, vehW(car.id, car.h * S) * u * (0.6 - sh * 0.1) * sk, 1, (0.8 - sh * 0.2) * sk, grounded ? -tilt : 0);
+      }
       if (keeping) { car3.g.visible = M.beam.visible = false; spot.intensity = 0; }
       if (grounded && !wasGround) burst(0, 0.05, 0.3, 12, '#e8e0cd', 1.9, 0.5);   // пыль при посадке (2D-клубы в 3D не рисуются)
       wasGround = grounded;
@@ -2035,7 +2046,7 @@ var Plat3D = (function () {
       tex.forEach(function (t) { t.dispose(); }); for (var k in ctex) if (ctex[k].dispose) ctex[k].dispose();
     } catch (e) {}
     tex = new Map(); ctex = {}; pool = []; glows = []; misc = []; M = {}; mats = {}; FAR = {}; car3 = {};
-    R = null; scene = null; thRef = null; nightRef = -1; st = 0;
+    R = null; scene = null; thRef = null; nightRef = -1; st = 0; lite = rode = false; thinAt = -1e9;
   }
   var HERE = { play: 1, lesson: 1, result: 1, over: 1, ask: 1, crash: 1 };   // экраны, которые зовут drawPlayScene()
   R3D.use({ lost: fail, release: release });

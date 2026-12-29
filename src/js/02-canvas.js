@@ -7,12 +7,39 @@ var W = 0, H = 0, S = 1, GY = 0, DPR = 1;
 
 /* Запас по производительности. Если кадры стабильно тяжелее 26 мс, опускаем
    плотность пикселей на ступень: на слабом телефоне лучше чуть мягче, чем рывками.
-   Обратно не поднимаем — качели между режимами заметнее, чем сама мягкость. */
+   Обратно не поднимаем — качели между режимами заметнее, чем сама мягкость.
+
+   Ровные 33,4 мс — не слабость: Safari сам режет частоту вдвое в режиме экономии энергии и при нагреве
+   (WebKit, AnimationFrameRate). Поэтому ровный темп плотность не трогает. Исключение — сегодня уже видели 60 кадров,
+   а в поездке стало ровно 30: это может быть и видеокарта, ступень плотности дешёвая, пробуем.
+   Пока рисуется 3D, этот холст (надписи, счётчики, кнопки) остаётся резким: там свои ступени — 32b-r3d.js. */
 var dprCap = 2, slowN = 0;
+var paceBuf = [], paceN = 0, paceFull = false;     // последние 60 кадров; paceFull — полный темп экрана уже видели
+/* Только для тестов (?test=1): window.__r3dTest = { gpu: 1, ms: 41, q: 2 } — считать видеокарту настоящей, подставлять
+   длительность кадра (число или ряд чисел по кругу), начать с этой ступени качества 3D. */
+function testHook(k) {
+  var v = /[?&]test=1/.test(location.search) && window.__r3dTest && window.__r3dTest[k] || 0;
+  return v.length ? v[FRAMES % v.length] : v;
+}
+function mid(a) { return a.slice().sort(function (x, y) { return x - y; })[a.length >> 1]; }
+/* Ограниченный темп: 4 кадра из 5 длятся 33,4 ± 5 мс. Рваный кадр у 60-герцового экрана — это смесь 16,7, 33 и 50. */
+function pace30(a) {
+  var n = 0;
+  for (var i = 0; i < a.length; i++) if (Math.abs(a[i] - 33.4) <= 5) n++;
+  return n >= a.length * 0.8;
+}
 function perfStep(dt) {
-  if (dprCap <= 1 || state === 'load') return;
-  if (dt > 0.026) { if (++slowN >= 90) { dprCap = 1; slowN = 0; fit(); } }
-  else if (slowN > 0) slowN--;
+  if (state === 'load') return;
+  dt = testHook('ms') / 1000 || dt;
+  paceBuf[paceN++ % 60] = dt * 1000;
+  if (!paceFull && paceN % 60 === 0) paceFull = mid(paceBuf) < 20;
+  if (dprCap <= 1 || R3D.busy()) { slowN = 0; return; }
+  if (dt > 0.026) {
+    if (++slowN < 90) return;
+    slowN = 0;
+    if (pace30(paceBuf) && !(paceFull && (state === 'play' || state === 'lane'))) return;
+    dprCap = 1; fit();
+  } else if (slowN > 0) slowN--;
 }
 
 function fit() {

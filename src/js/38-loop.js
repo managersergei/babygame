@@ -308,6 +308,7 @@ setTimeout(function () { if (state === 'load') ready(); }, 8000);   // подс�
     window.__cfg = CFG;                                          // тест: настройки и админка
     window.__sim = function () { return { hz: SIM.hz, step: SIM_STEP, acc: simAcc, cruise: CRUISE, phys: PHYS.cruise, fixed: FIXED, frames: FRAMES, snaps: SNAPS }; };   // тест: фиксированный шаг
     window.__roll = function () { toRepair(); return rep.n; };   // тест: серия случайных поломок
+    window.__r3d = R3D.trail;                                    // тест: ступени качества 3D и уход в 2D
     window.__stats = Stats;                                      // тест: прогресс и повторение слов
     window.__move = moveFx;                                      // тест: параметры процедурной анимации
     /* Тест направлений (tools/facing-test.mjs): журнал spr() и содержимое рядов у обочины. */

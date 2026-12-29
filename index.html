@@ -111,7 +111,7 @@
 <p id="loadTxt">Загрузка…</p>
 </div>
 <script>
-var BUILD_ID = 'src-8fb5b64db9';
+var BUILD_ID = 'src-4b2b46332c';
 
 window.addEventListener('error',function(e){
 try{parent.postMessage({err:(e.message||'?')+' @'+(e.lineno||0)},'*');}catch(x){}
@@ -243,11 +243,38 @@ var W=0,H=0,S=1,GY=0,DPR=1;
 
 
 
+
+
+
+
+
 var dprCap=2,slowN=0;
+var paceBuf=[],paceN=0,paceFull=false;
+
+
+function testHook(k){
+var v=/[?&]test=1/.test(location.search)&&window.__r3dTest&&window.__r3dTest[k]||0;
+return v.length?v[FRAMES%v.length]:v;
+}
+function mid(a){return a.slice().sort(function(x,y){return x-y;})[a.length>>1];}
+
+function pace30(a){
+var n=0;
+for(var i=0;i<a.length;i++)if(Math.abs(a[i]-33.4)<=5)n++;
+return n>=a.length*.8;
+}
 function perfStep(dt){
-if(dprCap<=1||state==='load')return;
-if(dt>.026){if(++slowN>=90){dprCap=1;slowN=0;fit();}}
-else if(slowN>0)slowN--;
+if(state==='load')return;
+dt=testHook('ms')/ 1000||dt;
+paceBuf[paceN++%60]=dt*1000;
+if(!paceFull&&paceN%60===0)paceFull=mid(paceBuf)<20;
+if(dprCap<=1||R3D.busy()){slowN=0;return;}
+if(dt>.026){
+if(++slowN<90)return;
+slowN=0;
+if(pace30(paceBuf)&&!(paceFull&&(state==='play'||state==='lane')))return;
+dprCap=1;fit();
+}else if(slowN>0)slowN--;
 }
 
 function fit(){
@@ -4215,20 +4242,22 @@ drawNight();
 
 
 
-var G3=CFG.reg('R3D',{guardMs:30,guardSec:3});
+
+
+
+
+
+
+var G3=CFG.reg('R3D',{guardMs:42,stepMs:26,guardSec:3});
 var R3D=(function(){
 var st=0;
 var T3=null,R=null,glc=null,users=[],drew=false,shown=false;
-var vw=0,vh=0,vdpr=0,dprNow=1.5,slowN=0,lastT=0;
+var vw=0,vh=0,vdpr=0,q=Math.min(3,testHook('q'));
 var KEEP={lane:1,lesson:1,play:1,result:1,over:1,ask:1,crash:1};
 
 
 var KEY='babygame.r3d',RETRY=14*864e5,WARM=2000,PAUSE=1000;
 var BUILD=typeof BUILD_ID==='string'?BUILD_ID:'';
-
-
-var TEST=/[?&]test=1/.test(location.search);
-function hook(k){return TEST&&window.__r3dTest&&window.__r3dTest[k]||0;}
 
 var gl=null;
 function probe(){
@@ -4240,7 +4269,7 @@ if(!x)return gl;
 gl.ok=true;
 var e=x.getExtension('WEBGL_debug_renderer_info');
 var name=String(x.getParameter(e?e.UNMASKED_RENDERER_WEBGL:x.RENDERER));
-gl.soft=!hook('gpu')&&/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+gl.soft=!testHook('gpu')&&/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
 e=x.getExtension('WEBGL_lose_context');if(e)e.loseContext();
 }catch(e2){}
 return gl;
@@ -4272,28 +4301,45 @@ return m?(m[1]==='1'?1:-1):on;
 function info(on){
 if(on<0)return'2D: выключено вручную';
 if(st===-1)return'2D: '+deadWhy;
-return on>0?'3D всегда':autoOff()?'2D: '+autoOff():'3D авто';
+return on>0?'3D всегда':autoOff()?'2D: '+autoOff():'3D авто'+(q?', ступень '+q+' из 3':'')+(pend?', 2D на паузе':'');
 }
 
 
 var autoNow=false,warm=0,lastG=0,sum=0,buf=[],drop=false;
+var pend='',pendTh=0,trail=[],age=0;
+var RIDE={play:1,lane:1,crash:1,load:1};
 function guardReset(){warm=0;lastG=0;sum=0;buf.length=0;}
 document.addEventListener('visibilitychange',guardReset);
+function note(what,med){trail.push({t:Math.round(age),what:what,ms:Math.round(med),state:state,th:themeIx});}
 function guard(){
-if(!autoNow||off||document.hidden||(state!=='play'&&state!=='lane')){lastG=0;return;}
-var t=performance.now(),d=lastG?hook('ms')||t-lastG:0;
+if(off||document.hidden||(state!=='play'&&state!=='lane')){lastG=0;return;}
+var t=last,d=lastG?testHook('ms')||t-lastG:0;
 lastG=t;
 if(!d||d>PAUSE)return;
+age+=d;
 if(warm<WARM){warm+=d;return;}
-if(vdpr>1)return;
 buf.push(d);sum+=d;
 if(sum<G3.guardSec*1000)return;
-buf.sort(function(a,b){return a-b;});
-var med=buf[buf.length>>1];
+var med=mid(buf),even=pace30(buf);
 sum=0;buf.length=0;
-if(med<=G3.guardMs)return;
-off='кадр '+Math.round(med)+' мс';
-drop=true;
+if(q<3){
+if(even?q||vdpr<=1||!paceFull:med<=(q?G3.stepMs:20))return;
+var to=vdpr>1?1:Math.max(2,q+1);
+if(to>1&&!autoNow)return;
+q=to;if(R)R.shadowMap.autoUpdate=q<2;
+note('ступень '+q,med);
+return;
+}
+if(!autoNow)return;
+var why=med>G3.guardMs?'кадр '+Math.round(med)+' мс':'';
+if(!why!==!pend){note(why?'ждём паузы':'передумали',med);pendTh=themeIx;}
+pend=why;
+if(pend&&LEAN)imgAll();
+}
+function leave(){
+if(!pend||LEAN||coreDone<CORE_N||(RIDE[state]&&themeIx===pendTh))return;
+note('2D',0);
+off=pend;pend='';drop=true;
 remember('2d',off);
 }
 
@@ -4304,7 +4350,7 @@ st=1;
 import('./vendor/three/three.module.min.js').then(function(m){T3=m;st=2;},function(){st=-1;deadWhy='three.js не загрузился';});
 }
 function lost(){
-st=-1;deadWhy='потеря WebGL';
+st=-1;deadWhy='потеря WebGL';pend='';
 if(autoNow){
 var r=recall(),n=(r&&r.lost||0)+1;
 remember(n>1?'2d':'3d',deadWhy,n);
@@ -4323,7 +4369,7 @@ cv.parentNode.insertBefore(glc,cv);
 
 
 R=new T3.WebGLRenderer({canvas:glc,antialias:true,alpha:false,powerPreference:'default'});
-R.shadowMap.enabled=true;R.shadowMap.type=T3.PCFSoftShadowMap;
+R.shadowMap.enabled=true;R.shadowMap.type=T3.PCFSoftShadowMap;R.shadowMap.autoUpdate=q<2;
 
 glc.addEventListener('webglcontextlost',function(e){e.preventDefault();if(e.target===glc)lost();},false);
 }catch(e){
@@ -4336,20 +4382,23 @@ return R;
 function frame(cap,on){
 if(!R)return 0;
 autoNow=on===0;
-var t0=performance.now();
-if(lastT&&(hook('ms')||t0-lastT)>17.5){if(++slowN>60){dprNow=1;slowN=0;}}else if(slowN>0)slowN--;
-lastT=t0;
-var dpr=Math.min(cap||1.5,dprNow,dprCap,window.devicePixelRatio||1);
+var dpr=Math.min(cap||1.5,q>2?.75:q?1:9,dprCap,window.devicePixelRatio||1);
 if(W!==vw||H!==vh||dpr!==vdpr){R.setPixelRatio(dpr);R.setSize(W,H,false);vw=W;vh=H;vdpr=dpr;}
 if(!shown){glc.style.display='block';shown=true;}
 drew=true;
 return dpr;
 }
 function post(){
-if(!R)return;
 if(!drew&&shown){glc.style.display='none';shown=false;}
-if(drew)guard();else{guardReset();if(drop||!KEEP[state]||(state==='ask'&&ask.bg!=='play')){drop=false;dispose();}}
+if(drew)guard();else if(R){guardReset();if(drop||!KEEP[state]||(state==='ask'&&ask.bg!=='play')){drop=false;dispose();}}
+leave();
 drew=false;
+}
+
+function lite(sc){
+if(q<2)return false;
+if(!sc.userData.lite){sc.userData.lite=true;sc.traverse(function(o){o.receiveShadow=false;});}
+return true;
 }
 function dispose(){
 for(var i=0;i<users.length;i++)try{users[i].release();}catch(e){}
@@ -4363,7 +4412,10 @@ T:function(){return T3;},
 ready:function(){return st===2;},
 dead:function(){return st===-1;},
 use:function(u){users.push(u);},
-dpr:function(){return vdpr;}
+dpr:function(){return vdpr;},
+lite:lite,
+busy:function(){return shown||st===1;},
+trail:function(){return{q:q,dpr:vdpr,hud:DPR,age:age,log:trail};}
 };
 })();
 
@@ -6315,7 +6367,7 @@ function foreRow(xw){
 foreX.length=0;
 var F=FORE[thRef&&thRef.name],sp=2.9;if(!F)return;
 for(var i=Math.floor((xw-14)/ sp);i<=Math.floor((xw+24)/ sp);i++){
-if(hash(i*3.9+.5)<.26)continue;
+if(hash(i*3.9+.5)<.26||thin(i,i*sp))continue;
 var n=F.length/ 2,q=(((i%n)+n)%n+Math.floor(hash(Math.floor(i/ n)*7.1)*n))%n*2,h=F[q+1];
 var x=i*sp-xw+hash(i*2.3)*1.5,z=ZE-.45-hash(i*5.9)*1.1;
 if(!h||!offRail(x,-.8,1.7))continue;
@@ -6328,7 +6380,7 @@ if(F[q]!=='crater'&&F[q]!=='starfish')blob(x,z,BR[F[q]]*sc*.95,.2,.075);
 function nearProps(k,xw){
 var i,GT=.06;
 for(i=Math.floor((xw-20)/ 1.1);i<=Math.floor((xw+40)/ 1.1);i++){
-if(hash(i*8.3)<(k==='beach'?.285:.45))continue;
+if(hash(i*8.3)<(k==='beach'?.285:.45)||thin(i,i*1.1))continue;
 var vx=i*1.1-xw+hash(i*1.9)*.7,vz=ZC+1.6+hash(i*6.1)*(ZE-ZC-1.9),r=hash(i*4.4),ry=(hash(i)-.5)*1.2;
 if(!seen(vx,ZC,.8)||!foreFree(vx,.95))continue;
 if(k==='beach'){
@@ -6419,7 +6471,7 @@ if(k3!=='daisy')blob(x,z,BR3(k3)*s3,.4);
 }
 sp=2.7;
 for(i=Math.floor((xw-20)/ sp);i<=Math.floor((xw+34)/ sp);i++){
-if(hash(i*5.1)<.4)continue;
+if(hash(i*5.1)<.4||thin(i,i*sp))continue;
 var bx=i*sp-xw+hash(i*2.9)*.8,bz=-2.25-hash(i*4.4)*.6;
 var lk=low[Math.floor(hash(i*7.7)*low.length)],lp=place3('b'+i,bx,bz,false,.4,dt);
 if(!lp||lp.k<=0||!seen(bx,bz,.8))continue;
@@ -6761,6 +6813,10 @@ cam.updateProjectionMatrix();
 dyPx=camYs/ u;
 }
 
+
+var lite=false,thinAt=-1e9,rode=false;
+function thin(i,x){return lite&&x>thinAt&&(i&1)===1;}
+
 function render(){
 if(!ensure())return;
 var t0=performance.now(),dt=lastNow?Math.min(.1,(t0-lastNow)/ 1000):.016;
@@ -6769,6 +6825,9 @@ R3D.frame(P3.dpr,P3.on);
 try{
 frameId++;
 u=1/(100*S);
+if(!lite&&R3D.lite(scene)){lite=true;if(rode)thinAt=carX*u+40;}
+if(carX*u+40<thinAt)thinAt=-1e9;
+rode=true;
 bbN=0;glN=0;miN=0;nB=0;for(var k3 in P3N)n3[k3]=0;
 updTheme();
 R.setClearColor(fog.color);
@@ -6782,6 +6841,10 @@ updObjs();
 if(!keeping){checkStars(dt);drawPops(dt,M.star.count);}
 updRobot(dt);
 updCar();
+for(var sh=0;lite&&!keeping&&sh<2&&nB<64;sh++){
+var gh=groundProbe(carX,carY)*u,sk=1-.35*clamp((carY*u-gh)/ 2.5,0,1);
+put(M.blob,nB++,0,gh+.02,.15,vehW(car.id,car.h*S)*u*(.6-sh*.1)*sk,1,(.8-sh*.2)*sk,grounded?-tilt:0);
+}
 if(keeping){car3.g.visible=M.beam.visible=false;spot.intensity=0;}
 if(grounded&&!wasGround)burst(0,.05,.3,12,'#e8e0cd',1.9,.5);
 wasGround=grounded;
@@ -6813,7 +6876,7 @@ scene.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material)o.ma
 tex.forEach(function(t){t.dispose();});for(var k in ctex)if(ctex[k].dispose)ctex[k].dispose();
 }catch(e){}
 tex=new Map();ctex={};pool=[];glows=[];misc=[];M={};mats={};FAR={};car3={};
-R=null;scene=null;thRef=null;nightRef=-1;st=0;
+R=null;scene=null;thRef=null;nightRef=-1;st=0;lite=rode=false;thinAt=-1e9;
 }
 var HERE={play:1,lesson:1,result:1,over:1,ask:1,crash:1};
 R3D.use({lost:fail,release:release});
@@ -11217,6 +11280,7 @@ if(DBG||REC||/[?&]test=1/.test(location.search)){
 window.__cfg=CFG;
 window.__sim=function(){return{hz:SIM.hz,step:SIM_STEP,acc:simAcc,cruise:CRUISE,phys:PHYS.cruise,fixed:FIXED,frames:FRAMES,snaps:SNAPS};};
 window.__roll=function(){toRepair();return rep.n;};
+window.__r3d=R3D.trail;
 window.__stats=Stats;
 window.__move=moveFx;
 

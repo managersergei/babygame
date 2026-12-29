@@ -26,7 +26,7 @@
 (function () {
   var st = 0;                     // 0 — не начинали, 2 — готово, −1 — отказ (навсегда 2D)
   var T3 = null, R = null, K = null, scene, cam, sun, hemi, fog;
-  var drew = false, lastWz = 0, wheelA = 0, carKey = '', thRef = null, now = null;
+  var frames = 0, drew = false, lastWz = 0, wheelA = 0, carKey = '', thRef = null, now = null;
   var vw = 0, vh = 0, vdpr = 0, ms = 0;
   var mats = {}, road = {}, IM = {}, shadowIM, player = null;
   var _m, _q, _e, _p, _s, _c, _c2, _sm;
@@ -546,6 +546,10 @@
     for (var i = 0; i < n; i++) { var e = SIDE[i]; if (Math.abs(e.lat - lat) < (e.r + r) * 0.9 && Math.abs(e.z - zz) * L3.depth < (e.r + r) * 0.9) k = Math.min(k, 1 - e.k); }
     return k;
   }
+  /* Ступень 2 (R3D.lite): каждого второго места мелочи нет. На ходу редеет только то, что ещё не выехало из-за края, — на глазах
+     ничего не пропадает. */
+  var lite = false, thinAt = -1e9;
+  function thin(i, sd, wz) { return lite && wz > thinAt && ((i + (sd > 0 ? 1 : 0)) & 1) === 1; }
   function span(sp, fn) {                                     // места через sp по обе стороны, привязаны к миру
     for (var i = Math.floor((ln.wz + Z0 + 0.02) / sp) + 1, e = Math.floor((ln.wz + 1.24) / sp); i <= e; i++) for (var sd = -1; sd <= 1; sd += 2) fn(i, sd, placeAt(i * sp), sp);
   }
@@ -572,6 +576,7 @@
       if (k !== 'crater') shadowAt(x, y, z, r * f * (K.STILL[k] || K.ZOO[k] || K.AUTO[k] ? 0.95 : 0.65));
     });
     span(0.044, function (i, sd, pl, sp) {
+      if (thin(i, sd, i * sp)) return;
       var h1 = hash(i * 5.1 + sd * 2.3), h2 = hash(i * 2.9 + sd * 7.1); if (h1 < 0.45) return;
       if (i * sp - ln.wz > 0.84) return;
       var L = pl.low, n = Math.floor(hash(i * 7.7 + sd * 3.3) * L.length / 2) * 2, k = L[n], h = L[n + 1] * (0.85 + h2 * 0.35), q = kind(k), r = q.r * h / q.h, wz = (i + h2 * 0.5) * sp;
@@ -580,13 +585,14 @@
       if (h > 0.4 && Math.abs(wz - ln.wz) < 0.8) shadowAt(p.x, p.y, p.z, r * f * 0.9);
     });
     span(0.034, function (i, sd, pl, sp) {
+      if (thin(i, sd, i * sp)) return;
       var h1 = hash(i * 1.9 + sd * 3.1), h2 = hash(i * 2.7 + sd * 8.3); if (h1 > pl.dens || (sd < 0 && pl.id === 'пляж')) return;
       var L = pl.back, n = Math.floor(hash(i * 4.7 + sd) * L.length / 2) * 2, k = L[n], own = !!OWN[k], city = k === 'block', wz = i * sp, lat = sd * (edge + (city ? 24 : 15) + h2 * (city ? 36 : 46));
       var p = at(wz, lat), h = L[n + 1] * (0.8 + hash(i * 6.1 + sd) * 0.45) * (city ? road.far.scale.y : 1);      // на телефоне кварталы ниже: не закрывают солнце
       if (seen(p.x, p.z, h * 0.5)) put(k, p.x, p.y - (city ? 0.3 : 0), p.z, h, city ? RA.yaw : h1 * 6, city ? BLOCKC[Math.floor(hash(i * 3.3 + sd) * 5)] : own ? pl.tint : null, 0, 0, city ? 0.8 : 1);
     });
     span(0.022, function (i, sd, pl, sp) {
-      if (i * sp - ln.wz > 0.85) return;
+      if (i * sp - ln.wz > 0.85 || thin(i, sd, i * sp)) return;
       var h1 = hash(i * 1.1 + sd * 6.7), h2 = hash(i * 2.3 + sd * 1.9); if (pl.bare || h1 < 0.4) return;
       var p = at((i + h2) * sp, sd * (edge + (pl.walk ? 3.9 : 0.2) + h2 * 9)), s = 0.45 + h1 * 0.4; _c2.set(pl.grass).multiplyScalar(0.8 + h1 * 0.28);
       if (seen(p.x, p.z, 0.3)) put('tuft', p.x, p.y, p.z, s, h1 * 6, _c2);
@@ -655,6 +661,10 @@
     if (!player) return;
     player.g.position.set(x, y + jump + (ln.sy || 0) / S * L3.pxK * 0.5, z + ow * 0.6);
     player.g.rotation.set(bodyP + (ln.pitch || 0) + ow * 0.12, RA.yaw - steer * 0.26, -lean * 0.3, 'YXZ');
+    if (lite) {                                             // вместо настоящей тени — пятно по форме машинки; в прыжке меньше
+      var sk = 1 - 0.35 * clamp(jump / 2.5, 0, 1);
+      _sm.compose(_p.set(x, y + 0.05, z), _q.setFromEuler(_e.set(slope, RA.yaw, 0)), _s.set(1.2 * sk, 1, 1.95 * sk)); shadowIM.setMatrixAt(nSh++, _sm);
+    }
     var b = player.body, w = 1 / Math.sqrt(sy), h3 = player.hero, vRel = clamp((ln.spd - LN.spd0) / Math.max(0.01, LN.spdMax - LN.spd0), 0, 1);
     b.scale.set(w * (1 + ow * 0.05), sy, w * (1 - ow * 0.08));
     b.rotation.z = lean * (h3 ? 1 : -1);                    // модель развёрнута носом от камеры — знак обратный
@@ -830,6 +840,9 @@
     var dpr = R3D.frame(L3.dpr, L3.on), k;
     try {
       nSh = 0; for (k in IM) IM[k].n = 0;
+      if (!lite && R3D.lite(scene)) { lite = true; if (frames) thinAt = ln.wz + 1.24; }
+      if (ln.wz + 1.24 < thinAt) thinAt = -1e9;              // новый заезд — всё сначала
+      frames++;
       updTheme(); R.setClearColor(fog.color); updRoad(); updPlayer(); updCam(); updObjs(); updScenery(); updStreaks();
       /* проекция пересчитывается, только когда угол обзора сдвинулся заметно (как в ChaseCamera) */
       padLift();
@@ -853,6 +866,7 @@
     } catch (e) {}
     CS.on = false;
     R = null; scene = null; K = null; IM = {}; player = null; carKey = ''; thRef = now = was = PAL = null; mats = {}; road = {}; drew = false;
+    lite = false; thinAt = -1e9; frames = 0;
     vw = vh = 0; st = 0;                                   // модуль уже в памяти: следующий вход соберёт сцену заново
   }
   return {
