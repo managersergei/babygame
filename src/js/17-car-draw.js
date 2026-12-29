@@ -1,6 +1,7 @@
 /* ═══════════════ 14. МАШИНКА ═══════════════ */
 function drawCar() {
   var h = car.h * S, w = vehW(car.id, h), x = CARX, y = GY - carY;
+  if (damage) for (var wn = 1; wn < 5; wn++) lazyImg(car.id + '_w' + wn);   // вот-вот мастерская: снимки без колёс — заранее
 
   g.save();
   var shG = groundProbe(carX, carY), lift = Math.max(0, carY - shG);   // тень — на том, что под колёсами: на платформе и трамплине тоже
@@ -10,7 +11,7 @@ function drawCar() {
   /* Тень сжимается по ОБЕИМ осям: высота была константой, и в прыжке пятно
      выглядело плоской полосой вместо уходящего вниз овала. */
   var shk = clamp(1 - lift / (900 * S), 0.5, 1);
-  g.ellipse(x, GY + 8 * S - shG, w * 0.42 * shk, 13 * S * shk, 0, 0, TAU);
+  g.ellipse(x, GY + 2 * S - shG, w * 0.42 * shk, 13 * S * shk, 0, 0, TAU);
   g.fill();
   g.restore();
 
@@ -54,9 +55,9 @@ function drawCar() {
   if (sirenT > 0 && car.siren) {
     var on = Math.floor(sirenT * 5) % 2;      // 2,5 смены в секунду: собственное правило проекта — не чаще трёх
     g.globalAlpha = 0.85; g.fillStyle = on ? '#ff2d55' : '#2d7dff';
-    g.beginPath(); g.ellipse(-w * 0.1, -h * 1.02, w * 0.3, 16 * S, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(-w * 0.02, -h * 0.87, w * 0.16, 10 * S, 0, 0, TAU); g.fill();
     g.globalAlpha = 0.28;
-    g.beginPath(); g.arc(-w * 0.1, -h * 1.02, 60 * S, 0, TAU); g.fill();
+    g.beginPath(); g.arc(-w * 0.02, -h * 0.87, 50 * S, 0, TAU); g.fill();
     g.globalAlpha = 1;
   }
   g.restore();

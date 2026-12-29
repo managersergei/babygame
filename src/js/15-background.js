@@ -349,36 +349,37 @@ function railGeom(sx) {
       x1 = sx - 104 * S, y1 = GY + 104 * S;        // ближний конец — перед дорогой
   return { x0: x0, y0: y0, x1: x1, y1: y1, ang: Math.atan2(y1 - y0, x1 - x0) };
 }
+/* За дорогой путь плавно доворачивает к зрителю: иначе состав шёл бы прямо в стоящую машинку. */
 function railAt(G, t) {
-  return [G.x0 + (G.x1 - G.x0) * t, G.y0 + (G.y1 - G.y0) * t];
+  var q = Math.max(0, t - 0.6);
+  return [G.x0 + (G.x1 - G.x0) * (t - q + 0.4 * (1 - Math.exp(-q / 0.4))), G.y0 + (G.y1 - G.y0) * t];
 }
 function drawRail(o, sx) {
-  var G = railGeom(sx), i, t, pt, hw, N = 15;
+  var G = railGeom(sx), P = [], t, i, m, a, b;
+  for (t = 0; t < 9 && (!P.length || a[1] < H + 60 * S); t += 0.03 + 0.07 * Math.min(t, 1)) {   // до нижнего края кадра
+    a = railAt(G, t); b = railAt(G, t + 0.01); m = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    P.push([a[0], a[1], -Math.sin(m) * S, Math.cos(m) * S, Math.min(t, 1.1), m]);
+  }
+  function strip(off, grow, w, wg, col) {                  // лента вдоль пути: сдвиг от оси и полуширина растут к зрителю
+    g.fillStyle = col; g.beginPath();
+    for (i = 0; i < P.length * 2; i++) {
+      var q = P[i < P.length ? i : P.length * 2 - 1 - i], d = off + grow * q[4] + (i < P.length ? 1 : -1) * (w + wg * q[4]);
+      g.lineTo(q[0] + q[2] * d, q[1] + q[3] * d);
+    }
+    g.fill();
+  }
   g.save();
-  g.fillStyle = '#93856c'; g.globalAlpha = 0.55;         // насыпь
-  g.beginPath();
-  g.moveTo(G.x0 - 30 * S, G.y0); g.lineTo(G.x0 + 30 * S, G.y0);
-  g.lineTo(G.x1 + 86 * S, G.y1); g.lineTo(G.x1 - 86 * S, G.y1);
-  g.closePath(); g.fill();
-  g.globalAlpha = 1;
-  for (i = 0; i <= N; i++) {                              // шпалы: вдаль чаще и мельче
-    t = Math.pow(i / N, 1.5);
-    pt = railAt(G, t); hw = (20 + 44 * t) * S;
-    g.save(); g.translate(pt[0], pt[1]); g.rotate(G.ang + Math.PI / 2);
-    g.fillStyle = '#6b5a45';
-    g.fillRect(-hw, -(2.5 + 4 * t) * S, hw * 2, (5 + 8 * t) * S);
+  g.fillStyle = mix(TH().grass, '#1c3a2a', 0.12);          // холм с тоннелем: поезд выходит из него, а не из воздуха
+  g.beginPath(); g.ellipse(G.x0 + 14 * S, roadTop() + S, 136 * S, 142 * S, 0, Math.PI, TAU); g.fill();
+  lazyImg('wagon'); lazyImg('tunnel'); trainSpr('tunnel', G, 0, 0);
+  g.globalAlpha = 0.55; strip(0, 0, 24, 40, '#93856c'); g.globalAlpha = 1;
+  g.fillStyle = '#6b5a45';
+  P.forEach(function (q) {
+    g.save(); g.translate(q[0], q[1]); g.rotate(q[5]);
+    g.fillRect(-(2.5 + 4 * q[4]) * S, -(20 + 40 * q[4]) * S, (5 + 8 * q[4]) * S, (40 + 80 * q[4]) * S);
     g.restore();
-  }
-  for (i = -1; i <= 1; i += 2) {                          // сами рельсы — с перспективой
-    var n0 = [Math.cos(G.ang + Math.PI / 2), Math.sin(G.ang + Math.PI / 2)];
-    g.beginPath();
-    g.moveTo(G.x0 + n0[0] * i * 11 * S - 2 * S, G.y0 + n0[1] * i * 11 * S);
-    g.lineTo(G.x0 + n0[0] * i * 11 * S + 2 * S, G.y0 + n0[1] * i * 11 * S);
-    g.lineTo(G.x1 + n0[0] * i * 33 * S + 6 * S, G.y1 + n0[1] * i * 33 * S);
-    g.lineTo(G.x1 + n0[0] * i * 33 * S - 6 * S, G.y1 + n0[1] * i * 33 * S);
-    g.closePath();
-    g.fillStyle = '#aab3c2'; g.fill();
-  }
+  });
+  strip(-11, -20, 2, 3, '#aab3c2'); strip(11, 20, 2, 3, '#aab3c2');
   g.restore();
   spr('crossing', sx + 150 * S, roadTop() + 8 * S, 108 * S);   // знак у обочины, за дорогой
   if (o.train) {
@@ -410,20 +411,32 @@ function trainOnLane(o) {                          // хоть один ваго
   for (i = 0; i < s.length; i++) if (s[i] > 0.30 && s[i] < 0.62) return true;
   return false;
 }
+/* Паровоз, вагон и тоннель сняты в одной рамке: начало координат модели — в четверти высоты файла от низа. */
+function trainSpr(nm, G, p, rot) {
+  var pt = railAt(G, p), h = 205 * S * trainScale(Math.max(0, p));
+  if (pt[1] - h < H) spr(nm, pt[0], pt[1] + h * 0.25, h, { rot: rot });
+  return pt;
+}
 function drawTrain(near) {          // near=false — дальняя половина состава, true — ближняя (поверх машинки)
   if (state !== 'play' && state !== 'lesson') return;
   for (var i = 0; i < objs.length; i++) {
     var o = objs[i];
-    if (o.t !== 'rail' || !o.train) continue;
-    var sx = scr(o), G = railGeom(sx), segs = trainSegs(o);
+    if (o.t !== 'rail' || !o.train && !o.done) continue;
+    if (o.train) o.pT = T;
+    /* Игра закончила переезд (o.done), а состав доезжает сам, пока не уйдёт за нижний край. На старте он ещё целиком в тоннеле. */
+    var G = railGeom(scr(o)), segs = trainSegs(o), dp = (T - (o.pT || 0)) * (o.hz || 1) * 2 / TUNE.trainPass - 0.8 * Math.max(0, 0.3 - o.p);
     for (var j = segs.length - 1; j >= 0; j--) {       // дальние вагоны рисуем первыми
-      var p = segs[j];
-      if (p < -0.03 || p > 1.15) continue;             // ещё за горизонтом или уже ушёл за нижний край
-      if ((p >= 0.5) !== !!near) continue;
-      var pt = railAt(G, p), k = trainScale(p);
-      var nm = (j > 0 && ok(IMG.wagon)) ? 'wagon' : 'train';   // отдельный спрайт вагона — когда появится
-      spr(nm, pt[0], pt[1] + 26 * S * k, 150 * S * k, { rot: Math.sin(T * 22 + j) * 0.012 });
-      if (j === 0 && p < 0.5) {
+      var p = segs[j] + dp, k = trainScale(Math.max(0, p));
+      if (p < -0.25 || (p >= 0.5) !== !!near) continue;
+      g.save();
+      if (p < 0.3) {                                   // из ворот: виден только проём и то, что перед ним
+        var x = G.x0, y = G.y0;
+        g.beginPath(); g.moveTo(x + 21 * S, y + 14 * S); g.lineTo(x + 21 * S, y - 36 * S); g.arc(x - 3 * S, y - 36 * S, 24 * S, 0, -Math.PI * 0.75, true);
+        g.lineTo(x - 300 * S, y); g.lineTo(x - 300 * S, y + 300 * S); g.lineTo(x + 60 * S, y + 300 * S); g.clip();
+      }
+      var pt = trainSpr(j ? 'wagon' : 'train', G, p, Math.sin(T * 22 + j) * 0.012);
+      g.restore();
+      if (j === 0 && p > 0.05 && p < 0.9) {
         /* Дым: три клуба, каждый поднимается, расплывается и тает. Состав едет вниз-влево,
            поэтому дым отстаёт вправо-вверх; раньше он обгонял паровоз. Выходит из трубы. */
         g.save();
@@ -432,7 +445,7 @@ function drawTrain(near) {          // near=false — дальняя полов�
           g.globalAlpha = 0.5 * (1 - t2);
           g.fillStyle = '#e8ecf2';
           g.beginPath();
-          g.arc(pt[0] - 15 * S * k + t2 * 44 * S * k, pt[1] - 118 * S * k - t2 * 60 * S * k,
+          g.arc(pt[0] - 20 * S * k + t2 * 44 * S * k, pt[1] - 98 * S * k - t2 * 60 * S * k,
                 (9 + t2 * 16) * S * k, 0, TAU);
           g.fill();
         }

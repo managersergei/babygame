@@ -247,36 +247,6 @@ function drawPadArrow() {
   g.restore();
 }
 
-/* 2D-запас: у картинки машинки колёса нарисованы намертво, поэтому снятые вырезаем. u — нижний край кузова, w — колёса (центр и
-   полуоси): ближнее переднее, ближнее заднее, дальнее; всё в процентах картинки. На месте колеса — пустая ось на красной подставке. */
-var BARE = {
-  monster: { u: [0,46, 13,47, 25,49, 43,49.5, 55,50, 62,57, 70,59.5, 84,59.5, 91,53, 94,47, 100,47], w: [[47.5,76,21.8,28], [16,69,17,23.5], [84,70,18,25]] },
-  fire:    { u: [0,82, 25,84, 42,86, 92,86, 100,83], w: [[35,83.5,10.5,14.5], [13.5,81.5,8.8,11.8], [81,88,13,9]], arch: 1 },
-  police:  { u: [0,78, 20,82, 32,84, 54,93, 75,92.5, 90,90, 100,85], w: [[42.5,84.5,11.8,17.5], [11.8,76.5,9.4,15.2], [87,90,10,7]], arch: 1 },
-  race:    { u: [0,80, 20,86, 36,87, 55,87, 60,91, 80,91, 97,77, 100,70], w: [[44.5,80,10.4,21], [12.5,74,7.8,16.8], [90,85,10,13]], arch: 1 }
-}, bareC = {};
-function bareCar(n) {
-  var im = imgOf(car.id), B = BARE[car.id]; if (!B || !ok(im)) return im;
-  var key = carSkin(car.id) + n, c = bareC[key], w = iw(im), h = ih(im), i, q, x, y;
-  if (c && c.im === im) return c;
-  c = bareC[key] = document.createElement('canvas'); c.width = w; c.height = h; c.im = im; q = c.getContext('2d'); q.drawImage(im, 0, 0, w, h);
-  function half(y0) { q.beginPath(); q.moveTo(0, y0); for (var k = 0; k < B.u.length; k += 2) q.lineTo(B.u[k] * w / 100, B.u[k + 1] * h / 100); q.lineTo(w, y0); q.clip(); }
-  function oval(e) { q.beginPath(); q.ellipse(e[0] * w / 100, e[1] * h / 100, e[2] * w / 100, e[3] * h / 100, 0, 0, TAU); q.fill(); }
-  for (i = 0; i < Math.min(3, n); i++) {
-    if (B.arch && i < 2) { q.save(); half(0); q.globalCompositeOperation = 'source-atop'; q.fillStyle = '#2b2533'; oval(B.w[i]); q.restore(); }
-    q.save(); half(h); q.globalCompositeOperation = 'destination-out'; oval(B.w[i]); q.restore();
-  }
-  if (n > 1) { q.save(); half(h); q.clearRect(0, 0, n > 2 ? w : w * (B.arch ? 0.6 : 0.68), h); q.restore(); }      // и след шин под ними
-  for (i = 0; i < Math.min(2, n); i++) {
-    x = B.w[i][0] * w / 100; y = B.w[i][1] * h / 100; var r = w * 0.036, y1 = (B.w[i][1] + B.w[i][3]) * h / 100 - r * 0.4;
-    q.lineCap = q.lineJoin = 'round'; q.lineWidth = r * 0.8;
-    if (!B.arch) { q.strokeStyle = '#4a5164'; q.beginPath(); q.moveTo(x, y); q.lineTo(x + r, h * 0.47); q.globalCompositeOperation = 'destination-over'; q.stroke(); q.globalCompositeOperation = 'source-over'; }
-    q.strokeStyle = '#e63946'; q.beginPath(); q.moveTo(x - r * 1.7, y1); q.lineTo(x, y + r * 0.6); q.lineTo(x + r * 1.7, y1); q.closePath(); q.stroke();
-    [['#39404d', 1], ['#b9c1cc', 0.72], ['#6b7488', 0.3]].forEach(function (d) { q.fillStyle = d[0]; q.beginPath(); q.arc(x, y, r * d[1], 0, TAU); q.fill(); });
-  }
-  return c;
-}
-
 function drawRepair() {
   if (state === 'repair') tapReset();              // сцену рисует и урок, внутри своей камеры
   drawSky(); drawClouds(); drawFar(); drawRoad();
@@ -297,19 +267,22 @@ function drawRepair() {
 
   g.save();
   g.globalAlpha = 0.4; g.fillStyle = shColor();
-  g.beginPath(); g.ellipse(cx, GY + 10 * S, vehW(car.id, hh) * 0.42, 14 * S, 0, 0, TAU); g.fill();
+  g.beginPath(); g.ellipse(cx, GY + (R3D.want(P3.on) ? 10 : 3) * S, vehW(car.id, hh) * 0.42, 14 * S, 0, 0, TAU); g.fill();
   g.restore();
 
   /* Считаем колёса, которые ЕЩЁ НЕ ДОЕХАЛИ до машины, а не произнесённые слова:
      раньше кузов отращивал колесо в момент ответа, за полсекунды до посадки колеса. */
   var missing = 0;
   rep.wheels.forEach(function (w) { if (!w.gone) missing++; });
-  var bare = missing && !R3D.want(P3.on) && bareCar(missing);
-  if (ok(bare)) { var bw = iw(bare) * hh / ih(bare); g.drawImage(bare, cx - bw / 2, GY - hh, bw, hh); }
-  else {
-  noWheels = missing > 0; missWheels = missing;
-  drawVehicle(car.id, cx, GY + (noWheels ? 10 * S : 0), hh, { rot: noWheels ? -0.03 : 0 });
-  noWheels = false;
+  /* 2D-запас: снимки той же модели без снятых колёс, на подставках (tools/shoot-toys.mjs); починили — снова целая и весёлая. */
+  if (!R3D.want(P3.on) && ok(lazyImg(car.id + (missing ? '_w' + missing : '')))) {
+    if (missing) lazyImg(car.id + '_w' + (missing - 1 || 1));
+    var bare = IMG[car.id + (missing ? '_w' + missing : '')], bw = iw(bare) * hh / ih(bare);
+    g.drawImage(bare, cx - bw / 2, GY + 6 * S - hh, bw, hh);
+  } else {
+    noWheels = missing > 0; missWheels = missing;
+    drawVehicle(car.id, cx, GY + (noWheels ? 10 * S : 0), hh, { rot: noWheels ? -0.03 : 0 });
+    noWheels = false;
   }
 
   rep.wheels.forEach(function (w) {
