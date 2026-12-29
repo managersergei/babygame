@@ -302,7 +302,7 @@
 </div>
 
 <script>
-var BUILD_ID = 'src-f0a2657a6a';
+var BUILD_ID = 'src-0ff59310ef';
 
 window.addEventListener('error', function (e) {
 try { parent.postMessage({ err: (e.message || '?') + ' @' + (e.lineno || 0) }, '*'); } catch (x) {}
@@ -7131,6 +7131,10 @@ render: render,
 backdrop: backdrop,
 keep: keep,
 prop: prop,
+kit: function () {
+if (st !== 2) { TT = R3D.T(); temps(); }
+return { P: psP || propParts(), star: starParts(), part: part, merge: merge, toy: toyMat, K: P3K, H: H3, ZOO: ZOO, AUTO: AUTO, FRONT: FRONT, STILL: STILL, TOWER: TOWER };
+},
 dy: function () { return dyPx; },
 stats: function () {
 return R && st === 2 ? { st: st, calls: R.info.render.calls, tris: R.info.render.triangles, ms: +ms.toFixed(2), dpr: R3D.dpr(), bb: bbN, faces: { robot: Math.cos(robRy), mon: Math.cos(MON_RY) } }
@@ -10099,7 +10103,7 @@ camFollow: 0.55, camHill: 0.6,
 fogNear: 0.55, fogFar: 1.2,
 sideHill: 9,
 farK: 0.9,
-streak: 0.5,
+streak: 0.35,
 dpr: 1.5,
 
 camYaw: 4.5,
@@ -10110,11 +10114,8 @@ fovSpd: 4, fovGas: 1.5, fovBoost: 4, fovMax: 64,
 camRoll: 0.012,
 shake: 0,
 
-airPitch: 0.6, squash: 0.1, vib: 0.01,
-
-curbH: 0.12, shoulder: 1.4, curbK: 0.0015,
-
-sunHalo: 0.45, aces: 1, expo: 1.1,
+airPitch: 0.6, squash: 0.22, vib: 0.01,
+curbH: 0.2,
 heroK: 1.0
 };
 CFG.reg('L3', L3, {
@@ -10152,11 +10153,6 @@ airPitch: [0,    2,    0.05,  'кузов: клевок в прыжке'],
 squash:   [0,    0.3,  0.01,  'кузов: приседание при посадке'],
 vib:      [0,    0.04, 0.001, 'кузов: дрожь на скорости'],
 curbH:    [0,    0.4,  0.01,  'бордюр: высота, м'],
-shoulder: [0,    4,    0.1,   'обочина: ширина, м'],
-curbK:    [0,    0.006, 0.0001,'полосатый бордюр от кривизны, 1/м'],
-sunHalo:  [0,    1.5,  0.05,  'небо: ореол солнца'],
-aces:     [0,    1,    1,     'тон-маппинг ACES: 1 — включён'],
-expo:     [0.5,  2,    0.05,  'экспозиция ACES'],
 heroK:    [0.6,  1.6,  0.05,  'рост модели героя']
 });
 L3.on = R3D.flag(L3.on);

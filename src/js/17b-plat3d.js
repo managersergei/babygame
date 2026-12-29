@@ -2063,6 +2063,10 @@ var Plat3D = (function () {
     backdrop: backdrop,                                         // фон 2D-экранов: { c: холст, t0 } или null
     keep: keep,                                                 // снимок места поломки — фон мастерской
     prop: prop,                                                 // снимок модели реквизита: 'star', 'can', 'canSad', 'chest'
+    kit: function () {                                          // те же модели и таблицы роста — «рулю» (33b-lane3d.js): один мир на два режима
+      if (st !== 2) { TT = R3D.T(); temps(); }
+      return { P: psP || propParts(), star: starParts(), part: part, merge: merge, toy: toyMat, K: P3K, H: H3, ZOO: ZOO, AUTO: AUTO, FRONT: FRONT, STILL: STILL, TOWER: TOWER };
+    },
     dy: function () { return dyPx; },
     stats: function () {
       return R && st === 2 ? { st: st, calls: R.info.render.calls, tris: R.info.render.triangles, ms: +ms.toFixed(2), dpr: R3D.dpr(), bb: bbN, faces: { robot: Math.cos(robRy), mon: Math.cos(MON_RY) } }
